@@ -1,0 +1,3 @@
+Added
+- The app now supports Pohunek v0.45.0 hosts. When New session sends a prompt that the agent holds behind a startup dialog, the app opens the terminal, or tells you to answer the dialog there, instead of reporting the prompt as delivered. (#338)
+- Session details show a "First prompt" line while the prompt still waits for you to answer the agent's startup dialog, and when it was not delivered, with the reason. (#339)

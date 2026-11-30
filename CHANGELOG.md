@@ -3,6 +3,13 @@
 User-facing changes of Pohunek Companion Android, newest version first. Each
 section is folded from the fragments in `changelog.d/` when its release is prepared.
 
+## 0.1.0-pre.16 - 2026-11-30
+
+### Added
+
+- The app now supports Pohunek v0.45.0 hosts. When New session sends a prompt that the agent holds behind a startup dialog, the app opens the terminal, or tells you to answer the dialog there, instead of reporting the prompt as delivered. ([#338](https://github.com/pohunekd/pohunek-companion-android/issues/338))
+- Session details show a "First prompt" line while the prompt still waits for you to answer the agent's startup dialog, and when it was not delivered, with the reason. ([#339](https://github.com/pohunekd/pohunek-companion-android/issues/339))
+
 ## 0.1.0-pre.15 - 2026-11-24
 
 ### Added
