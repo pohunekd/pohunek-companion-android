@@ -18,11 +18,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -91,6 +93,7 @@ private fun SettingsContent(
                     }
                 }
             }
+            item { MonitoringSection(state, onEvent) }
             item { LogsSection(state, onEvent) }
             items(state.items, key = { it.tunable.key }) { item ->
                 TunableRow(item, state.saving, onEvent)
@@ -103,6 +106,47 @@ private fun SettingsContent(
                     modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAbout).padding(spacing.gutter).testTag("Settings.about"),
                 )
             }
+        }
+    }
+}
+
+/** The background-monitoring switch, with the reason it is off when it cannot be turned on. */
+@Composable
+private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> Unit) {
+    if (!state.monitoring.shown) return
+    val spacing = PohunekTheme.spacing
+    Column(Modifier.fillMaxWidth().padding(horizontal = spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.sm), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_monitoring_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.settings_monitoring_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = state.monitoring.on,
+                onCheckedChange = { onEvent(SettingsEvent.SetMonitoring(it)) },
+                enabled = state.monitoring.enabled,
+                modifier = Modifier.testTag("Settings.monitoring"),
+            )
+        }
+        if (!state.monitoring.enabled) {
+            Text(
+                stringResource(R.string.settings_monitoring_no_hosts),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("Settings.monitoringUnavailable"),
+            )
+        }
+        state.monitoring.problem?.let {
+            Text(
+                stringResource(R.string.settings_storage_failed, it),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("Settings.monitoringError"),
+            )
         }
     }
 }

@@ -101,9 +101,7 @@ fun AppNavHost(
             })
         }
         composable<SettingsDestination> {
-            val koin = remember { KoinPlatform.getKoin() }
-            val viewModel: SettingsViewModel =
-                viewModel(factory = viewModelFactory { initializer { SettingsViewModel(runtime, koin.get(), koin.get(), koin.get()) } })
+            val viewModel = settingsViewModel(runtime)
             SettingsScreen(
                 viewModel,
                 onOpenAbout = { navController.navigate(AboutDestination) { launchSingleTop = true } },
@@ -117,4 +115,15 @@ fun AppNavHost(
             TerminalScreen(runtime.current(), destination.route, destination.sessionId, onBack = { navController.popBackStack() })
         }
     }
+}
+
+/** The settings form, built from the graph: its tunables, the log exporter and the background-monitoring switch. */
+@Composable
+private fun settingsViewModel(runtime: RuntimeConfig): SettingsViewModel {
+    val koin = remember { KoinPlatform.getKoin() }
+    return viewModel(
+        factory = viewModelFactory {
+            initializer { SettingsViewModel(runtime, koin.get(), koin.get(), koin.get(), koin.get(), koin.get(), koin.get()) }
+        },
+    )
 }

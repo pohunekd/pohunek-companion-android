@@ -28,6 +28,7 @@ import dev.pohunek.companion.core.data.log.JsonLineLog
 import dev.pohunek.companion.core.data.log.LogMirror
 import dev.pohunek.companion.core.data.log.RotatingLogFile
 import dev.pohunek.companion.core.data.newsession.NewSessions
+import dev.pohunek.companion.core.data.settings.MonitoringStore
 import dev.pohunek.companion.core.data.settings.SettingsStore
 import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogLevel
@@ -56,6 +57,7 @@ private const val HOSTS_FILE = "hosts.json"
 private const val LAYOUT_FILE = "layout.json"
 private const val LAST_SESSIONS_FILE = "last_sessions.json"
 private const val RECENT_PROJECTS_FILE = "recent_projects.json"
+private const val MONITORING_FILE = "monitoring.json"
 
 /** The structured log lives in this directory and file of the app's private files directory. */
 private const val LOG_DIRECTORY = "logs"
@@ -74,6 +76,8 @@ val appModule = module {
     single { LayoutRepository(get(), get()) }
     single { RecentProjectsStore(AtomicFile(File(get<Context>().filesDir, RECENT_PROJECTS_FILE)), get(ioDispatcher), get()) }
     single { SettingsStore(AtomicFile(File(get<Context>().filesDir, SETTINGS_FILE)), get(ioDispatcher)) }
+    single { MonitoringStore(AtomicFile(File(get<Context>().filesDir, MONITORING_FILE)), get(ioDispatcher)) }
+    single { MonitoringSetting(get(), get()) }
     // One source for the tunables: consumers read the value in force whenever they use it.
     single { RuntimeConfig(get<Context>().resources, get()) }
     single {
@@ -101,7 +105,7 @@ val appModule = module {
     single { LogExporter(get(), get(), get(ioDispatcher)) }
     // The process lifecycle: the live loops run while the app is visible or background monitoring is on.
     single<Lifecycle> { ProcessLifecycleOwner.get().lifecycle }
-    single { MonitoringSetting() }
+    single { MonitoringSetting(get(), get()) }
     // One owner of the live loops for the process: the session list and the monitoring service read the registry it runs.
     single { LiveLoops(get(), get<MonitoringSetting>().on, get(), get(), get()) }
     // One registry for the process: the session list and the hosts screen read the same loops.

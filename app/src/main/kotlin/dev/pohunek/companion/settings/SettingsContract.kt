@@ -22,8 +22,18 @@ sealed interface SaveOutcome {
     data class StorageFailed(val reason: String) : SaveOutcome
 }
 
+/** The background-monitoring switch: absent in demo mode, where the service never runs, and disabled while no host is configured. */
+data class MonitoringState(
+    val shown: Boolean = false,
+    val on: Boolean = false,
+    val enabled: Boolean = false,
+    /** Why the last change of the switch could not be stored, when it could not. */
+    val problem: String? = null,
+)
+
 data class SettingsState(
     val items: List<TunableItem> = emptyList(),
+    val monitoring: MonitoringState = MonitoringState(),
     val outcome: SaveOutcome? = null,
     val saving: Boolean = false,
     val exporting: Boolean = false,
@@ -45,6 +55,9 @@ sealed interface ExportNote {
 
 sealed interface SettingsEvent {
     data class Edit(val tunable: Tunable, val text: String) : SettingsEvent
+
+    /** The owner turned background monitoring on or off. */
+    data class SetMonitoring(val on: Boolean) : SettingsEvent
 
     data class Reset(val tunable: Tunable) : SettingsEvent
 

@@ -5,6 +5,7 @@ import android.app.Application
 import dev.pohunek.companion.core.data.di.dataModule
 import dev.pohunek.companion.demo.demoModule
 import dev.pohunek.companion.live.LiveLoops
+import dev.pohunek.companion.monitoring.MonitoringSetting
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 
@@ -15,6 +16,8 @@ class PohunekApplication : Application() {
             androidContext(this@PohunekApplication)
             modules(dataModule, appModule, demoModule)
         }.koin
+        // Read before the first screen and before a monitoring service may be started.
+        koin.get<MonitoringSetting>().load()
         // The live loops outlive every screen: they run while the app is visible or background monitoring is on.
         koin.get<LiveLoops>().start()
     }

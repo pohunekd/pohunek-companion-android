@@ -4,7 +4,10 @@ import androidx.lifecycle.viewModelScope
 import dev.pohunek.companion.config.ApplyResult
 import dev.pohunek.companion.config.ConfigState
 import dev.pohunek.companion.config.RuntimeConfig
+import dev.pohunek.companion.core.data.hosts.HostsState
+import dev.pohunek.companion.core.data.hosts.KnownHosts
 import dev.pohunek.companion.core.data.live.HostRegistry
+import dev.pohunek.companion.core.data.settings.MonitoringStoreException
 import dev.pohunek.companion.core.domain.config.OverrideCheck
 import dev.pohunek.companion.core.domain.config.Tunable
 import dev.pohunek.companion.core.domain.config.TunableProblem
@@ -14,19 +17,39 @@ import dev.pohunek.companion.core.domain.log.LogField
 import dev.pohunek.companion.core.domain.log.info
 import dev.pohunek.companion.core.domain.log.warn
 import dev.pohunek.companion.core.mvi.BaseViewModel
+import dev.pohunek.companion.demo.DemoMode
+import dev.pohunek.companion.monitoring.MonitoringSetting
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
  * The form over every tunable. Edits stay in the form until Save; Save checks the whole set (with the same rules as the start-up check),
- * stores the values that differ from the defaults and restarts the live loops so that they read the new values.
+ * stores the values that differ from the defaults and restarts the live loops so that they read the new values. It also holds the
+ * background-monitoring switch, which takes effect at once rather than on Save.
  */
 class SettingsViewModel(
     private val runtime: RuntimeConfig,
     private val registry: HostRegistry,
     private val log: AppLog,
     private val exporter: LogExporter,
+    private val monitoring: MonitoringSetting,
+    private val hosts: KnownHosts,
+    private val demo: DemoMode,
 ) : BaseViewModel<SettingsState, SettingsEvent, SettingsEffect>(initialState(runtime)) {
     private val defaults: Map<Tunable, Long> = Tunable.entries.associateWith { runtime.defaultOf(it) }
+
+    init {
+        viewModelScope.launch {
+            monitoringState().collect { switch ->
+                updateState { it.copy(monitoring = it.monitoring.copy(shown = switch.shown, on = switch.on, enabled = switch.enabled)) }
+            }
+        }
+    }
+
+    /** The switch as it is now: absent in demo mode, disabled with every host gone. */
+    private fun monitoringState() = combine(monitoring.on, hosts.state, demo.active) { on, configured, inDemo ->
+        MonitoringState(shown = !inDemo, on = on && !inDemo, enabled = !inDemo && (configured as? HostsState.Loaded)?.hosts?.isNotEmpty() == true)
+    }
 
     override fun onEvent(event: SettingsEvent) {
         when (event) {
@@ -37,6 +60,21 @@ class SettingsViewModel(
             }
             SettingsEvent.Save -> save()
             SettingsEvent.ExportLogs -> exportLogs()
+            is SettingsEvent.SetMonitoring -> setMonitoring(event.on)
+        }
+    }
+
+    /** The switch is stored at once; a switch that could not be stored says why. */
+    private fun setMonitoring(on: Boolean) {
+        if (!currentState.monitoring.enabled) return
+        updateState { it.copy(monitoring = it.monitoring.copy(problem = null)) }
+        viewModelScope.launch {
+            try {
+                monitoring.set(on)
+            } catch (failure: MonitoringStoreException) {
+                log.warn("monitoring.save_failed", listOf(LogField.errorCode("storage")))
+                updateState { it.copy(monitoring = it.monitoring.copy(problem = failure.message)) }
+            }
         }
     }
 
