@@ -31,7 +31,7 @@
 #   scripts/ui-agent talkback on|off       enable or disable TalkBack as the accessibility service; fails if the image has no TalkBack package
 #   scripts/ui-agent background | foreground
 #                                          send the app to the background (home) and bring its task back without a restart
-#   scripts/ui-agent notifications         the app's posted notifications as JSON, one object per record; demo-mode on hides them (isolated emulator runs only)
+#   scripts/ui-agent notifications         the app's posted notifications as JSON, one object per record; demo-mode on hides the shade rows (isolated emulator runs only)
 #   scripts/ui-agent notification-tap ID [TAG]
 #                                          open the shade and tap the row of that posted notification
 #   scripts/ui-agent permission grant|revoke NAME

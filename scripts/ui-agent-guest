@@ -1534,8 +1534,7 @@ notification_record_json() {
 # The app's notifications as a JSON array, one object per record: the id and tag,
 # the key the service uses, the channel, the title and text of the private and the
 # public version, the importance, whether the record is ongoing, and its group key.
-# The records are the ones the shade shows; the title and text are readable
-# because the record is read with --noredact behind it.
+# `cmd notification get` prints the record the shade shows, redacted or not.
 notifications_json() {
   local package key safe record keys=() records=()
   require_isolated_run notifications
@@ -1671,7 +1670,7 @@ services_json() {
       return "\"" s "\""
     }
     # The bits of a foreground service type, named as ServiceInfo names them.
-    function type_names(hex,   i, d, v, names, table, pair) {
+    function type_names(hex,   i, d, v, names, table, pair, n) {
       if (hex == "") return "[]"
       v = 0
       for (i = 3; i <= length(hex); i++) {
@@ -1680,9 +1679,9 @@ services_json() {
         v = v * 16 + d
       }
       if (v == 4294967295) return "[\"manifest\"]"
-      split("1:data_sync 2:media_playback 4:phone_call 8:location 16:connected_device 32:media_projection 64:camera 128:microphone 256:health 512:remote_messaging 1024:system_exempted 2048:short_service 4096:file_management 8192:media_processing 1073741824:special_use", table, " ")
+      n = split("1:data_sync 2:media_playback 4:phone_call 8:location 16:connected_device 32:media_projection 64:camera 128:microphone 256:health 512:remote_messaging 1024:system_exempted 2048:short_service 4096:file_management 8192:media_processing 1073741824:special_use", table, " ")
       names = ""
-      for (i in table) {
+      for (i = 1; i <= n; i++) {
         split(table[i], pair, ":")
         if (int(v / pair[1]) % 2 == 1) names = names (names == "" ? "" : ",") quoted(pair[2])
       }
