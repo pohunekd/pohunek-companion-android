@@ -2,6 +2,8 @@ package dev.pohunek.companion.core.data.settings
 
 import android.util.AtomicFile
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -28,6 +30,8 @@ private data class MonitoringFile(val version: Int, val enabled: Boolean)
  * tunable: it is a choice of the owner, not a value of the protocol client, so it lives in its own file.
  */
 class MonitoringStore(private val file: AtomicFile, private val ioDispatcher: CoroutineDispatcher) {
+    private val writes = Mutex()
+
     /** Blocking: the file holds one flag and is read once, at start-up, before the service may be started. */
     fun load(): MonitoringLoad {
         // AtomicFile.readFully falls back to the backup left by an interrupted write.
@@ -41,9 +45,10 @@ class MonitoringStore(private val file: AtomicFile, private val ioDispatcher: Co
         }
     }
 
-    /** Replaces the stored flag, also when the file is unreadable: that is how the owner discards it. */
+    /** Replaces the stored flag, also when the file is unreadable: that is how the owner discards it. One write at a time: a refused
+     * start stores off while the switch may still be storing on, and `AtomicFile` is not thread-safe. */
     suspend fun save(on: Boolean) {
-        withContext(ioDispatcher) { write(MonitoringFile(FORMAT_VERSION, on)) }
+        withContext(ioDispatcher) { writes.withLock { write(MonitoringFile(FORMAT_VERSION, on)) } }
     }
 
     private fun decode(stored: MonitoringFile): MonitoringLoad {

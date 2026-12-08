@@ -254,7 +254,10 @@ scripts/ui-agent pohunek ARGS...
 - **Settings.** The overflow menu item `SessionList.settings` opens `Settings.list`: per tunable `Settings.key.KEY`, the field `Settings.value.KEY`
   (KEY is the `config.xml` key), `Settings.default.KEY` (or `Settings.error.KEY` with the refusal reason), `Settings.reset.KEY` when the
   text is not the default; `Settings.resetAll`, `Settings.save` (enabled when an entry differs from the value in force),
-  `Settings.refusal` (nothing saved; one line per broken rule), `Settings.saved`, `Settings.storageError`, `Settings.about`, `Settings.back`.
+  `Settings.refusal` (nothing saved; one line per broken rule), `Settings.saved`, `Settings.storageError`, `Settings.about`, `Settings.back`,
+  and the Background monitoring switch `Settings.monitoring` with `Settings.monitoringUnavailable` (no host configured, see the
+  background-monitoring bullet), `Settings.monitoringPermission` (the notification permission was refused) and `Settings.monitoringError`
+  (the switch could not be stored) beside it.
   Edits are drafts until Save; Save stores the overrides in `files/settings.json` (`app-file cat settings.json`), restarts the live
   loops and logs `settings.changed` per key. A field cannot be cleared by `ui-agent`: tap it, then send `KEYCODE_MOVE_END` and
   `KEYCODE_DEL` with `podman exec pohunek-ui-agent-slot-N adb -s SERIAL shell input keyevent ...`. `Settings.about` opens `About.list`
@@ -326,6 +329,21 @@ scripts/ui-agent pohunek ARGS...
   recents swipe does, `am stack remove` on the stack that holds it, without
   `force-stop`; it prints the pid that is left and fails when the task is still
   listed, and a service and its notification outlive the task.
+- **Background monitoring.** `Settings.monitoring` starts `SessionMonitorService` and keeps the live loops running with the app hidden;
+  it is off by default, absent in demo mode, and disabled with `Settings.monitoringUnavailable` while no host is configured (still
+  usable while it is on with every host gone, so the owner can stop it). With the switch on, `service` shows
+  `dev.pohunek.companion/.monitoring.SessionMonitorService` with `foreground` true and types `data_sync`, `notifications` shows one
+  record on the `monitoring` channel (importance 2, `ongoing`, "Monitoring N hosts", "C connected, U unreachable", or "No host
+  reachable. Is NetBird connected?" while none is connected), and `app-file cat monitoring.json` reads
+  `{"version":1,"enabled":true}`. `background` then leaves the `sockets` connection established, `kill-app` keeps the service, its
+  notification and the connection, and `net-drop`/`net-restore` switch the notification text between the counted and the unreachable
+  one within the liveness bound. The notification's action row (`android:id/action0`, "Stop"; tap its centre from `tree` with
+  `podman exec pohunek-ui-agent-slot-N adb -s SERIAL shell input tap X Y`, since `notification-tap` taps the row itself) ends the
+  service, the connection and the switch (`monitoring.json` off). With the switch off, `background` closes the connections as before.
+  Revoking the notification permission (`permission revoke notifications`) and turning the switch off and on leaves it off with
+  `Settings.monitoringPermission`. A process killed with `run-as dev.pohunek.companion kill -9 PID` is restarted by the system for the
+  sticky service: the log has `monitoring.exit_reason` with a state (`signaled`, `anr`, `low_memory`, `package_updated`, ...) and the
+  loops reconnect and re-seed with only the launcher on screen.
 - **Drag to reorder.** In My groups a long press on a session row (outside Needs you) or on a group header lifts it: `SessionList.dragGhost`
   follows the finger above the touch point, the source stays dimmed in place and `SessionList.dropIndicator` marks the landing (a line
   between entries, or a tint over a header). `ui-agent drag SessionList.row N --to SessionList.row M [--after]`: the top half of a row

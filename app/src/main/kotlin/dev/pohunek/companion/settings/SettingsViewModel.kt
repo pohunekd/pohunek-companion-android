@@ -46,9 +46,14 @@ class SettingsViewModel(
         }
     }
 
-    /** The switch as it is now: absent in demo mode, disabled with every host gone. */
+    /**
+     * The switch as it is now: absent in demo mode, disabled with every host gone while it is off. A switch that is on stays usable
+     * with every host gone, so the owner can turn the service off instead of only from its notification.
+     */
     private fun monitoringState() = combine(monitoring.on, hosts.state, demo.active) { on, configured, inDemo ->
-        MonitoringState(shown = !inDemo, on = on && !inDemo, enabled = !inDemo && (configured as? HostsState.Loaded)?.hosts?.isNotEmpty() == true)
+        val hostConfigured = (configured as? HostsState.Loaded)?.hosts?.isNotEmpty() == true
+        val running = on && !inDemo
+        MonitoringState(shown = !inDemo, on = running, enabled = !inDemo && (hostConfigured || running))
     }
 
     override fun onEvent(event: SettingsEvent) {
