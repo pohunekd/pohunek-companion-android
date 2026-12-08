@@ -25,6 +25,8 @@ config="$root/config/dev.toml"
 
 die() { echo "repository-check: $*" >&2; exit 1; }
 
+[ $# -ge 1 ] || die "usage: scripts/repository-check <group:artifact:version> [...]"
+
 config_value() {
   local key="$1" value
   value="$(sed -n -E "s/^${key}[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*\$/\\1/p" "$config" | head -n 1)"
@@ -35,7 +37,6 @@ config_value() {
 
 timeout_secs="$(config_value repository_check_timeout_secs)"
 
-[ $# -ge 1 ] || die "usage: scripts/repository-check <group:artifact:version> [...]"
 [ -f "$settings" ] || die "$settings is missing"
 for tool in curl mktemp sed; do
   command -v "$tool" >/dev/null || die "$tool is not installed"
@@ -43,8 +44,10 @@ done
 
 # One entry per repository shorthand in settings.gradle.kts: the shorthand, the
 # base URL Gradle resolves it to, the group filter it declares (empty: none), and
-# that filter in words. A shorthand declared in settings.gradle.kts but missing
-# here is reported, not silently skipped.
+# that filter in words. Extend the table when settings.gradle.kts gains a
+# repository: an entry the file does not declare, and a plugin repository it
+# declares by URL, both mean this report would miss a repository, and both are
+# said so below instead of passing silently.
 repositories=(
   "google;https://dl.google.com/dl/android/maven2;^(com\.android|com\.google|androidx)\.;com.android.*, com.google.* or androidx.*"
   "mavenCentral;https://repo.maven.apache.org/maven2;;"
@@ -53,9 +56,19 @@ repositories=(
 
 declared() { grep -Eq "^[[:space:]]*$1[[:space:]]*(\(|\{)" "$settings"; }
 
+for entry in "${repositories[@]}"; do
+  IFS=';' read -r name _ <<<"$entry"
+  declared "$name" \
+    || echo "repository-check: settings.gradle.kts does not declare $name(); skipped" >&2
+done
+plugin_management="$(sed -n '/^pluginManagement[[:space:]]*{/,/^}/p' "$settings")"
+if grep -Eq '^[[:space:]]*(maven|ivy|flatDir)[[:space:]]*(\(|\{)' <<<"$plugin_management"; then
+  echo "repository-check: settings.gradle.kts declares a plugin repository by URL; extend the table in this script" >&2
+fi
+
 for coordinate in "$@"; do
   IFS=: read -r group artifact version rest <<<"$coordinate"
-  if [ -z "$group" ] || [ -z "$artifact" ] || [ -z "$version" ]; then
+  if [ -z "$group" ] || [ -z "$artifact" ] || [ -z "$version" ] || [ -n "${rest:-}" ]; then
     die "'$coordinate' is not <group:artifact:version>"
   fi
   path="${group//.//}/$artifact/$version/$artifact-$version.pom"
