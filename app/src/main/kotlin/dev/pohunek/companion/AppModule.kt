@@ -33,6 +33,7 @@ import dev.pohunek.companion.core.data.settings.SettingsStore
 import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogLevel
 import dev.pohunek.companion.live.LiveLoops
+import dev.pohunek.companion.monitoring.MonitoringRestart
 import dev.pohunek.companion.monitoring.MonitoringServiceController
 import dev.pohunek.companion.monitoring.MonitoringSetting
 import dev.pohunek.companion.settings.LogExporter
@@ -110,6 +111,7 @@ val appModule = module {
     single { LiveLoops(get(), get<MonitoringSetting>().on, get(), get(), get()) }
     // The monitoring service runs while the switch is on: started while the app is visible, kept in the foreground after that.
     single { MonitoringServiceController(get(), get(), get(), get(), get()) }
+    single { MonitoringRestart(get(), get()) }
     // One registry for the process: the session list and the hosts screen read the same loops.
     single {
         val runtime = get<RuntimeConfig>()
