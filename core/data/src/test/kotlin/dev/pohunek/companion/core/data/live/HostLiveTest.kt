@@ -3,6 +3,7 @@ package dev.pohunek.companion.core.data.live
 import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogField
 import dev.pohunek.companion.core.domain.log.LogLevel
+import dev.pohunek.companion.core.domain.log.LogValue
 import dev.pohunek.companion.core.domain.sessions.OwnerState
 import dev.pohunek.companion.protocol.AgentActivity
 import dev.pohunek.companion.protocol.DaemonEvent
@@ -15,6 +16,7 @@ import dev.pohunek.companion.protocol.SessionCapabilities
 import dev.pohunek.companion.protocol.SessionInfo
 import dev.pohunek.companion.protocol.SessionState
 import dev.pohunek.companion.protocol.StateSource
+import dev.pohunek.companion.protocol.SubscriptionChannel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -83,6 +85,18 @@ class HostLiveTest {
 
     private object NoLog : AppLog {
         override fun log(level: LogLevel, event: String, fields: List<LogField>) = Unit
+
+        override fun hostKeyField(route: HostRoute) = LogField.hostKey("test")
+    }
+
+    /** Keeps the event names and numeric fields a loop logged, so a test can assert the line a lag notice writes. */
+    private class RecordingLog : AppLog {
+        val events = mutableListOf<Pair<String, Map<String, Long>>>()
+
+        override fun log(level: LogLevel, event: String, fields: List<LogField>) {
+            val numbers = fields.mapNotNull { field -> (field.value as? LogValue.Number)?.let { field.name to it.value } }.toMap()
+            events += event to numbers
+        }
 
         override fun hostKeyField(route: HostRoute) = LogField.hostKey("test")
     }
@@ -172,6 +186,75 @@ class HostLiveTest {
 
         assertEquals(listOf<String?>("new"), updates.lastSessions().map { it.info.name })
         assertTrue(updates.any { it.second == LiveUpdate.Reseeded })
+        job.cancel()
+    }
+
+    @Test
+    fun `a lagged subscription re-seeds at once and says so`() = runTest {
+        val transport = FakeTransport()
+        val log = RecordingLog()
+        var seeds = 0
+        transport.seed = {
+            seeds++
+            listOf(session("s-1"))
+        }
+        val updates = mutableListOf<Pair<Long, LiveUpdate>>()
+        val job = launch { HostLive(route, transport, config, testScheduler.timeSource, log).updates().collect { updates += currentTime to it } }
+        runCurrent()
+        assertEquals(1, seeds)
+
+        transport.streams.single().inbox.trySend(DaemonEvent.SubscriptionLagged(SubscriptionChannel.Notification, 7))
+        runCurrent()
+
+        // No time passes: the seed comes at once, not at the reseed interval.
+        assertEquals(2, seeds)
+        assertEquals(listOf(7L), log.events.filter { it.first == "live.subscription_lagged" }.map { it.second["skipped"] })
+        assertTrue(updates.any { it.second == LiveUpdate.Reseeded })
+        assertEquals(1, transport.streams.size)
+        job.cancel()
+    }
+
+    @Test
+    fun `a change a lag explained does not end the connection`() = runTest {
+        val transport = FakeTransport()
+        var seeds = 0
+        transport.seed = {
+            seeds++
+            if (seeds == 1) listOf(session("s-1", name = "old")) else listOf(session("s-1", "2026-01-01T10:00:09Z", name = "new"))
+        }
+        val updates = mutableListOf<Pair<Long, LiveUpdate>>()
+        val job = collect(transport, updates)
+        runCurrent()
+
+        transport.streams.single().inbox.trySend(DaemonEvent.SubscriptionLagged(SubscriptionChannel.Session, 3))
+        runCurrent()
+        assertEquals(listOf<String?>("new"), updates.lastSessions().map { it.info.name })
+
+        // The seed found the session the dropped events never delivered; that is no reason to give the stream up.
+        advanceTimeBy(config.liveness.retry * 2)
+        runCurrent()
+        assertTrue(updates.none { it.second is LiveUpdate.Reconnecting })
+        assertEquals(1, transport.streams.size)
+        job.cancel()
+    }
+
+    @Test
+    fun `a heartbeat changes nothing and asks for no re-seed`() = runTest {
+        val transport = FakeTransport()
+        var seeds = 0
+        transport.seed = {
+            seeds++
+            listOf(session("s-1"))
+        }
+        val updates = mutableListOf<Pair<Long, LiveUpdate>>()
+        val job = collect(transport, updates)
+        runCurrent()
+
+        transport.streams.single().inbox.trySend(DaemonEvent.Heartbeat)
+        runCurrent()
+
+        assertEquals(1, seeds)
+        assertEquals(0, updates.count { it.second == LiveUpdate.Reseeded })
         job.cancel()
     }
 

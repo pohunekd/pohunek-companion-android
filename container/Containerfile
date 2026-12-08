@@ -114,11 +114,11 @@ RUN curl -fsSL --retry 5 -o /tmp/apksigcopier.whl "https://files.pythonhosted.or
     printf '#!/bin/sh\nPYTHONPATH=/opt/apksigcopier exec python3 -P -c "import sys; from apksigcopier import main; sys.exit(main())" "$@"\n' > /usr/local/bin/apksigcopier; \
     chmod 755 /usr/local/bin/apksigcopier
 
-# Pohunek release v0.45.0 (musl builds are static; sha256 published on the
+# Pohunek release v0.46.0 (musl builds are static; sha256 published on the
 # zajca/pohunek GitHub release).
-ARG POHUNEK_VERSION=0.45.0
-ARG POHUNEK_CLI_SHA256=ebe949a7ab2304fb87dfcabaff0830fc40ef5d212b30ce85a5a700ac50a1dc0a
-ARG POHUNEK_DAEMON_SHA256=035b060aa1176748c4d9142e92d5f377c827f335e03296899f73caaf130cb9d5
+ARG POHUNEK_VERSION=0.46.0
+ARG POHUNEK_CLI_SHA256=ef443c01c2f66f951541d11586956227c0e0685ceec04196c9323ea807a3b357
+ARG POHUNEK_DAEMON_SHA256=584c4d939a0cac80e4e23556c306c54c6b1fd95f3efd896328b3b86a9b29d5a6
 RUN base="https://github.com/zajca/pohunek/releases/download/v${POHUNEK_VERSION}"; \
     cli="pohunek-cli-${POHUNEK_VERSION}-x86_64-unknown-linux-musl"; \
     dmn="pohunek-daemon-${POHUNEK_VERSION}-x86_64-unknown-linux-musl"; \

@@ -194,7 +194,7 @@ packages. Re-take it when `ghostty_commit` changes.
 ## Pohunek wire fixtures
 
 - Repository: https://github.com/zajca/pohunek
-- Tag: `v0.45.0` (commit `b7e45fcb84dbb747912201af6ffe863a77b449a3`)
+- Tag: `v0.46.0` (commit `157dcb525566eccccc47a411a7724c656906dc59`)
 - License: MIT
 - Files, copied unchanged from `sdk/ts/protocol/fixtures` into
   `protocol/src/test/resources/fixtures/`: `request-session-list.json`,

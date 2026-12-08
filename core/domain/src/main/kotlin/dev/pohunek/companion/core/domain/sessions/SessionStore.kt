@@ -34,6 +34,9 @@ enum class IgnoreReason {
     /** The revision is not newer than the last applied one of the same sequence. */
     StaleRevision,
 
+    /** A modelled event that carries no session or attention state, such as a heartbeat or a lag notice. */
+    NoStoreState,
+
     /** An event the store does not model. */
     NotModelled,
 
@@ -210,8 +213,7 @@ class SessionStore(val host: String, private val timeSource: TimeSource.WithComp
 
     private fun dispatch(event: DaemonEvent, now: ComparableTimeMark): EventOutcome = when (event) {
         is DaemonEvent.SessionCreated -> replaceSnapshot(event.session, insertIfAbsent = true, now)
-        is DaemonEvent.SessionRemoved ->
-            if (sessions.remove(key(event.session.id)) != null) EventOutcome.Applied else EventOutcome.Ignored(IgnoreReason.UnknownSession)
+        is DaemonEvent.SessionRemoved -> remove(event.session.id)
         is DaemonEvent.Snapshot -> replaceSnapshot(event.session, insertIfAbsent = false, now)
         is DaemonEvent.AgentState -> observe(event.update.sessionId) { it.applyAgentState(event.update, now) }
         is DaemonEvent.SubagentState -> observe(event.update.sessionId) { it.applySubagentState(event.update, now) }
@@ -219,11 +221,17 @@ class SessionStore(val host: String, private val timeSource: TimeSource.WithComp
         is DaemonEvent.NotificationCreated -> applying { attention.track(event.record) }
         is DaemonEvent.NotificationUpdated -> applying { attention.track(event.record) }
         is DaemonEvent.NotificationDeleted -> applying { attention.remove(event.notificationId) }
+        is DaemonEvent.SubscriptionLagged -> EventOutcome.Ignored(IgnoreReason.NoStoreState)
+        is DaemonEvent.Heartbeat -> EventOutcome.Ignored(IgnoreReason.NoStoreState)
         is DaemonEvent.Unknown -> EventOutcome.Ignored(IgnoreReason.NotModelled)
         is DaemonEvent.Malformed -> EventOutcome.Ignored(IgnoreReason.MalformedPayload)
     }
 
     private fun key(sessionId: String) = SessionKey(host, sessionId)
+
+    /** Removes the session of [sessionId], or reports that the store never held it. */
+    private fun remove(sessionId: String): EventOutcome =
+        if (sessions.remove(key(sessionId)) != null) EventOutcome.Applied else EventOutcome.Ignored(IgnoreReason.UnknownSession)
 
     private inline fun applying(change: () -> Unit): EventOutcome {
         change()

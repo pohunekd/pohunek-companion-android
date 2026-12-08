@@ -1,6 +1,7 @@
 package dev.pohunek.companion.protocol
 
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -24,7 +25,27 @@ object EventNames {
     const val NOTIFICATION_CREATED: String = "notification_created"
     const val NOTIFICATION_UPDATED: String = "notification_updated"
     const val NOTIFICATION_DELETED: String = "notification_deleted"
+    const val SUBSCRIPTION_LAGGED: String = "subscription_lagged"
+    const val HEARTBEAT: String = "heartbeat"
 }
+
+/**
+ * A broadcast channel of the `subscribe` stream (docs/public-api.md, `subscription_lagged`); a channel a newer daemon adds decodes to
+ * [Unknown], so the notice still tells that events were dropped.
+ */
+@Serializable(with = SubscriptionChannelSerializer::class)
+enum class SubscriptionChannel(override val wire: String, override val isUnknown: Boolean = false) : WireEnum {
+    Session("session"),
+    Notification("notification"),
+    Unknown("", true),
+}
+
+internal object SubscriptionChannelSerializer :
+    WireEnumSerializer<SubscriptionChannel>("SubscriptionChannel", SubscriptionChannel.entries, SubscriptionChannel.Unknown)
+
+/** Payload of a `subscription_lagged` event: the channel whose events the daemon dropped and how many it dropped (docs/public-api.md). */
+@Serializable
+data class SubscriptionLaggedPayload(val channel: SubscriptionChannel, val skipped: Long)
 
 /** One line of the `subscribe` stream. */
 sealed interface DaemonEvent {
@@ -95,6 +116,16 @@ sealed interface DaemonEvent {
         override val name: String get() = EventNames.NOTIFICATION_DELETED
     }
 
+    /** The daemon dropped [skipped] events of [channel] because this client read too slowly; only a seed restores what was missed. */
+    data class SubscriptionLagged(val channel: SubscriptionChannel, val skipped: Long) : DaemonEvent {
+        override val name: String get() = EventNames.SUBSCRIPTION_LAGGED
+    }
+
+    /** The stream was quiet for the `heartbeat_ms` the subscriber asked for; this client asks for none, so it never sees one. */
+    data object Heartbeat : DaemonEvent {
+        override val name: String get() = EventNames.HEARTBEAT
+    }
+
     /** A modelled event whose payload does not match the documented shape; the stream stays usable, so the caller counts it and goes on. */
     data class Malformed(override val name: String, val detail: String) : DaemonEvent
 
@@ -119,7 +150,18 @@ object EventDecoder {
         }
     }
 
-    private fun payload(name: String, obj: JsonObject): DaemonEvent = sessionEvent(name, obj) ?: observationEvent(name, obj) ?: DaemonEvent.Unknown(name)
+    /** The payload of [name]: a session event, an observation event, or one of the stream's own signals, else an event this client does not model. */
+    private fun payload(name: String, obj: JsonObject): DaemonEvent {
+        sessionEvent(name, obj)?.let { return it }
+        observationEvent(name, obj)?.let { return it }
+        return when (name) {
+            EventNames.SUBSCRIPTION_LAGGED -> decode(SubscriptionLaggedPayload.serializer(), obj, EventNames.SUBSCRIPTION_LAGGED).let {
+                DaemonEvent.SubscriptionLagged(it.channel, it.skipped)
+            }
+            EventNames.HEARTBEAT -> DaemonEvent.Heartbeat
+            else -> DaemonEvent.Unknown(name)
+        }
+    }
 
     private fun sessionEvent(name: String, obj: JsonObject): DaemonEvent? = when (name) {
         EventNames.SESSION_CREATED -> DaemonEvent.SessionCreated(session(obj))
