@@ -56,11 +56,11 @@ class NeedsYouNotifier(private val context: Context) {
 
     /**
      * Applies what the decision returned and keeps the summary in step with it, [waiting] being how many sessions need the owner now.
-     * Without the notification permission nothing is shown and nothing throws; the posted state then stays empty, so the owner gets the
-     * alerts at the next start once it is granted.
+     * Without the notification permission nothing is shown and nothing throws, and the next pass after it is granted posts the waits:
+     * [false] tells the caller that nothing was shown, so nothing counts as told.
      */
-    fun apply(actions: List<NeedsYouAction>, waiting: Int) {
-        if (!MonitoringNotifier.allowed(context)) return
+    fun apply(actions: List<NeedsYouAction>, waiting: Int): Boolean {
+        if (!MonitoringNotifier.allowed(context)) return false
         try {
             for (action in actions) {
                 when (action) {
@@ -72,7 +72,9 @@ class NeedsYouNotifier(private val context: Context) {
             showSummary(waiting)
         } catch (denied: SecurityException) {
             Log.w(TAG, "cannot show the needs-you notifications: ${denied.message}")
+            return false
         }
+        return true
     }
 
     /** Removes every needs-you notification and the summary, so nothing is left when monitoring stops. */

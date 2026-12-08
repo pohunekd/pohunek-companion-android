@@ -208,7 +208,7 @@
     <string name="settings_monitoring_title">Background monitoring</string>
     <string name="settings_monitoring_description">Keeps the session list\'s live connections open while the app is closed, shown by a permanent notification. Needs NetBird connected.</string>
     <string name="settings_monitoring_no_hosts">Add a host first.</string>
-    <string name="settings_monitoring_permission">Notifications are off for this app, so monitoring could not show that it runs. Turn them on in the system settings.</string>
+    <string name="settings_monitoring_permission">Notifications are off for this app, so nothing tells you that monitoring runs or that a session needs you. Turn them on in the system settings.</string>
     <string name="settings_monitoring_permission_open">Open settings</string>
     <plurals name="monitoring_notification_title">
         <item quantity="one">Monitoring %1$d host</item>

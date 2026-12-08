@@ -75,8 +75,10 @@ class NeedsYouMonitor(
         // What the phone shows can be less than what the owner was told, because a notification can be dismissed.
         val remembered = needsYouTold(listed, notifier.posted(), told)
         val actions = needsYouChanges(listed, remembered, silent, visible)
-        told = needsYouRemembered(remembered, actions)
-        notifier.apply(actions, waiting = told.size)
+        // Without the notification permission nothing is shown, so nothing counts as told and the next pass posts it.
+        if (notifier.apply(actions, waiting = needsYouRemembered(remembered, actions).size)) {
+            told = needsYouRemembered(remembered, actions)
+        }
         waitingCount.value = listing.needsYou.size
         if (actions.isNotEmpty()) log.debug("needs_you.apply", actions.byType())
     }
