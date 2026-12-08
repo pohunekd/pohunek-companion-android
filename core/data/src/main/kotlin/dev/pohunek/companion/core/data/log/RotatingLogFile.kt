@@ -31,9 +31,24 @@ class RotatingLogFile(private val directory: File, private val name: String, pri
      * Opens both files at the length they have now, for [Snapshot.copyTo]. A line appended later lies past the recorded length, and a rotation
      * or a [clear] keeps the opened files readable, so the caller can copy what was logged so far without holding the monitor. The caller holds it.
      */
-    fun snapshot(): Snapshot = Snapshot(
-        listOf(previous, active).mapNotNull { file -> if (file.exists()) Snapshot.Part(file.inputStream(), file.length()) else null },
-    )
+    fun snapshot(): Snapshot {
+        val parts = mutableListOf<Snapshot.Part>()
+        for (file in listOf(previous, active)) {
+            if (!file.exists()) continue
+            try {
+                parts += Snapshot.Part(file.inputStream(), file.length())
+            } catch (failure: IOException) {
+                val opened = Snapshot(parts)
+                try {
+                    opened.close()
+                } catch (closing: IOException) {
+                    failure.addSuppressed(closing)
+                }
+                throw failure
+            }
+        }
+        return Snapshot(parts)
+    }
 
     /** Deletes both files; a missing file is fine. */
     @Throws(IOException::class)
@@ -68,8 +83,18 @@ class RotatingLogFile(private val directory: File, private val name: String, pri
             return written
         }
 
+        /** Closes both files; a failure does not keep the rest open. */
         override fun close() {
-            for (part in parts) part.stream.close()
+            var failure: IOException? = null
+            for (part in parts) {
+                try {
+                    part.stream.close()
+                } catch (closing: IOException) {
+                    val first = failure
+                    if (first == null) failure = closing else first.addSuppressed(closing)
+                }
+            }
+            failure?.let { throw it }
         }
     }
 

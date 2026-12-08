@@ -2,6 +2,7 @@ package dev.pohunek.companion.core.data.log
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -9,6 +10,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 
 class RotatingLogFileTest {
     @get:Rule
@@ -86,6 +88,31 @@ class RotatingLogFileTest {
         assertEquals(written, out.size().toLong())
         assertEquals(listOf(3, 4, 5), numbers(out.toByteArray()))
         assertEquals(30, numbers(File(dir, "app.log.1").readBytes() + File(dir, "app.log").readBytes()).last())
+    }
+
+    @Test
+    fun `closing a snapshot closes every file and reports the first failure`() {
+        val first = FailingStream(IOException("first close"))
+        val second = FailingStream(IOException("second close"))
+        val snapshot = RotatingLogFile.Snapshot(listOf(RotatingLogFile.Snapshot.Part(first, 0), RotatingLogFile.Snapshot.Part(second, 0)))
+
+        val failure = assertThrows(IOException::class.java) { snapshot.close() }
+
+        assertEquals("first close", failure.message)
+        assertEquals(listOf("second close"), failure.suppressed.map { it.message })
+        assertTrue("both files must be closed", first.closed && second.closed)
+    }
+
+    /** An [InputStream] whose [close] fails, to see a snapshot close what it opened. */
+    private class FailingStream(private val failure: IOException) : InputStream() {
+        var closed = false
+
+        override fun read(): Int = -1
+
+        override fun close() {
+            closed = true
+            throw failure
+        }
     }
 
     @Test
