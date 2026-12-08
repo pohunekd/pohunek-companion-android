@@ -354,7 +354,8 @@ scripts/ui-agent pohunek ARGS...
   `dev.pohunek.companion|g:needs_you`, and only "A session needs you" as the public version), plus one group summary
   (`needs_you:summary`, "N sessions need you", no text) while two or more wait; the `monitoring` record's title counts the same
   sessions ("N sessions need you") and its text keeps the host counts. The taps are found by title with `notification-tap`, and
-  `app-file cat logs/app.log` has `needs_you.apply` with `posted`, `updated` and `cancelled` counts whenever a pass changed a record.
+  `app-file cat logs/app.log` has `needs_you.apply` with `posted`, `updated` and `cancelled` counts whenever a pass changed a record,
+  and `state: no_permission` while the notification permission is off (the counts are then the decision, not what the phone shows).
   A session that leaves Needs you while its host is connected (it works again, ends, or is removed) loses its record: stop it with
   `pohunek session stop ID` and the log has `live.owner_state` `NeedsOwner` to `Ended` and `cancelled 1`. A pass after a re-seed, a
   reconnect, `kill-app` or a restarted service posts nothing for the same wait (`attention_changed 0` and no `needs_you.apply` line),
