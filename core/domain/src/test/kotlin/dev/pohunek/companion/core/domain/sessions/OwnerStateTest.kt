@@ -114,6 +114,7 @@ class OwnerStateTest {
 
         assertTrue(showsTurnError(OwnerState.Working, session(agentError = failure)))
         assertTrue(showsTurnError(OwnerState.Idle, session(agentError = failure)))
+        assertTrue(showsTurnError(OwnerState.NoAgentState, session(agentError = failure)))
         assertFalse(showsTurnError(OwnerState.Working, session()))
         assertFalse(showsTurnError(OwnerState.NeedsOwner, session(agentError = failure)))
         assertFalse(showsTurnError(OwnerState.Ended, session(agentError = failure)))

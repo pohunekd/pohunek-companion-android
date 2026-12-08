@@ -1,8 +1,10 @@
 package dev.pohunek.companion.protocol
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,6 +35,30 @@ class ObservationEventsTest {
         val unknown = (EventDecoder.decode(line) as DaemonEvent.AgentState).update.agentError
         assertEquals(true, unknown?.errorClass?.isUnknown)
         assertEquals(1_788_825_600_500L, unknown?.atMs)
+    }
+
+    @Test
+    fun `a class this client does not model is never written back`() {
+        val info = SessionInfo(
+            id = "s",
+            capabilities = SessionCapabilities(resume = false, fork = false),
+            name = "build",
+            agent = "claude",
+            agentBase = "claude",
+            cwd = "/work",
+            pid = 7,
+            cols = 80,
+            rows = 24,
+            state = SessionState.Running,
+            stateSource = StateSource.Process,
+            createdAt = "2026-01-01T09:00:00Z",
+            updatedAt = "2026-01-01T10:00:00Z",
+            agentError = AgentErrorCondition(AgentErrorClass.Unknown, 1_788_825_600_500L),
+        )
+
+        assertThrows(SerializationException::class.java) {
+            Wire.json.encodeToString(SessionInfo.serializer(), info)
+        }
     }
 
     @Test

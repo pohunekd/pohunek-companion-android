@@ -12,7 +12,12 @@ import org.junit.Test
 import java.time.OffsetDateTime
 
 class LastSessionsCodecTest {
-    private fun session(id: String, state: OwnerState, waitingSince: OffsetDateTime? = null) = OwnerSession(
+    private fun session(
+        id: String,
+        state: OwnerState,
+        waitingSince: OffsetDateTime? = null,
+        stateWithoutTurnError: OwnerState = state,
+    ) = OwnerSession(
         SessionInfo(
             id = id,
             capabilities = SessionCapabilities(resume = true, fork = false),
@@ -31,7 +36,29 @@ class LastSessionsCodecTest {
         ),
         state,
         waitingSince,
+        stateWithoutTurnError = stateWithoutTurnError,
     )
+
+    @Test
+    fun `a failed turn is restored with the state the row has without it`() {
+        val failed = session("s-1", OwnerState.TurnFailed, stateWithoutTurnError = OwnerState.Idle)
+
+        val decoded = LastSessionsCodec.decode(LastSessionsCodec.encode(mapOf("h" to listOf(failed))))
+
+        assertEquals(mapOf("h" to listOf(failed)), decoded)
+        assertEquals(OwnerState.Idle, decoded?.get("h")?.single()?.listState)
+    }
+
+    @Test
+    fun `a file written before a failed turn had a state of its own reads that state as the one without it`() {
+        val idle = session("s-1", OwnerState.Idle)
+        val withoutField = LastSessionsCodec.encode(mapOf("h" to listOf(idle)))
+            .replace(",\"state_without_turn_error\":\"Idle\"", "")
+
+        val decoded = LastSessionsCodec.decode(withoutField)
+
+        assertEquals(mapOf("h" to listOf(idle)), decoded)
+    }
 
     @Test
     fun `every host's list survives a round trip with owner state and waiting time`() {

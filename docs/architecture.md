@@ -61,7 +61,7 @@ a Pohunek release changes the protocol version, and the toolchain image and
   the daemon dropped events this client read too slowly.
 - Owner state: the store derives, per session, one of Needs owner, Working, Idle,
   Runtime problem, Ended, and No agent state, with the rules of the desktop's
-  `owner_state.rs`. `agent_state`, `subagent_state` and `background_state` apply only
+  `owner_state.rs`, plus Turn failed as the row state only (below). `agent_state`, `subagent_state` and `background_state` apply only
   when the event's runtime matches the snapshot and its revision is newer for the same
   (epoch, runtime); the attention set holds the unread or read `agent_blocked` and
   `approval_required` records that the seed lists (`notification.list` per kind, paged

@@ -10,7 +10,7 @@ import java.time.Instant
  */
 internal fun turnFailedText(error: AgentErrorCondition): String {
     val reason = when (error.errorClass) {
-        AgentErrorClass.Credential -> "credential rejected"
+        AgentErrorClass.Credential -> "credential problem"
         AgentErrorClass.RateLimit -> "rate limit"
         AgentErrorClass.Overloaded -> "provider overloaded"
         AgentErrorClass.Other -> "other"

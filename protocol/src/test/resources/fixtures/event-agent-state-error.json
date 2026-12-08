@@ -1,11 +1,10 @@
 {
-  "activity": "blocked",
+  "activity": "idle",
   "activity_epoch": "d-fixture-1",
   "agent_error": {
     "at_ms": 1788825600500,
     "class": "rate_limit"
   },
-  "blocked_kind": "permission",
   "event": "agent_state",
   "revision": "7",
   "runtime": {

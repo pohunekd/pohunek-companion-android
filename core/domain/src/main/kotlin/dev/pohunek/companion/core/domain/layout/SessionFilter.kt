@@ -26,6 +26,7 @@ val OwnerState.filterKey: String
         OwnerState.RuntimeProblem -> "runtime-problem"
         OwnerState.Ended -> "ended"
         OwnerState.NoAgentState -> "no-agent-state"
+        // Not a chip: nothing writes or reads this key, because a failed turn is the row state and the filters use the state without it.
         OwnerState.TurnFailed -> "turn-failed"
     }
 
