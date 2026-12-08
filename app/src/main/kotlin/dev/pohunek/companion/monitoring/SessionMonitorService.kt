@@ -40,11 +40,13 @@ class SessionMonitorService : Service() {
         notifier.createChannel()
         needsYouNotifier.createChannel()
         val registry = koin.get<HostRegistry>()
+        // The waiting count is part of the title from the first frame, so a restart does not show a title without it.
+        val summary = registry.state.value.values.monitoringSummary().copy(waiting = needsYou.waiting.value)
         try {
             ServiceCompat.startForeground(
                 this,
                 MonitoringNotifier.NOTIFICATION_ID,
-                notifier.notification(registry.state.value.values.monitoringSummary()),
+                notifier.notification(summary),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
         } catch (refused: ForegroundServiceStartNotAllowedException) {
