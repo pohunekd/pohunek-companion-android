@@ -85,12 +85,20 @@ data class OwnerSession(
     val ownerState: OwnerState,
     val waitingSince: OffsetDateTime?,
     val attentionIsolated: Boolean = false,
+    /**
+     * The state the session has without a failed turn: a row that shows [OwnerState.TurnFailed] stays in the section, chip count and
+     * group it has while its last turn is not failed.
+     */
+    val stateWithoutTurnError: OwnerState = ownerState,
 ) {
     /** Whether the session belongs in Needs you and its counts. */
     val needsOwner: Boolean get() = ownerState == OwnerState.NeedsOwner && !attentionIsolated
 
-    /** The state that state filters, chip counts and state groups use: an isolated session that waits for its manager counts as working. */
-    val listState: OwnerState get() = if (attentionIsolated && ownerState == OwnerState.NeedsOwner) OwnerState.Working else ownerState
+    /** The state that state filters, chip counts and state groups use: an isolated session that waits for its manager counts as working, and a failed turn counts as the state the session has without it. */
+    val listState: OwnerState get() = when {
+        attentionIsolated && stateWithoutTurnError == OwnerState.NeedsOwner -> OwnerState.Working
+        else -> stateWithoutTurnError
+    }
 }
 
 /**
@@ -275,9 +283,9 @@ class SessionStore(val host: String, private val timeSource: TimeSource.WithComp
 
     private fun ownerSession(tracked: TrackedSession, waiting: Map<String, OffsetDateTime?>): OwnerSession {
         val info = tracked.info
-        val state = deriveOwnerState(info, openAttention = info.id in waiting, idleFor = tracked.idleSince?.elapsedNow(), idleThreshold = idleThreshold)
+        val base = deriveOwnerState(info, openAttention = info.id in waiting, idleFor = tracked.idleSince?.elapsedNow(), idleThreshold = idleThreshold)
         val isolated = attentionIsolationSupported && isolatingAncestor(info) { sessions[key(it)]?.info } != null
-        return OwnerSession(info, state, waiting[info.id], isolated)
+        return OwnerSession(info, if (showsTurnError(base, info)) OwnerState.TurnFailed else base, waiting[info.id], isolated, base)
     }
 }
 

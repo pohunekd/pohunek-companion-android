@@ -1,6 +1,8 @@
 package dev.pohunek.companion.core.domain.sessions
 
 import dev.pohunek.companion.protocol.AgentActivity
+import dev.pohunek.companion.protocol.AgentErrorClass
+import dev.pohunek.companion.protocol.AgentErrorCondition
 import dev.pohunek.companion.protocol.AgentStateUpdate
 import dev.pohunek.companion.protocol.BackgroundItem
 import dev.pohunek.companion.protocol.BackgroundStateUpdate
@@ -22,8 +24,10 @@ import dev.pohunek.companion.protocol.SubagentInfo
 import dev.pohunek.companion.protocol.SubagentLifecycle
 import dev.pohunek.companion.protocol.SubagentStateUpdate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.OffsetDateTime
 import kotlin.time.Duration.Companion.seconds
@@ -45,6 +49,7 @@ class OwnerStateTest {
         background: SessionBackground? = null,
         cursorEpoch: String? = null,
         cursorRevision: Int? = null,
+        agentError: AgentErrorCondition? = null,
     ) = SessionInfo(
         id = id,
         capabilities = SessionCapabilities(resume = false, fork = false),
@@ -60,6 +65,7 @@ class OwnerStateTest {
         activity = activity,
         subagents = subagents,
         background = background,
+        agentError = agentError,
         activityEpoch = cursorEpoch,
         activityRevision = cursorRevision?.let { DecimalWire(it.toULong()) },
         createdAt = "2026-01-01T09:00:00Z",
@@ -74,8 +80,9 @@ class OwnerStateTest {
         epoch: String? = "e-1",
         runtime: SessionRuntimeIdentity? = runtime(),
         id: String = "s-1",
+        agentError: AgentErrorCondition? = null,
     ) = DaemonEvent.AgentState(
-        AgentStateUpdate(id, activity, StateSource.Screen, runtime, epoch, revision?.let { DecimalWire(it.toULong()) }),
+        AgentStateUpdate(id, activity, StateSource.Screen, runtime, epoch, revision?.let { DecimalWire(it.toULong()) }, agentError),
     )
 
     private fun subagent(revision: Int, lifecycle: SubagentLifecycle) = SubagentInfo("sub-1", "claude", lifecycle, DecimalWire(revision.toULong()))
@@ -100,6 +107,47 @@ class OwnerStateTest {
     ) = NotificationRecord(id, kind, status, createdAt, sessionId)
 
     private fun owner(id: String = "s-1") = store.ownerState(id)
+
+    @Test
+    fun `a failed turn shows on a live row and never lifts a session out of where it already is`() {
+        val failure = AgentErrorCondition(AgentErrorClass.RateLimit, 1_788_825_600_500L)
+
+        assertTrue(showsTurnError(OwnerState.Working, session(agentError = failure)))
+        assertTrue(showsTurnError(OwnerState.Idle, session(agentError = failure)))
+        assertFalse(showsTurnError(OwnerState.Working, session()))
+        assertFalse(showsTurnError(OwnerState.NeedsOwner, session(agentError = failure)))
+        assertFalse(showsTurnError(OwnerState.Ended, session(agentError = failure)))
+        assertFalse(showsTurnError(OwnerState.RuntimeProblem, session(agentError = failure)))
+    }
+
+    @Test
+    fun `a failed turn keeps the row out of the idle section and the next turn clears it`() {
+        store.applySeed(listOf(session(activity = AgentActivity.Working)), emptyList())
+        val failure = AgentErrorCondition(AgentErrorClass.Credential, 1_788_825_600_500L)
+        store.applyEvent(agentState(AgentActivity.Idle, revision = 1, agentError = failure))
+
+        assertEquals(OwnerState.TurnFailed, owner())
+        // The state filters, chip counts and groups use stays where the session was before the failure, also past the idle threshold.
+        assertEquals(OwnerState.Working, store.ownerSessions().single().listState)
+        clock += threshold + 1.seconds
+        assertEquals(OwnerState.TurnFailed, owner())
+        assertEquals(OwnerState.Idle, store.ownerSessions().single().listState)
+
+        store.applyEvent(agentState(AgentActivity.Working, revision = 2))
+        assertNull(store.session("s-1")?.agentError)
+        assertEquals(OwnerState.Working, owner())
+    }
+
+    @Test
+    fun `an agent_state for another change keeps the failed turn the session already had`() {
+        store.applySeed(listOf(session(activity = AgentActivity.Working)), emptyList())
+        val failure = AgentErrorCondition(AgentErrorClass.Overloaded, 1_788_825_600_500L)
+        store.applyEvent(agentState(AgentActivity.Idle, revision = 1, agentError = failure))
+        store.applyEvent(agentState(AgentActivity.Blocked, revision = 2))
+
+        assertEquals(failure, store.session("s-1")?.agentError)
+        assertEquals(OwnerState.NeedsOwner, owner())
+    }
 
     @Test
     fun `a stale or repeated agent_state revision is ignored and a newer or new-epoch one applied`() {
