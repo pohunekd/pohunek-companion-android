@@ -61,6 +61,11 @@ start_timeout_secs = 900
 # daemon's reply: a positive integer.
 health_wait_secs = 1
 
+# Seconds `scripts/repository-check` waits for one repository to answer a request
+# for a plugin artifact: a positive integer. `scripts/gates` runs it after a
+# plugin resolution failed, where a hanging repository must not stall the report.
+repository_check_timeout_secs = 15
+
 # Seconds `scripts/ui-agent stop` waits for the emulator to exit before the
 # container is stopped: a positive integer.
 shutdown_timeout_secs = 60

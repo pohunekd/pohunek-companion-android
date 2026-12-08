@@ -13,8 +13,11 @@ each with its own exit code:
 6. `scripts/check-fastlane` (the F-Droid store listing in `fastlane/`)
 
 Every gate runs even when an earlier one fails. The script prints one result per
-gate (`passed` or `failed (exit N)`) and exits non-zero if any failed. A
-formatting failure is fixed with `scripts/dev ./gradlew spotlessApply`.
+gate (`passed` or `failed (exit N)`) and exits non-zero if any failed. A gate that
+fails because a Gradle plugin does not resolve also prints what each plugin
+repository of `settings.gradle.kts` answered for that plugin
+(`scripts/repository-check`: the HTTP status, or the DNS or connection error),
+once per run. A formatting failure is fixed with `scripts/dev ./gradlew spotlessApply`.
 
 CI runs the same set in the same container image, so a green local run is the
 expected predictor of a green PR. Run it on the final revision before every push
