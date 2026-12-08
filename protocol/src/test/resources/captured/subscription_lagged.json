@@ -1,0 +1,6 @@
+{
+  "channel": "session",
+  "event": "subscription_lagged",
+  "skipped": 7,
+  "v": 5
+}

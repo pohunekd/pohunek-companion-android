@@ -60,6 +60,9 @@ Captured as received (keys sorted, pretty-printed):
   `/data/worktrees/...`; `project-actions-request.jsonl`, `project-action-request.jsonl` and `session-new-branch-request.jsonl` are the
   request lines of the client's encoder that the daemon answered.
 
+- `heartbeat.json`: one `heartbeat` event of a `subscribe` that asked for `heartbeat_ms: 1000` on the isolated `pohunekd` 0.46.0; the
+  client asks for no heartbeat, so this is a shape the app decodes without ever subscribing to it.
+
 Built from captured payloads, because the isolated daemon cannot be made to
 emit them (`--dev-subprocess` has no agent with a native session, and the
 restart-time events fire before a subscriber can connect):
@@ -88,6 +91,11 @@ restart-time events fire before a subscriber can connect):
 - `notification_deleted.json`: the envelope with the id of `notification_created.json`; the daemon emits it only when a resolved record
   expires after 14 days.
 - `unknown_event.json`: an event name the daemon does not emit today.
+- `subscription_lagged.json`, `subscription_lagged_notification.json`: the `subscription_lagged` payload
+  (`SubscriptionLaggedEvent` of the pinned tag: `channel` and the dropped `skipped` count) of the `session` channel and of the
+  `notification` channel. The isolated daemon emits one only after dropping buffered events of a subscriber that reads too
+  slowly (`[subscriptions] session_event_capacity`, 128 by default and configurable only in a `service.toml` run), which the slot
+  daemon (`--dev-subprocess`, no `service.toml`) cannot be made to do inside a capture.
 
 ## Capture command
 

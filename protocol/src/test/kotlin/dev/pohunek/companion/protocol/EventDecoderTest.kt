@@ -41,6 +41,39 @@ class EventDecoderTest {
     }
 
     @Test
+    fun `a lag notice decodes with its channel and the number of events the daemon dropped`() {
+        val session = decode("subscription_lagged") as DaemonEvent.SubscriptionLagged
+        assertEquals(SubscriptionChannel.Session, session.channel)
+        assertEquals(7L, session.skipped)
+
+        val notification = decode("subscription_lagged_notification") as DaemonEvent.SubscriptionLagged
+        assertEquals(SubscriptionChannel.Notification, notification.channel)
+        assertEquals(1L, notification.skipped)
+    }
+
+    @Test
+    fun `a lag notice on a channel this build does not model still says events were dropped`() {
+        val line = Fixtures.captured("subscription_lagged").replace("\"session\"", "\"package\"")
+        val event = EventDecoder.decode(line) as DaemonEvent.SubscriptionLagged
+        assertEquals(SubscriptionChannel.Unknown, event.channel)
+        assertEquals(7L, event.skipped)
+    }
+
+    @Test
+    fun `a lag notice with a wrong payload decodes to Malformed`() {
+        assertTrue(EventDecoder.decode("""{"v":5,"event":"subscription_lagged","channel":"session"}""") is DaemonEvent.Malformed)
+        assertTrue(EventDecoder.decode("""{"v":5,"event":"subscription_lagged","skipped":3}""") is DaemonEvent.Malformed)
+        assertTrue(EventDecoder.decode("""{"v":5,"event":"subscription_lagged","channel":"session","skipped":"many"}""") is DaemonEvent.Malformed)
+        assertTrue(EventDecoder.decode("""{"v":5,"event":"subscription_lagged","channel":"session","skipped":1.5}""") is DaemonEvent.Malformed)
+        assertTrue(EventDecoder.decode("""{"v":5,"event":"subscription_lagged","channel":7,"skipped":3}""") is DaemonEvent.Malformed)
+    }
+
+    @Test
+    fun `a heartbeat decodes and carries nothing`() {
+        assertEquals(DaemonEvent.Heartbeat, decode("heartbeat"))
+    }
+
+    @Test
     fun `an unknown event name decodes to Unknown`() {
         assertEquals(DaemonEvent.Unknown("session_future_thing"), decode("unknown_event"))
         assertEquals(DaemonEvent.Unknown("session_future_thing"), EventDecoder.decode("""{"v":5,"event":"session_future_thing","x":1}"""))

@@ -35,7 +35,7 @@ Open folder, iOS (out of scope for now).
 ## Protocol boundary
 
 The app speaks the Pohunek public protocol only, pinned to one Pohunek tag:
-`v0.45.0` today. The desktop companion is on its own schedule and does not set
+`v0.46.0` today. The desktop companion is on its own schedule and does not set
 the tag. The app follows the oldest release whose protocol window it speaks, so
 a host that upgrades to that release or newer keeps working; the pin moves when
 a Pohunek release changes the protocol version, and the toolchain image and
@@ -49,11 +49,12 @@ a Pohunek release changes the protocol version, and the toolchain image and
   the same rule.
 - Transport: newline-delimited JSON over TCP on the overlay.
 - Version: the request envelope advertises `v:{5,5}`, the single-version window
-  of Pohunek 0.45. There are no adapters for older protocols; a
+  of Pohunek 0.46. There are no adapters for older protocols; a
   `daemon/version_mismatch` answer is shown clearly.
 - State: seed with `session.list` and `notification.list`, then keep current
-  with one `subscribe` connection. Re-seed on every reconnect and
-  periodically.
+  with one `subscribe` connection. Re-seed on every reconnect, periodically, and
+  at once after a `subscription_lagged` event, which tells that the daemon dropped
+  events this client read too slowly.
 - Owner state: the store derives, per session, one of Needs owner, Working, Idle,
   Runtime problem, Ended, and No agent state, with the rules of the desktop's
   `owner_state.rs`. `agent_state`, `subagent_state` and `background_state` apply only
@@ -347,7 +348,7 @@ updates its entry.
   `live.rs`, `needs_you.rs`, `filter.rs`, `layout.rs`, `discovery.rs`,
   `view.rs`, `sort_key.rs`.
 - **Pohunek wire fixtures** (MIT): `sdk/ts/protocol/fixtures` at the pinned tag
-  `v0.45.0`.
+  `v0.46.0`.
 
 ## Development environment
 

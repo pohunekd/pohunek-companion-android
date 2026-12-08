@@ -5,6 +5,7 @@ import dev.pohunek.companion.protocol.SessionCapabilities
 import dev.pohunek.companion.protocol.SessionInfo
 import dev.pohunek.companion.protocol.SessionState
 import dev.pohunek.companion.protocol.StateSource
+import dev.pohunek.companion.protocol.SubscriptionChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -119,6 +120,18 @@ class SessionStoreTest {
             store.applyEvent(DaemonEvent.Malformed("session_updated", "no session")),
         )
         assertEquals(emptyMap<SessionKey, SessionInfo>(), store.sessions())
+    }
+
+    @Test
+    fun `a heartbeat and a lag notice are modelled events that change nothing`() {
+        store.applySeed(listOf(session("s-1", name = "one")), emptyList())
+        assertEquals(EventOutcome.Ignored(IgnoreReason.NoStoreState), store.applyEvent(DaemonEvent.Heartbeat))
+        assertEquals(
+            EventOutcome.Ignored(IgnoreReason.NoStoreState),
+            store.applyEvent(DaemonEvent.SubscriptionLagged(SubscriptionChannel.Session, 7)),
+        )
+        assertEquals(listOf<String?>("one"), names())
+        assertEquals(mapOf(("heartbeat" to IgnoreReason.NoStoreState) to 1, ("subscription_lagged" to IgnoreReason.NoStoreState) to 1), store.report().ignored)
     }
 
     @Test

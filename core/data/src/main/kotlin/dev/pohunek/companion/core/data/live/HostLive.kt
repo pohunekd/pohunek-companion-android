@@ -161,6 +161,12 @@ class HostLive(
         var suspectDue: ComparableTimeMark? = null
 
         /**
+         * Set by a lag notice and cleared by the seed that covers it: the difference that seed finds is explained by the events the
+         * daemon dropped, and a lag noticed while a seed's events drain asks for another seed at once.
+         */
+        var gapExplained = false
+
+        /**
          * Records a failed probe or re-seed and returns after logging it as [event], or throws [error] once [Liveness.failures]
          * checks failed in a row.
          */
@@ -187,6 +193,9 @@ class HostLive(
                 }
             }
             failedChecks = 0
+            // A lag noticed before this fetch explains the difference it finds; one noticed as the events drain asks for another seed.
+            val gapBefore = gapExplained
+            gapExplained = false
             val change = store.applySeed(seed.sessions, seed.notifications, seed.attentionIsolationSupported)
             val buffered = drain()
             val counts = listOf(
@@ -202,7 +211,7 @@ class HostLive(
             // Events that arrived while the seed was fetched explain a difference; only an unexplained one is a missed event.
             when {
                 initial -> log.info("live.seeded", counts)
-                change.isEmpty || buffered > 0 -> log.info("live.reseeded", counts)
+                change.isEmpty || buffered > 0 || gapBefore -> log.info("live.reseeded", counts)
                 else -> {
                     log.warn("live.reseed_corrected", counts)
                     suspectDue = timeSource.markNow() + config.liveness.retry
@@ -210,7 +219,7 @@ class HostLive(
             }
             val now = timeSource.markNow()
             // A session that arrived while the seed was fetched may sit in a project that seed did not list.
-            reseedDue = if (store.hasUnseededProject()) now else now + config.reseedInterval
+            reseedDue = if (store.hasUnseededProject() || gapExplained) now else now + config.reseedInterval
             probeDue = now + config.liveness.interval
             return true
         }
@@ -232,11 +241,22 @@ class HostLive(
             is StreamMessage.Failed -> throw message.error
             is StreamMessage.Event -> {
                 suspectDue = null
+                if (message.event is DaemonEvent.SubscriptionLagged) lagged(message.event)
                 val applied = store.applyEvent(message.event) == EventOutcome.Applied
                 // Events carry no project label; a session in a project no seed has listed is labelled by an immediate re-seed.
                 if (applied && failedChecks == 0 && store.hasUnseededProject()) reseedDue = timeSource.markNow()
                 applied
             }
+        }
+
+        /**
+         * The daemon dropped events this client read too slowly, so only a seed restores them and the difference it finds is no sign of
+         * a dead stream.
+         */
+        private fun lagged(event: DaemonEvent.SubscriptionLagged) {
+            gapExplained = true
+            reseedDue = timeSource.markNow()
+            log.info("live.subscription_lagged", listOf(hostKey, LogField.number("skipped", event.skipped)))
         }
 
         /** Time until a suspected dead subscription is given up on; unbounded while none is suspected. */
