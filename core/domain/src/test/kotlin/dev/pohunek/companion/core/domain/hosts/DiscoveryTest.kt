@@ -39,6 +39,13 @@ class DiscoveryTest {
     }
 
     @Test
+    fun `a peer whose port is outside 1 to 65535 is not followed`() {
+        val ports = listOf(0, -1, -18722, 65536, 70000, Int.MAX_VALUE, Int.MIN_VALUE)
+        val plan = planDiscovery(ports.map { record("p$it").copy(port = it) } + record("ok"), emptyList())
+        assertEquals(listOf("netbird:key-ok"), plan.connect.map { it.key })
+    }
+
+    @Test
     fun `the local record of the asked host is neither followed nor listed`() {
         val local = record("here", address = "127.0.0.1", port = 28722).copy(local = true, peerId = null)
         val localMismatch = record("there", HostClass.VersionMismatch(4)).copy(local = true)
