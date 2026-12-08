@@ -19,4 +19,11 @@ class HostRouteTest {
             assertThrows(route, ProtocolClientException.InvalidRoute::class.java) { HostRoute.parse(route) }
         }
     }
+
+    @Test
+    fun `a port outside 1 to 65535 cannot even build a route`() {
+        for (port in listOf(0, -1, 65_536, 70_000, Int.MIN_VALUE, Int.MAX_VALUE)) {
+            assertThrows("port $port", IllegalArgumentException::class.java) { HostRoute("host", port) }
+        }
+    }
 }

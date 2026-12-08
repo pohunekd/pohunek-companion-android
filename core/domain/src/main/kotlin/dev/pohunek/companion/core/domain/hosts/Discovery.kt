@@ -102,7 +102,8 @@ private fun namesRecord(host: ConfiguredHost, record: HostRecord, key: String): 
 }
 
 private fun followableRoute(record: HostRecord): HostRoute? {
-    if (record.port == 0) return null
+    // A peer controls this number: a port outside the range names no route and is never followed.
+    if (record.port !in HostRoute.PORT_RANGE) return null
     val address = record.address?.takeIf(::isIpLiteral) ?: return null
     return HostRoute(address, record.port)
 }

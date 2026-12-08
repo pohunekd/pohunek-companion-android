@@ -32,9 +32,16 @@ class ClientConfig(val connectTimeout: Duration, val requestTimeout: Duration) {
 
 /** A daemon's control endpoint, `<host>:<port>`; IPv6 literals are written `[addr]:port`. */
 data class HostRoute(val host: String, val port: Int) {
+    init {
+        require(port in PORT_RANGE) { "port must be in $PORT_RANGE, got $port" }
+    }
+
     override fun toString(): String = if (':' in host) "[$host]:$port" else "$host:$port"
 
     companion object {
+        /** The only ports a route can name, so no socket address is built from a port outside it. */
+        val PORT_RANGE = 1..65_535
+
         fun parse(route: String): HostRoute {
             val separator = route.lastIndexOf(':')
             if (separator <= 0) throw ProtocolClientException.InvalidRoute(route, "expected <host>:<port>")
@@ -50,8 +57,6 @@ data class HostRoute(val host: String, val port: Int) {
 
         private fun parsePort(route: String, raw: String): Int =
             raw.toIntOrNull()?.takeIf { it in PORT_RANGE } ?: throw ProtocolClientException.InvalidRoute(route, "port must be 1 to 65535")
-
-        private val PORT_RANGE = 1..65_535
     }
 }
 
