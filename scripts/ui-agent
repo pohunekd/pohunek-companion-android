@@ -31,6 +31,8 @@
 #   scripts/ui-agent talkback on|off       enable or disable TalkBack as the accessibility service; fails if the image has no TalkBack package
 #   scripts/ui-agent background | foreground
 #                                          send the app to the background (home) and bring its task back without a restart
+#   scripts/ui-agent notifications [--package PKG]
+#                                          the notifications of PKG (default: the app) as JSON (isolated emulator runs only)
 #   scripts/ui-agent clipboard             print the device clipboard text
 #   scripts/ui-agent app-file cat|put|rm PATH
 #                                          read (stdout), write (stdin) or remove a file below the app's files directory (run-as, debug build)
@@ -382,6 +384,7 @@ case "${1:-}" in
     [ $# -eq 0 ] || die "unexpected drag argument: $1"
     guest drag "$src" "$src_n" "$dst" "$dst_n" $after ;;
   background | foreground | clipboard | sockets) guest "$1" ;;
+  notifications) shift; guest notifications "$@" ;;
   app-file) guest app-file "${2:?cat, put or rm required}" "${3:?path required}" ;;
   pohunek) shift; guest pohunek "$@" ;;
   rotate) guest rotate ;;

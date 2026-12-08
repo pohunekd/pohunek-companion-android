@@ -1479,6 +1479,93 @@ foreground_app() {
   echo "foregrounded; app pid=$before"
 }
 
+# One record of the notification service (`cmd notification get KEY`) as a JSON
+# object. The dump names its fields with fixed labels and indents the private and
+# the public notification below `notification=` and `publicNotification=`, so the
+# extras are read per section; a record without a public version prints `None`.
+notification_record_json() {
+  awk '
+    function quoted(s) {
+      gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/\t/, "\\t", s)
+      return "\"" s "\""
+    }
+    # An extra prints as the class name and the value in parentheses, or as `null`.
+    function extra(line,   v) {
+      sub(/^[^=]*=/, "", line)
+      v = line
+      if (v == "null") return "null"
+      sub(/^[A-Za-z]+ \(/, "", v)
+      sub(/\)$/, "", v)
+      return quoted(v)
+    }
+    /^NotificationRecord\(/ {
+      if (match($0, / importance=[0-9]+/)) importance = substr($0, RSTART + 12, RLENGTH - 12)
+      if (match($0, /: Notification\(channel=[^ ]+/)) {
+        channel = substr($0, RSTART, RLENGTH)
+        sub(/^.*channel=/, "", channel)
+      }
+    }
+    /^  key=/ { key = substr($0, 7) }
+    /^  flags=/ { flags = substr($0, 9) }
+    /^  groupKey=/ { group = substr($0, 12) }
+    /^  notification=$/ { section = "private"; next }
+    /^  publicNotification=$/ { section = "public"; next }
+    /^    None$/ { section = ""; next }
+    /^ +android\.title=/ {
+      if (section == "private") title = extra($0); else if (section == "public") public_title = extra($0)
+    }
+    /^ +android\.text=/ {
+      if (section == "private") text = extra($0); else if (section == "public") public_text = extra($0)
+    }
+    END {
+      # A key is USER|PACKAGE|ID|TAG|UID.
+      split(key, parts, "\\|")
+      id = parts[3]; tag = (parts[4] != "null" && parts[4] != "") ? parts[4] : ""
+      printf "{\"id\":%s,\"tag\":%s,\"key\":%s,\"channel\":%s,\"importance\":%s,\"title\":%s,\"text\":%s,\"public_title\":%s,\"public_text\":%s,\"ongoing\":%s,\"group\":%s}\n",
+        (id == "" ? "null" : id), (tag == "" ? "null" : quoted(tag)), (key == "" ? "null" : quoted(key)),
+        (channel == "" || channel == "null" ? "null" : quoted(channel)),
+        (importance == "" ? "null" : importance),
+        (title == "" ? "null" : title), (text == "" ? "null" : text),
+        (public_title == "" ? "null" : public_title), (public_text == "" ? "null" : public_text),
+        (flags ~ /ONGOING_EVENT/ ? "true" : "false"), (group == "" ? "null" : quoted(group))
+    }'
+}
+
+# The app's notifications as a JSON array, one object per record: the id and tag,
+# the key the service uses, the channel, the title and text of the private and the
+# public version, the importance, whether the record is ongoing, and its group key.
+# The records are the ones the shade shows; the title and text are readable
+# because the record is read with --noredact behind it.
+notifications_json() { # [--package PKG]
+  local package key safe record keys=() records=()
+  require_isolated_run notifications
+  package="$(config_value app_package)"
+  case "${1:-}" in
+    '') ;;
+    --package)
+      [ "$#" -eq 2 ] || die "usage: notifications [--package PKG]"
+      package="$2"
+      [[ "$package" =~ ^[A-Za-z][A-Za-z0-9_.]*$ ]] || die "not a package name: '$package'" ;;
+    *) die "usage: notifications [--package PKG]" ;;
+  esac
+  mapfile -t keys < <(adbd shell cmd notification list | tr -d '\r')
+  for key in "${keys[@]}"; do
+    case "$key" in *"|$package|"*) ;; *) continue ;; esac
+    # A group summary is a record of its own; it is not one of the app's notifications.
+    [[ "$key" == *"|g:"* ]] && continue
+    # The key carries the tag, which can hold a quote; hand it to the device shell quoted.
+    safe="${key//\'/\'\\\'\'}"
+    record="$(adbd shell "cmd notification get '$safe'" </dev/null | tr -d '\r')"
+    [ -n "$record" ] || die "the notification service has no record for '$key'"
+    records+=("$(notification_record_json <<<"$record")")
+  done
+  if [ "${#records[@]}" -eq 0 ]; then
+    echo "[]"
+  else
+    printf '%s\n' "${records[@]}" | jq -s .
+  fi
+}
+
 # The text on the device clipboard, written by the debug build's clipboard receiver; only the
 # focused app may read the clipboard, so the app must be in the foreground.
 clipboard_text() {
@@ -1739,6 +1826,7 @@ case "$cmd" in
   drag) load_run; drag_tag "$@" ;;
   background) load_run; background_app ;;
   foreground) load_run; foreground_app ;;
+  notifications) load_run; notifications_json "$@" ;;
   clipboard) load_run; clipboard_text ;;
   app-file) load_run; app_file "$@" ;;
   sockets) load_run; app_sockets ;;
