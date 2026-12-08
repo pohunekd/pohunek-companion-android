@@ -2,6 +2,7 @@
 // AndroidMonitorNotifier (MIT), see THIRD_PARTY_NOTICES.md.
 package dev.pohunek.companion.monitoring
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -79,12 +80,17 @@ class NeedsYouNotifier(private val context: Context) {
         manager.cancel(SUMMARY_TAG, SUMMARY_ID)
     }
 
+    // The check is [MonitoringNotifier.allowed], which lint does not follow into this method; [apply] catches a SecurityException too.
+    @SuppressLint("MissingPermission")
     private fun show(notice: NeedsYouNotice) {
+        if (!MonitoringNotifier.allowed(context)) return
         NotificationManagerCompat.from(context).notify(tag(notice.key), NOTICE_ID, notification(notice))
     }
 
     /** The group summary counts the posted notifications and stays silent: the per-session notification already alerted. */
+    @SuppressLint("MissingPermission")
     private fun showSummary() {
+        if (!MonitoringNotifier.allowed(context)) return
         val manager = NotificationManagerCompat.from(context)
         val count = posted().size
         if (count == 0) {
