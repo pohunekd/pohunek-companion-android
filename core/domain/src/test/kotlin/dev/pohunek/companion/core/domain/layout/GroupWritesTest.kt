@@ -41,17 +41,28 @@ class GroupWritesTest {
     }
 
     @Test
-    fun `migration skips manual Inbox items, items that are not manual, external sessions and sessions missing from the list`() {
-        val base = Layout.default().withSessions(a, "inbox-manual", "plain", "external", "missing", "moved")
-        val inInbox = base.moveSession(key("inbox-manual"), INBOX_ID, Placement.End, manual = true).done().layout
-        val placed = inInbox.placed("Later", key("external"), key("missing"), key("moved"))
+    fun `migration writes a manual Inbox item as Inbox`() {
+        val layout = Layout.default().withSessions(a, "manual", "plain")
+            .moveSession(key("manual"), INBOX_ID, Placement.End, manual = true).done().layout
+        val plan = layout.migrationPlan(a, listOf(fact("manual"), fact("plain")), maxBytes)
+        assertEquals(listOf(GroupWrite(key("manual"), "Inbox")), plan.writes)
+        assertTrue(plan.unshared.isEmpty())
+    }
+
+    @Test
+    fun `migration skips items that are not manual, external sessions and sessions missing from the list`() {
+        val base = Layout.default().withSessions(a, "manual", "plain", "external", "missing", "moved")
+        val inInbox = base.moveSession(key("manual"), INBOX_ID, Placement.End, manual = true).done().layout
+            .moveSession(key("external"), INBOX_ID, Placement.End, manual = true).done().layout
+        val placed = inInbox.placed("Later", key("missing"), key("moved"))
         val unmarked = placed.moveSession(key("moved"), "g1", Placement.End, manual = false).done().layout
         val plan = unmarked.migrationPlan(
             a,
-            listOf(fact("inbox-manual"), fact("plain"), fact("external", external = true), fact("moved")),
+            listOf(fact("manual"), fact("plain"), fact("external", external = true), fact("moved")),
             maxBytes,
         )
-        assertTrue(plan.writes.isEmpty())
+        assertEquals(listOf(GroupWrite(key("manual"), "Inbox")), plan.writes)
+        assertEquals(listOf(key("external")), plan.unshared)
     }
 
     @Test

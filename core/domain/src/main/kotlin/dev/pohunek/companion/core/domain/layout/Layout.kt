@@ -323,19 +323,21 @@ data class Layout private constructor(
 
     /**
      * The `companion.group` writes that move the manual placements of [host] into session metadata, none once the host is migrated. A
-     * candidate is a manual item outside Inbox whose session [facts] list, is not external and has no key at all (a value other clients
-     * would ignore still counts as a key, and is never overwritten). A group name that cannot be written as a value leaves its sessions
-     * local, listed in [GroupMigration.unshared] together with the manual placements of external sessions.
+     * candidate is a manual item whose session [facts] list, is not external and has no key at all (a value other clients would ignore
+     * still counts as a key, and is never overwritten); an item in Inbox is written as [INBOX_NAME], so other clients' rules keep leaving
+     * it alone. A group name that cannot be written as a value leaves its sessions local, listed in [GroupMigration.unshared] together
+     * with the manual placements of external sessions.
      */
     fun migrationPlan(host: String, facts: List<GroupFact>, maxBytes: Int): GroupMigration {
         if (host in migratedHosts) return GroupMigration(emptyList(), emptyList())
         val writable = facts.filter { !it.external && it.value == GroupValue.Absent }.mapTo(HashSet()) { it.key }
         val names = groups.associate { it.id to it.name }
-        val checked = items.filter { it.key.host == host && it.manual && it.group != INBOX_ID && it.key in writable }.mapNotNull { item ->
-            names[item.group]?.let { item.key to checkGroupName(it, maxBytes) }
+        val checked = items.filter { it.key.host == host && it.manual && it.key in writable }.mapNotNull { item ->
+            val name = if (item.group == INBOX_ID) INBOX_NAME else names[item.group] ?: return@mapNotNull null
+            item.key to checkGroupName(name, maxBytes)
         }
         val external = facts.filter { it.external }.mapTo(HashSet()) { it.key }
-        val localOnly = items.filter { it.key.host == host && it.manual && it.group != INBOX_ID && it.key in external }.map { it.key }
+        val localOnly = items.filter { it.key.host == host && it.manual && it.key in external }.map { it.key }
         return GroupMigration(
             writes = checked.mapNotNull { (key, check) -> (check as? GroupNameCheck.Valid)?.let { GroupWrite(key, it.name) } },
             unshared = checked.filter { it.second is GroupNameCheck.Invalid }.map { it.first } + localOnly,
