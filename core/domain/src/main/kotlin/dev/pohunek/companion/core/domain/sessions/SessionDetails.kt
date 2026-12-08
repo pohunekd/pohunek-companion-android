@@ -2,15 +2,12 @@
 // Repository: https://github.com/pohunekd/pohunek-companion, MIT, Copyright (c) 2026 pohunekd. See THIRD_PARTY_NOTICES.md.
 package dev.pohunek.companion.core.domain.sessions
 
-import dev.pohunek.companion.protocol.AgentErrorClass
-import dev.pohunek.companion.protocol.AgentErrorCondition
 import dev.pohunek.companion.protocol.HostRoute
 import dev.pohunek.companion.protocol.SessionInfo
 import dev.pohunek.companion.protocol.SessionInitialInput
 import dev.pohunek.companion.protocol.SessionInitialInputDrop
 import dev.pohunek.companion.protocol.SessionInitialInputState
 import dev.pohunek.companion.protocol.SessionState
-import java.time.Instant
 import java.time.format.DateTimeFormatter
 
 /** One labelled, copyable value; [key] is a stable identifier of the field and [value] is the complete text that is copied. */
@@ -76,20 +73,6 @@ private fun agentFields(session: OwnerSession) = fields {
     add("resume", "Resume", resumeText(resumeOffer(info)))
     add("native_session_id", "Native session id", info.nativeSessionId?.let(::sanitizeText))
     add("native_session_path", "Native session path", info.nativeSessionPath?.let(::plainText))
-}
-
-/**
- * The failed turn of the session's last turn: the class of the provider error and the time the program or an admitted provider hook
- * reported it. The daemon never sends the provider's message.
- */
-internal fun turnFailedText(error: AgentErrorCondition): String = "${agentErrorClassText(error.errorClass)} at ${Instant.ofEpochMilli(error.atMs)}"
-
-private fun agentErrorClassText(errorClass: AgentErrorClass): String = when (errorClass) {
-    AgentErrorClass.Credential -> "credential rejected"
-    AgentErrorClass.RateLimit -> "rate limit"
-    AgentErrorClass.Overloaded -> "provider overloaded"
-    AgentErrorClass.Other -> "other"
-    AgentErrorClass.Unknown -> "unknown"
 }
 
 /**

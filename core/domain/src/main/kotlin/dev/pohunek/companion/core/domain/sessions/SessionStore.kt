@@ -94,7 +94,10 @@ data class OwnerSession(
     /** Whether the session belongs in Needs you and its counts. */
     val needsOwner: Boolean get() = ownerState == OwnerState.NeedsOwner && !attentionIsolated
 
-    /** The state that state filters, chip counts and state groups use: an isolated session that waits for its manager counts as working, and a failed turn counts as the state the session has without it. */
+    /**
+     * The state that state filters, chip counts and state groups use: an isolated session that waits for its manager counts as working,
+     * and a failed turn counts as the state the session has without it.
+     */
     val listState: OwnerState get() = when {
         attentionIsolated && stateWithoutTurnError == OwnerState.NeedsOwner -> OwnerState.Working
         else -> stateWithoutTurnError
