@@ -105,7 +105,8 @@ a Pohunek release changes the protocol version, and the toolchain image and
   loop or one mid-attempt ignores it, no re-seed runs, and the failure count is kept. The callback is unregistered with the loops.
 - Lifecycle: the live loops have one owner for the process, and they run while the app is visible
   (`ProcessLifecycleOwner` started) or background monitoring is on (a Settings switch, off by default,
-  shown only outside demo mode and disabled until a host is configured). When they stop, their sockets
+  shown only outside demo mode and disabled until a host is configured while it is off; a switch that is
+  already on stays usable, so monitoring can be turned off). When they stop, their sockets
   close; a new start reconnects and re-seeds at once, and the hosts keep looking connected for
   `unreachable_grace_ms` meanwhile, so a quick app switch is invisible. The rule is `liveLoopsRun` in
   `:core:domain`.
