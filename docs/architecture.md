@@ -103,12 +103,26 @@ a Pohunek release changes the protocol version, and the toolchain image and
   with `NET_CAPABILITY_INTERNET` and without `NOT_VPN`, so a physical network and a VPN network such as NetBird's both match) reports a
   network that becomes `VALIDATED`. Every loop that is waiting out a backoff then attempts at once, one attempt per event; a connected
   loop or one mid-attempt ignores it, no re-seed runs, and the failure count is kept. The callback is unregistered with the loops.
-- Lifecycle (until M4's foreground service): the live loops run only while the
-  app is visible (`ProcessLifecycleOwner` started) and stop when it goes to the
-  background, which closes their sockets. On return they reconnect and re-seed
-  at once; the hosts keep looking connected for `unreachable_grace_ms` meanwhile,
-  so a quick app switch is invisible. M4 replaces this with the foreground service where background
-  monitoring is wanted.
+- Lifecycle: the live loops have one owner for the process, and they run while the app is visible
+  (`ProcessLifecycleOwner` started) or background monitoring is on (a Settings switch, off by default,
+  shown only outside demo mode and disabled until a host is configured while it is off; a switch that is
+  already on stays usable, so monitoring can be turned off). When they stop, their sockets
+  close; a new start reconnects and re-seeds at once, and the hosts keep looking connected for
+  `unreachable_grace_ms` meanwhile, so a quick app switch is invisible. The rule is `liveLoopsRun` in
+  `:core:domain`.
+- Background monitoring: with the switch on, `SessionMonitorService` holds the process in the
+  foreground with type `dataSync` (declared in the manifest with its permission; the service is not
+  exported and never runs on the demo graph), so the loops keep running with the app closed. The
+  service runs no loop and owns no protocol client: it reads the same `HostRegistry` the list reads.
+  It is started only while the app is visible, which needs no background-start exemption, and it is
+  `START_STICKY`. Its one notification is on a low-importance channel without sound and says how many
+  hosts are monitored and how many are reachable, or that no host is reachable while the overlay is
+  down; its Stop action turns the switch off. Android 14 and later let the owner swipe the
+  notification away, and the service keeps running. A start the system refuses, or a start without
+  the notification permission, is logged, turns the switch off and never crashes the app. A process
+  the system kills ends the service without a callback: the reason is read from `ApplicationExitInfo`
+  at the next start (`monitoring.exit_reason`), and the service starts again from the switch. The
+  daily `dataSync` time limit is not handled yet (#356).
 - Attach: `session.attach` returns a one-shot `stream_id` (10 s TTL). A second
   TCP connection sends `{"attach":"<id>"}\n` and from then on carries raw PTY
   bytes: the snapshot repaint arrives first, and the bytes are never assumed to
@@ -386,5 +400,5 @@ The phases are the repository milestones:
 | M1 Toolchain and agent loop | Rootless Podman toolchain container, Gradle skeleton, gates and CI, libghostty-vt build, terminal module, ui-agent with emulator slots and an isolated daemon. |
 | M2 Terminal over NetBird | Protocol client and terminal attach, verified on the owner's phone against a real daemon over NetBird. Go/no-go for libghostty-vt. |
 | M3 Session list parity | Hosts, live session list, needs-you, filters, views, actions, new session, assistant and groups, at parity with the desktop companion where it applies. |
-| M4 Background notifications | Foreground service monitoring and needs-you notifications within Android background limits. |
+| M4 Background notifications | Opt-in foreground service monitoring that keeps the live connections open with the app closed, and needs-you notifications within Android background limits. |
 | M5 Release | Signed release APKs on GitHub releases with checksums and attestation. |

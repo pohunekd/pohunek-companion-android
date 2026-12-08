@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- NetworkMonitor registers a network callback so a host waiting out a reconnect backoff tries again when a network returns. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Background monitoring runs one foreground service, of the dataSync type chosen in #345. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- The monitoring notification shows that the service runs and carries the Stop action; without it the service is invisible. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".PohunekApplication"
@@ -39,5 +44,16 @@
                 android:resource="@xml/log_export_paths" />
             <grant-uri-permission android:path="/log_export/pohunek-companion-logs.jsonl" />
         </provider>
+
+        <!-- Keeps the process in the foreground while background monitoring is on, so the live connections stay open with the app closed. Only started while the app is visible. -->
+        <service
+            android:name=".monitoring.SessionMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- The Stop action of the monitoring notification: stops the service and turns the switch off. Not exported: only the app's own notification sends to it. -->
+        <receiver
+            android:name=".monitoring.MonitoringStopReceiver"
+            android:exported="false" />
     </application>
 </manifest>

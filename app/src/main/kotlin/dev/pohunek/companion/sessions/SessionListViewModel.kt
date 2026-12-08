@@ -2,10 +2,7 @@
 
 package dev.pohunek.companion.sessions
 
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
-import dev.pohunek.companion.NetworkMonitor
 import dev.pohunek.companion.config.DisplayLimits
 import dev.pohunek.companion.core.data.actions.SessionActionRunner
 import dev.pohunek.companion.core.data.commands.CommandResult
@@ -101,8 +98,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * The union list of every known host, configured or discovered. The live loops run in [registry] while [processLifecycle] is started,
- * that is while the app is visible; each return to the foreground reconnects every host and re-seeds at once.
+ * The union list of every known host, configured or discovered. The live loops are run by the application's `LiveLoops` owner while the
+ * app is visible or background monitoring is on; this list reads the registry they fill.
  */
 @Suppress("TooManyFunctions", "LongParameterList") // One state holder fed by one store per source; the list derivations live below it.
 class SessionListViewModel(
@@ -112,9 +109,7 @@ class SessionListViewModel(
     private val registry: HostRegistry,
     private val commands: SessionCommands,
     private val actions: SessionActionRunner,
-    private val processLifecycle: Lifecycle,
     private val log: AppLog,
-    private val network: NetworkMonitor,
     limits: Flow<DisplayLimits>,
     private val demo: Boolean,
 ) : BaseViewModel<SessionListState, SessionListEvent, SessionListEffect>(SessionListState()) {
@@ -183,12 +178,6 @@ class SessionListViewModel(
                 queueSeeds(configured, feeds, layout, input.limits.groupNameMaxBytes)
                 updateState { listed(it, configured, feeds, layout, input.notShared, input.limits) }
                 pruneCollapsed(configured, feeds, input.limits.sectionTitleMaxChars)
-            }
-        }
-        viewModelScope.launch {
-            processLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { network.run() }
-                hosts.run()
             }
         }
     }

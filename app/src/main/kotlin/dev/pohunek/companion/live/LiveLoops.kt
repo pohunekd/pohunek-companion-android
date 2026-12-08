@@ -1,0 +1,57 @@
+package dev.pohunek.companion.live
+
+import androidx.lifecycle.Lifecycle
+import dev.pohunek.companion.NetworkMonitor
+import dev.pohunek.companion.core.data.hosts.KnownHosts
+import dev.pohunek.companion.core.domain.live.liveLoopsRun
+import dev.pohunek.companion.demo.DemoMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/**
+ * Owns the process's live loops: while the app is visible or background monitoring is on, it runs the loops of [hosts] and the
+ * [network] monitor, and stops them otherwise. The session list reads the registry the loops fill and never starts or stops them; the
+ * monitoring service only asks for them to stay on. The demo graph runs its own registry in-process, so the real loops stay off while
+ * the demo is active.
+ */
+class LiveLoops(
+    private val lifecycle: Lifecycle,
+    private val monitoringOn: StateFlow<Boolean>,
+    private val hosts: KnownHosts,
+    private val network: NetworkMonitor,
+    private val demo: DemoMode,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private var started = false
+
+    /** Starts following the rule; the loops then run until the process ends. Calling it again does nothing. */
+    fun start() {
+        if (started) return
+        started = true
+        scope.launch {
+            val visible = lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
+            combine(visible, monitoringOn, demo.active) { appVisible, monitoring, inDemo ->
+                liveLoopsRun(appVisible && !inDemo, monitoring && !inDemo)
+            }.distinctUntilChanged().collectLatest { run -> if (run) runLoops() }
+        }
+    }
+
+    /**
+     * Runs until the rule stops holding; returning starts the loops again, so every start reconnects and re-seeds at once. The hosts
+     * file is read here, not by a screen: a process the system restarted for the monitoring service has no screen to read it.
+     */
+    private suspend fun runLoops(): Unit = coroutineScope {
+        hosts.load()
+        launch { network.run() }
+        hosts.run()
+    }
+}

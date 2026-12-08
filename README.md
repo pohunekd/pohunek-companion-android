@@ -73,6 +73,24 @@ the app and [docs/architecture.md](docs/architecture.md) how it works.
   </tr>
 </table>
 
+## Background monitoring
+
+Background monitoring keeps the app's live connections to your hosts open while
+the app is closed, so the session list is up to date the moment you return
+instead of reconnecting first. It is a switch of its own in Settings, off by
+default, and it needs at least one configured host. When it is on, the app runs
+a foreground service and shows a permanent notification that says how many hosts
+it monitors and how many of them it can reach. The notification's Stop action
+turns monitoring off again.
+
+Monitoring needs the NetBird overlay: it reaches your daemons over NetBird, like
+the rest of the app, so an always-on VPN is recommended. When the overlay drops,
+the notification says "No host reachable. Is NetBird connected?" and the app
+reconnects on its own once the overlay is back. Android may still stop the
+service to reclaim memory; the app starts it again the next time you open it. On
+Android 14 and later you can swipe the notification away, and monitoring keeps
+running: Settings still shows whether it is on.
+
 ## Claude Code without torn rows
 
 Claude Code can repaint a frame in pieces, and the terminal then shows the top
