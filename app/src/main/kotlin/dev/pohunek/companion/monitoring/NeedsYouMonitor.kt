@@ -73,11 +73,14 @@ class NeedsYouMonitor(
         val visible = pass.openKey?.let(::setOf).orEmpty()
         val listed = listing.needsYou.map(texts::notice)
         // What the phone shows can be less than what the owner was told, because a notification can be dismissed.
-        val remembered = needsYouTold(listed, notifier.posted(), told)
+        val active = notifier.posted()
+        val remembered = needsYouTold(listed, active, told)
         val actions = needsYouChanges(listed, remembered, silent, visible)
-        // Without the notification permission nothing is shown, so nothing counts as told and the next pass posts it.
-        if (notifier.apply(actions, waiting = needsYouRemembered(remembered, actions).size)) {
-            told = needsYouRemembered(remembered, actions)
+        told = if (notifier.apply(actions, waiting = needsYouRemembered(remembered, actions).size)) {
+            needsYouRemembered(remembered, actions)
+        } else {
+            // Nothing was shown, so only what the phone still shows counts as told; the rest waits for the permission.
+            active
         }
         waitingCount.value = listing.needsYou.size
         if (actions.isNotEmpty()) log.debug("needs_you.apply", actions.byType())
