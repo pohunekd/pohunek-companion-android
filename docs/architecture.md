@@ -56,7 +56,7 @@ a Pohunek release changes the protocol version, and the toolchain image and
   `cursor`, page size `list_page_size`, halved while the daemon reports
   `session_list_too_large`, and one walk bounded by `list_walk_max_items` and
   `list_walk_max_bytes`); a daemon that predates paging ignores both fields and its
-  whole-list answer is taken as the current set. Re-seed on every reconnect,
+  whole-list answer is taken as the current set, under the same bounds. Re-seed on every reconnect,
   periodically, and at once after a `subscription_lagged` event, which tells that
   the daemon dropped events this client read too slowly.
 - Owner state: the store derives, per session, one of Needs owner, Working, Idle,

@@ -82,7 +82,7 @@ private data class Fetched<T>(val limit: Int, val records: List<T>)
 /**
  * Collects every record of [walk] by following cursors, asking [fetchPage] for one page at a time. A page the daemon reports too large is
  * asked again at half the size, down to one record, which fails with that error. A daemon that predates paging ignores `limit` and
- * `cursor` and answers the whole current set to every request; such an answer is returned as it is.
+ * `cursor` and answers the whole current set to every request; such an answer is returned as it is, under the same bounds.
  *
  * Throws the failure of [fetchPage], or a daemon-class error when a page does not follow its cursor or the walk passes [bounds].
  */
@@ -99,7 +99,11 @@ suspend fun <T> listAllPages(
         val fetched = fetchHalved(walk, pageSize, cursor, fetchPage)
         pageSize = fetched.limit
         val page = fetched.records
-        wholeSet(walk, records, cursor, pageSize, page)?.let { return it }
+        val whole = wholeSet(walk, records, cursor, pageSize, page)
+        if (whole != null) {
+            checkBounds(walk, bounds, whole.size.toLong(), pageBytes(walk.serializer, whole))
+            return whole
+        }
         if (page.isNotEmpty()) {
             val last = walk.cursor(page.last())
             if (cursor != null && compareCursors(last, cursor) <= 0) {
@@ -111,13 +115,7 @@ suspend fun <T> listAllPages(
             }
             bytes += pageBytes(walk.serializer, page)
             records += page
-            if (records.size.toLong() > bounds.maxItems || bytes > bounds.maxBytes) {
-                throw clientError(
-                    walk.walkLimitCode,
-                    "the ${walk.method} walk exceeded the records or bytes a client collects",
-                    "narrow the listing with filters",
-                )
-            }
+            checkBounds(walk, bounds, records.size.toLong(), bytes)
             cursor = last
         }
         // An empty page, and one shorter than the limit that asked for it, prove the set ended.
@@ -141,6 +139,17 @@ private suspend fun <T> fetchHalved(
             if (limit <= 1 || !e.error.isTooLarge(walk)) throw e
             limit /= 2
         }
+    }
+}
+
+/** Fails with [PageWalk.walkLimitCode] when one walk collected more than [bounds] allow. */
+private fun <T> checkBounds(walk: PageWalk<T>, bounds: WalkBounds, items: Long, bytes: Long) {
+    if (items > bounds.maxItems || bytes > bounds.maxBytes) {
+        throw clientError(
+            walk.walkLimitCode,
+            "the ${walk.method} walk exceeded the records or bytes a client collects",
+            "narrow the listing with filters",
+        )
     }
 }
 

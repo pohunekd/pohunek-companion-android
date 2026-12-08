@@ -117,6 +117,18 @@ class PagingTest {
     }
 
     @Test
+    fun `a whole set from a daemon that predates paging is held to the record bound`() {
+        val all = (1..3).map { session("s-$it") }
+        val failure = assertThrows(ProtocolClientException.Daemon::class.java) {
+            runBlocking {
+                listAllPages(sessionListWalk(2), WalkBounds(maxItems = 2, maxBytes = 1_000_000)) { _, _ -> all }
+            }
+        }
+        assertEquals(ErrorClass.Daemon, failure.error.errorClass)
+        assertEquals(sessionListWalk(2).walkLimitCode, failure.error.code)
+    }
+
+    @Test
     fun `the walk fails past the record bound`() {
         val all = (1..6).map { session("s-$it") }
         val failure = assertThrows(ProtocolClientException.Daemon::class.java) {
