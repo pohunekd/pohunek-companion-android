@@ -142,6 +142,7 @@ private fun ownerStateColor(state: OwnerState): Color {
         OwnerState.Working -> colors.working
         OwnerState.Idle -> colors.idle
         OwnerState.RuntimeProblem -> colors.problem
+        OwnerState.TurnFailed -> colors.problem
         OwnerState.Ended, OwnerState.NoAgentState -> colors.ended
     }
 }
@@ -153,6 +154,7 @@ private fun ownerStateLabel(state: OwnerState): String = stringResource(
         OwnerState.Working -> R.string.owner_state_working
         OwnerState.Idle -> R.string.owner_state_idle
         OwnerState.RuntimeProblem -> R.string.owner_state_runtime_problem
+        OwnerState.TurnFailed -> R.string.owner_state_turn_failed
         OwnerState.Ended -> R.string.owner_state_ended
         OwnerState.NoAgentState -> R.string.owner_state_no_agent_state
     },

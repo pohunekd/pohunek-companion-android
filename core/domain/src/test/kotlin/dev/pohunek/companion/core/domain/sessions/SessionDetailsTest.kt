@@ -1,5 +1,7 @@
 package dev.pohunek.companion.core.domain.sessions
 
+import dev.pohunek.companion.protocol.AgentErrorClass
+import dev.pohunek.companion.protocol.AgentErrorCondition
 import dev.pohunek.companion.protocol.HostRoute
 import dev.pohunek.companion.protocol.SessionCapabilities
 import dev.pohunek.companion.protocol.SessionInfo
@@ -21,6 +23,7 @@ class SessionDetailsTest {
         projectLabel: String? = null,
         metadata: Map<String, String>? = null,
         initialInput: SessionInitialInput? = null,
+        agentError: AgentErrorCondition? = null,
     ) = SessionInfo(
         id = "s-1",
         capabilities = SessionCapabilities(resume = false, fork = false),
@@ -37,6 +40,7 @@ class SessionDetailsTest {
         worktreePath = worktree,
         metadata = metadata,
         initialInput = initialInput,
+        agentError = agentError,
         createdAt = "2026-01-01T09:00:00Z",
         updatedAt = "2026-01-01T10:00:00Z",
     )
@@ -47,6 +51,15 @@ class SessionDetailsTest {
 
     private fun details(info: SessionInfo, label: String = "127.0.0.1:1", waiting: String? = null) =
         sessionDetails(OwnerSession(info, OwnerState.Working, waiting?.let(OffsetDateTime::parse)), label, route)
+
+    @Test
+    fun `a failed turn names the closed reason class and when it was reported`() {
+        val error = AgentErrorCondition(AgentErrorClass.RateLimit, 1_788_825_600_500L)
+        val shown = details(info(agentError = error))
+        assertEquals("rate limit at 2026-09-08T00:00:00.500Z", fields(shown)["turn_failed"])
+        assertNull(fields(details(info()))["turn_failed"])
+        assertEquals("unknown at 2026-09-08T00:00:00.500Z", turnFailedText(AgentErrorCondition(AgentErrorClass.Unknown, 1_788_825_600_500L)))
+    }
 
     @Test
     fun `empty fields and sections are left out, spaces in paths are kept and an unnamed host has no route line`() {

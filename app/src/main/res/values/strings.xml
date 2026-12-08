@@ -103,6 +103,7 @@
     <string name="owner_state_working">Working</string>
     <string name="owner_state_idle">Idle</string>
     <string name="owner_state_runtime_problem">Runtime problem</string>
+    <string name="owner_state_turn_failed">Turn failed</string>
     <string name="owner_state_ended">Ended</string>
     <string name="owner_state_no_agent_state">No agent state</string>
     <string name="row_more_actions">Session actions</string>
