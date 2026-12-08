@@ -68,6 +68,16 @@ a Pohunek release changes the protocol version, and the toolchain image and
   by `notification_page_size`, halved on `notification_list_too_large`) and the
   `notification_*` events keep current. A session idle without running work becomes Idle
   after `idle_threshold_secs`; the live loop wakes at that deadline, so no event is needed.
+  A session whose last turn ended on a provider error carries `agent_error` (`class`, `at_ms`;
+  the class is the closed set `credential`, `rate_limit`, `overloaded`, `other` or `unknown`, and
+  a class this client does not model reads as unknown and is never sent back) and shows `Turn
+  failed` on its row, while the daemon's own `activity` stays `idle` and the details screen names
+  the class and the time. The rule is `showsTurnError` in `:core:domain`: a wait for the owner, an
+  ended session and a runtime problem rank higher, so a failed turn never lifts a session into
+  Needs you, and it is not a state chip either, so a failed row keeps its section, group and chip
+  counts (whether a failed turn notifies is #346's decision, not this rule's). The daemon states
+  the condition on the event that reports it and drops it on the next `working` edge, so this
+  client keeps it until that edge and not only while an event repeats it.
 - Store lifetime (departs from the desktop on purpose): the desktop builds a new store per connection. Here the registry keeps one
   store per followed route across reconnects, loop restarts and foreground returns, and drops it when the route is no longer
   followed. A seed on a new connection reconciles into it like a re-seed: idle clocks and activity baselines of unchanged sessions
