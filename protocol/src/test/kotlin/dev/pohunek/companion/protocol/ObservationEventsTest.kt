@@ -23,6 +23,17 @@ class ObservationEventsTest {
     }
 
     @Test
+    fun `agent_state decodes a failed turn and tolerates a class it does not model`() {
+        val update = (EventDecoder.decode(Fixtures.text("event-agent-state-error")) as DaemonEvent.AgentState).update
+        assertEquals(AgentErrorCondition(AgentErrorClass.RateLimit, 1_788_825_600_500L), update.agentError)
+
+        val line = """{"v":5,"event":"agent_state","session_id":"s","activity":"idle","source":"osc_title","agent_error":{"class":"quota_exhausted","at_ms":1788825600500}}"""
+        val unknown = (EventDecoder.decode(line) as DaemonEvent.AgentState).update.agentError
+        assertEquals(true, unknown?.errorClass?.isUnknown)
+        assertEquals(1_788_825_600_500L, unknown?.atMs)
+    }
+
+    @Test
     fun `agent_state without the additive fields still decodes`() {
         val line = """{"v":5,"event":"agent_state","session_id":"s","activity":"idle","source":"osc_title"}"""
         val update = (EventDecoder.decode(line) as DaemonEvent.AgentState).update

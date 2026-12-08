@@ -83,7 +83,10 @@ data class BackgroundItem(val id: String, val status: BackgroundStatus)
 @Serializable
 data class SessionBackground(val revision: DecimalWire, val items: List<BackgroundItem>)
 
-/** Payload of `agent_state`; `runtime`, `activity_epoch` and `revision` are additive on the wire, so each may be absent. */
+/**
+ * Payload of `agent_state`; `runtime`, `activity_epoch`, `revision` and `agent_error` are additive on the wire, so each may be absent.
+ * [agentError] is present on the event whose activity transition reported a failed turn.
+ */
 @Serializable
 data class AgentStateUpdate(
     @SerialName("session_id") val sessionId: String,
@@ -92,6 +95,7 @@ data class AgentStateUpdate(
     val runtime: SessionRuntimeIdentity? = null,
     @SerialName("activity_epoch") val activityEpoch: String? = null,
     val revision: DecimalWire? = null,
+    @SerialName("agent_error") val agentError: AgentErrorCondition? = null,
 )
 
 @Serializable
