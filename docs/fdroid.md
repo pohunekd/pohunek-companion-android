@@ -60,8 +60,9 @@ Upstream's `docker` job rebuilds the image on every change to `.gitlab-ci.yml`,
 `makebuildserver` or `buildserver/*` on master and re-tags `buildserver` and
 `buildserver-trixie` to the new build; the digest the previous build left untagged
 is then removed by GitLab's registry garbage collection, so a digest pin stops
-resolving within weeks. The tag upstream keeps always does, and `buildserver-trixie`
-keeps the Debian release fixed.
+resolving within weeks. The maintained tag keeps resolving, and `buildserver-trixie`
+keeps the Debian release fixed; the image does change under the tag, so this builds
+against F-Droid's current buildserver rather than a frozen one.
 
 Exit 0: identical apart from the signature. Exit 1: built, but differs from the
 published APK (fdroid prints the differing files). Exit 2: the script, the

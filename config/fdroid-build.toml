@@ -12,7 +12,7 @@ app_id = "dev.pohunek.companion"
 # Not pinned by digest: upstream rebuilds the image and re-tags `buildserver` and
 # `buildserver-trixie` on every buildserver change, and GitLab drops the digest
 # the previous build left untagged, so a digest pin here disappears within weeks.
-# The tag upstream keeps always resolves; docs/fdroid.md has the details.
+# The maintained tag resolves instead; docs/fdroid.md has the details.
 image = "registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie"
 fdroidserver_version = "2.4.5"
 
