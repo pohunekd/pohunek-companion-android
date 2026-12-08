@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Asks every plugin repository of settings.gradle.kts for one Maven artifact and
+# prints what each answered: the HTTP status, or the DNS or connection error curl
+# met. A plugin that Gradle cannot resolve names the repositories it searched but
+# not what they answered (#368), which left the intermittent `ci` failure without a
+# cause; `scripts/gates` runs this for each plugin coordinate that failed.
+#
+#   scripts/repository-check <group:artifact:version> [...]
+#
+# A repository that settings.gradle.kts restricts by group is reported as
+# skipped, because Gradle never asks it for such an artifact. The script only
+# reads the network and exits 0 whether or not the repositories have the
+# artifact: it reports, the caller decides.
+set -uo pipefail
+
+if [ "${1:-}" != "--in-container" ]; then
+  root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+  exec "$root/scripts/dev" "$root/scripts/repository-check" --in-container "$@"
+fi
+shift
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+settings="$root/settings.gradle.kts"
+config="$root/config/dev.toml"
+
+die() { echo "repository-check: $*" >&2; exit 1; }
+
+config_value() {
+  local key="$1" value
+  value="$(sed -n -E "s/^${key}[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*\$/\\1/p" "$config" | head -n 1)"
+  value="${value#\"}"; value="${value%\"}"
+  [ -n "$value" ] || die "$config: missing required key '$key'"
+  printf '%s' "$value"
+}
+
+timeout_secs="$(config_value repository_check_timeout_secs)"
+
+[ $# -ge 1 ] || die "usage: scripts/repository-check <group:artifact:version> [...]"
+[ -f "$settings" ] || die "$settings is missing"
+for tool in curl mktemp sed; do
+  command -v "$tool" >/dev/null || die "$tool is not installed"
+done
+
+# One entry per repository shorthand in settings.gradle.kts: the shorthand, the
+# base URL Gradle resolves it to, the group filter it declares (empty: none), and
+# that filter in words. A shorthand declared in settings.gradle.kts but missing
+# here is reported, not silently skipped.
+repositories=(
+  "google;https://dl.google.com/dl/android/maven2;^(com\.android|com\.google|androidx)\.;com.android.*, com.google.* or androidx.*"
+  "mavenCentral;https://repo.maven.apache.org/maven2;;"
+  "gradlePluginPortal;https://plugins.gradle.org/m2;;"
+)
+
+declared() { grep -Eq "^[[:space:]]*$1[[:space:]]*(\(|\{)" "$settings"; }
+
+for coordinate in "$@"; do
+  IFS=: read -r group artifact version rest <<<"$coordinate"
+  if [ -z "$group" ] || [ -z "$artifact" ] || [ -z "$version" ]; then
+    die "'$coordinate' is not <group:artifact:version>"
+  fi
+  path="${group//.//}/$artifact/$version/$artifact-$version.pom"
+  echo "$coordinate"
+  for entry in "${repositories[@]}"; do
+    IFS=';' read -r name url filter filters <<<"$entry"
+    declared "$name" || continue
+    label="$name()"
+    if [ -n "$filter" ] && [[ ! "$group" =~ $filter ]]; then
+      printf '  %-22s skipped, settings.gradle.kts asks it for %s\n' "$label" "$filters"
+      continue
+    fi
+    error="$(mktemp)"
+    code="$(curl --silent --show-error --location --output /dev/null \
+      --max-time "$timeout_secs" --write-out '%{http_code}' "$url/$path" 2>"$error")"
+    result=$?
+    if [ "$result" -eq 0 ]; then
+      printf '  %-22s HTTP %s\n' "$label" "$code"
+    else
+      answer="$(sed -E 's/^curl: \([0-9]+\) //' "$error")"
+      printf '  %-22s %s\n' "$label" "${answer//$'\n'/ }"
+    fi
+    rm -f "$error"
+  done
+done

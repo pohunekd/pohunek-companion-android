@@ -2,7 +2,9 @@
 # Run the gate set in the toolchain container: Spotless, detekt, Android lint,
 # unit tests, assembleDebug, and the fastlane store listing check. Every gate runs
 # even when an earlier one fails; each result is printed with its own exit code and the script exits non-zero if
-# any gate failed. Usage: scripts/gates
+# any gate failed. A gate that failed because a Gradle plugin could not be
+# resolved also prints what the plugin repositories answered (scripts/repository-check).
+# Usage: scripts/gates
 set -uo pipefail
 
 # Gradle tasks per gate, in report order.
@@ -23,19 +25,45 @@ fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# A plugin resolution that fails names the repositories it searched but not what
+# they answered (#368). Ask them on the first such failure of a run, so a
+# configuration failure that repeats in five gates reports the repositories once.
+repository_failure_reported=0
+
+report_repositories() {
+  local log="$1" code="$2"
+  local -a coordinates
+  [ "$code" -ne 0 ] || return 0
+  [ "$repository_failure_reported" -eq 0 ] || return 0
+  mapfile -t coordinates \
+    < <(sed -n -E "s/.*could not resolve plugin artifact '([^']+)'.*/\1/p" "$log" | sort -u)
+  [ "${#coordinates[@]}" -gt 0 ] || return 0
+  repository_failure_reported=1
+  {
+    echo "== plugin repositories (scripts/repository-check)"
+    ./scripts/repository-check --in-container "${coordinates[@]}"
+    echo
+  } >&2
+}
+
 declare -A gate_exit
 for name in "${gate_names[@]}"; do
   case "$name" in
     fastlane)
       echo "== gate: $name (${gate_tasks[$name]})" >&2
       "${gate_tasks[$name]}"
+      gate_exit[$name]=$?
       ;;
     *)
       echo "== gate: $name (./gradlew ${gate_tasks[$name]})" >&2
-      ./gradlew --console=plain "${gate_tasks[$name]}"
+      log="$(mktemp)"
+      ./gradlew --console=plain "${gate_tasks[$name]}" 2>&1 | tee "$log"
+      code=${PIPESTATUS[0]}
+      report_repositories "$log" "$code"
+      rm -f "$log"
+      gate_exit[$name]=$code
       ;;
   esac
-  gate_exit[$name]=$?
 done
 
 status=0
