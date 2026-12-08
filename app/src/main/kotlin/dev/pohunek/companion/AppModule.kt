@@ -31,6 +31,8 @@ import dev.pohunek.companion.core.data.newsession.NewSessions
 import dev.pohunek.companion.core.data.settings.SettingsStore
 import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogLevel
+import dev.pohunek.companion.live.LiveLoops
+import dev.pohunek.companion.monitoring.MonitoringSetting
 import dev.pohunek.companion.settings.LogExporter
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -97,8 +99,11 @@ val appModule = module {
         )
     } bind AppLog::class
     single { LogExporter(get(), get(), get(ioDispatcher)) }
-    // The process lifecycle: the live loops run only while the app is visible.
+    // The process lifecycle: the live loops run while the app is visible or background monitoring is on.
     single<Lifecycle> { ProcessLifecycleOwner.get().lifecycle }
+    single { MonitoringSetting() }
+    // One owner of the live loops for the process: the session list and the monitoring service read the registry it runs.
+    single { LiveLoops(get(), get<MonitoringSetting>().on, get(), get(), get()) }
     // One registry for the process: the session list and the hosts screen read the same loops.
     single {
         val runtime = get<RuntimeConfig>()
