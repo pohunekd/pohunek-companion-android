@@ -65,7 +65,10 @@ class SessionMonitorService : Service() {
         super.onDestroy()
     }
 
-    /** Follows the registry and the waiting sessions, so the notification counts the reachable hosts and the sessions that need the owner; only a changed summary is posted again. */
+    /**
+     * Follows the registry and the waiting sessions, so the notification counts the reachable hosts and the sessions that need the
+     * owner. Only a changed summary is posted again.
+     */
     private fun watch(registry: HostRegistry) {
         if (watched != null) return
         watched = scope.launch {

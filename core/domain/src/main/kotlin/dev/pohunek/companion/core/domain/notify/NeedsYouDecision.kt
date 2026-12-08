@@ -69,9 +69,8 @@ fun needsYouChanges(
         }
     }
     for (shown in posted) {
-        if (shown.key.host in staleHosts) continue
-        if (shown.key in listedKeys && shown.key !in visible) continue
-        actions += NeedsYouAction.Cancel(shown.key)
+        val kept = shown.key.host in staleHosts || (shown.key in listedKeys && shown.key !in visible)
+        if (!kept) actions += NeedsYouAction.Cancel(shown.key)
     }
     return actions
 }
