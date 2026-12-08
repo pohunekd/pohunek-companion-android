@@ -78,6 +78,23 @@ class LayoutTest {
     }
 
     @Test
+    fun `dropping a host removes its placements and migration record only`() {
+        val layout = arranged("a1", "a2")
+            .reconciled("host-b", "b1")
+            .moved("a1", "work", Placement.End)
+            .moved("a2", "empty", Placement.End)
+            .withMigrated("local")
+            .withMigrated("host-b")
+
+        val pruned = layout.withoutHost("local")
+
+        assertEquals(listOf("host-b" to "b1"), pruned.items.map { it.key.host to it.key.sessionId })
+        assertEquals(listOf("host-b"), pruned.migratedHosts)
+        assertEquals(layout.groups, pruned.groups)
+        assertEquals(pruned, pruned.withoutHost("host-c"))
+    }
+
+    @Test
     fun `a session listed twice is added once`() {
         val result = Layout.default().reconcile("local", keys("s1", "s1"))
         assertEquals(keys("s1"), result.added)

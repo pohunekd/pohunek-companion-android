@@ -67,6 +67,13 @@ class LayoutRepository(private val store: LayoutStore, private val log: AppLog) 
     private var saved: Layout? = null
     private var writable = true
     private val unshared = MutableStateFlow<Set<SessionKey>>(emptySet())
+
+    /**
+     * The routes the owner removed from the host list; a list or a migration of such a route changes nothing, until the route is
+     * configured again (see [forgetRemoval]). Only the lock touches the set.
+     */
+    private val removed = HashSet<String>()
+
     val state: StateFlow<LayoutState> get() = current
 
     /**
@@ -76,8 +83,13 @@ class LayoutRepository(private val store: LayoutStore, private val log: AppLog) 
     val notShared: StateFlow<Set<SessionKey>> get() = unshared
 
     /** Records that [keys] keep a local placement the daemon cannot hold. */
-    fun markNotShared(keys: Collection<SessionKey>) {
-        if (keys.isNotEmpty()) unshared.update { it + keys }
+    suspend fun markNotShared(keys: Collection<SessionKey>) {
+        if (keys.isEmpty()) return
+        mutex.withLock {
+            // A session of a removed route keeps no placement, so it is not marked as one that keeps a local one.
+            val kept = keys.filterNot { it.host in removed }.toSet()
+            if (kept.isNotEmpty()) unshared.update { it + kept }
+        }
     }
 
     /** Reads the layout file once; later calls return at once. */
@@ -86,10 +98,12 @@ class LayoutRepository(private val store: LayoutStore, private val log: AppLog) 
             if (current.value != LayoutState.Loading) return
             when (val read = store.load()) {
                 is LayoutRead.Loaded -> {
-                    log.info("layout.loaded", sizeFields(read.layout))
+                    // A route removed before the file was read holds nothing in it.
+                    val layout = removed.fold(read.layout) { held, host -> held.withoutHost(host) }
+                    log.info("layout.loaded", sizeFields(layout))
                     saved = read.layout.takeUnless { read.repaired }
-                    current.value = LayoutState.Available(read.layout, null)
-                    persist(read.layout)
+                    current.value = LayoutState.Available(layout, null)
+                    persist(layout)
                 }
                 is LayoutRead.Unreadable -> {
                     log.error("layout.unreadable", listOf(LogField.errorCode("unreadable")))
@@ -107,6 +121,7 @@ class LayoutRepository(private val store: LayoutStore, private val log: AppLog) 
     suspend fun reconcile(route: HostRoute, sessionIds: List<String>) {
         val host = route.toString()
         change { layout ->
+            if (host in removed) return@change layout
             val result = layout.reconcile(host, sessionIds.map { SessionKey(host, it) })
             unshared.update { it - result.pruned.toSet() }
             if (result.added.isNotEmpty() || result.pruned.isNotEmpty()) {
@@ -116,6 +131,35 @@ class LayoutRepository(private val store: LayoutStore, private val log: AppLog) 
             result.layout
         }
     }
+
+    /**
+     * Drops the placements and the migration record of [route], which the owner removed from the host list, so that adding the route again
+     * starts clean. The route is remembered as removed until it is configured again (see [forgetRemoval]), so that a list or a migration of
+     * it that was armed before the removal does not put it back. A host that is only connecting, down or gone from discovery keeps its
+     * placements; see [reconcile].
+     */
+    suspend fun pruneHost(route: HostRoute) {
+        val host = route.toString()
+        mutex.withLock {
+            // The route leaves the list here, so a list or a migration of it that is still on its way must not put it back.
+            removed += host
+            unshared.update { marked -> marked.filterNot { it.host == host }.toSet() }
+            applyLocked { layout ->
+                val next = layout.withoutHost(host)
+                if (next != layout) {
+                    val pruned = LogField.number("pruned", (layout.items.size - next.items.size).toLong())
+                    log.info("layout.host_pruned", listOf(log.hostKeyField(route), pruned))
+                }
+                next
+            }
+        }
+    }
+
+    /**
+     * Forgets that the owner removed [route], which is configured again, so that its next list places its sessions anew. The value
+     * is true when the route was remembered as removed.
+     */
+    suspend fun forgetRemoval(route: HostRoute): Boolean = mutex.withLock { removed.remove(route.toString()) }
 
     /**
      * Places the sessions of [facts] by their group value; see [Layout.applyGroupValues]. Call it after [reconcile] of the same list;
@@ -138,14 +182,22 @@ class LayoutRepository(private val store: LayoutStore, private val log: AppLog) 
         }
     }
 
-    /** The writes that migrate the manual placements of [route] into metadata; see [Layout.migrationPlan]. Null while the layout is not loaded. */
-    fun migrationPlan(route: HostRoute, facts: List<GroupFact>, maxBytes: Int): GroupMigration? =
-        (current.value as? LayoutState.Available)?.layout?.migrationPlan(route.toString(), facts, maxBytes)
+    /**
+     * The writes that migrate the manual placements of [route] into metadata; see [Layout.migrationPlan]. Null while the layout is
+     * not loaded, and for a route the owner removed, whose placements are gone.
+     */
+    suspend fun migrationPlan(route: HostRoute, facts: List<GroupFact>, maxBytes: Int): GroupMigration? = mutex.withLock {
+        val host = route.toString()
+        if (host in removed) return@withLock null
+        (current.value as? LayoutState.Available)?.layout?.migrationPlan(host, facts, maxBytes)
+    }
 
     /** Records [route] as migrated and saves it. */
     suspend fun markMigrated(route: HostRoute) {
+        val host = route.toString()
         change { layout ->
-            layout.withMigrated(route.toString()).also { if (it != layout) log.info("layout.migrated", listOf(log.hostKeyField(route))) }
+            if (host in removed) return@change layout
+            layout.withMigrated(host).also { if (it != layout) log.info("layout.migrated", listOf(log.hostKeyField(route))) }
         }
     }
 
@@ -285,13 +337,16 @@ class LayoutRepository(private val store: LayoutStore, private val log: AppLog) 
     }
 
     private suspend fun change(edit: (Layout) -> Layout) {
-        mutex.withLock {
-            val available = current.value as? LayoutState.Available ?: return
-            val next = edit(available.layout)
-            if (next == available.layout) return
-            current.value = available.copy(layout = next)
-            persist(next)
-        }
+        mutex.withLock { applyLocked(edit) }
+    }
+
+    /** Applies [edit] to the layout in use and saves it when it changed; hold the lock when calling it. */
+    private suspend fun applyLocked(edit: (Layout) -> Layout) {
+        val available = current.value as? LayoutState.Available ?: return
+        val next = edit(available.layout)
+        if (next == available.layout) return
+        current.value = available.copy(layout = next)
+        persist(next)
     }
 
     /**

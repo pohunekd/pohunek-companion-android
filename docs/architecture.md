@@ -257,9 +257,13 @@ a Pohunek release changes the protocol version, and the toolchain image and
   does this on plain values after each reconcile, and the next `session_updated` or re-seed corrects the placement, since the
   list queues a host's list again whenever its ids, group values or external flags change. The layout lives in a process-wide `LayoutRepository`: every list a connected host sends is reconciled into it for that host
   only (new sessions join the end of Inbox, that host's missing ones leave), and it is saved only when its content
-  changed. A host that is connecting or down never prunes. A file that cannot be read or is invalid is shown as an error
-  above the list and kept as it is; the app then runs with an unsaved Inbox-only layout. A chip row selects the view the list
-  shows, stored in the file: My groups (the owner's groups, editable), By state, By project and By Work item. The last three
+  changed. A host that is connecting or down never prunes, and neither does one that discovery no longer lists: only removing a
+  configured host on the Hosts screen drops that route's placements and its `migrated_hosts` record, so a route added again
+  starts clean. While the app runs, the removal holds until the route is configured again: a list or a migration of the route
+  that was on its way changes nothing, so nothing the owner dropped comes back. A file that cannot be read or is invalid is shown
+  as an error above the list and kept as it is; the app then runs with an unsaved Inbox-only layout. A chip row selects the
+  view the list shows, stored in the file: My groups (the owner's groups, editable), By state, By project and By Work item. The
+  last three
   are read-only regroupings of the same sessions (ported from desktop `view.rs`) that keep the My groups order inside a
   section and keep Needs you first; their collapsed sections are stored per view in `collapsed_sections` and ids no
   section has any more are dropped once every host has sent a list. A By state session that waits for the owner on a host

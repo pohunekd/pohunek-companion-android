@@ -348,6 +348,15 @@ data class Layout private constructor(
     fun withMigrated(host: String): Layout = if (host in migratedHosts) this else copy(migratedHosts = migratedHosts + host)
 
     /**
+     * Drops every placement of [host] and its [migratedHosts] record, so that a route the owner removed from the host list leaves nothing
+     * in the file and a route added again starts clean. Other hosts' placements and the groups stay.
+     */
+    fun withoutHost(host: String): Layout = copy(
+        items = items.filterNot { it.key.host == host },
+        migratedHosts = migratedHosts.filterNot { it == host },
+    )
+
+    /**
      * The sessions a rename or delete of group [groupId] has to write: those whose key names the group (compared as the list does) and
      * the ones the group holds locally without a usable key, in the group's display order and then the order of [facts]. Inbox and unknown groups have none.
      */
