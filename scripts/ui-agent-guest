@@ -1536,11 +1536,14 @@ notification_record_json() {
 # public version, the importance, whether the record is ongoing, and its group key.
 # `cmd notification get` prints the record the shade shows, redacted or not.
 notifications_json() {
-  local package key safe record keys=() records=()
+  local package key safe record list keys=() records=()
   require_isolated_run notifications
   package="$(config_value app_package)"
   [ "$#" -eq 0 ] || die "usage: notifications"
-  mapfile -t keys < <(adbd shell cmd notification list | tr -d '\r')
+  # A failed list is an error, not an empty result: `[]` means the app posts nothing.
+  list="$(adbd shell cmd notification list </dev/null | tr -d '\r')" ||
+    die "the notification service did not list its records"
+  mapfile -t keys <<<"$list"
   for key in "${keys[@]}"; do
     case "$key" in *"|$package|"*) ;; *) continue ;; esac
     # A group summary is a record of its own; it is not one of the app's notifications.
@@ -1549,6 +1552,9 @@ notifications_json() {
     safe="${key//\'/\'\\\'\'}"
     record="$(adbd shell "cmd notification get '$safe'" </dev/null | tr -d '\r')"
     [ -n "$record" ] || die "the notification service has no record for '$key'"
+    # A record the parser does not recognise must not become an object of nulls.
+    grep -q '^NotificationRecord(' <<<"$record" ||
+      die "unexpected output for '$key' from cmd notification get: $(head -n 1 <<<"$record")"
     records+=("$(notification_record_json <<<"$record")")
   done
   if [ "${#records[@]}" -eq 0 ]; then
@@ -1562,14 +1568,16 @@ notifications_json() {
 # reaches the notification's content intent without coordinates. A collapsed row shows
 # the record's title on its first line, which is the row's title node that is tapped.
 notification_tap() { # ID [TAG]
-  local id="${1:-}" tag="${2:-}" title bounds left top right bottom x y deadline
+  local id="${1:-}" tag="${2:-}" record title bounds left top right bottom x y deadline
   [ "$#" -le 2 ] || die "usage: notification-tap ID [TAG]"
   [ -n "$id" ] || die "usage: notification-tap ID [TAG]"
   [[ "$id" =~ ^[0-9]+$ ]] || die "ID must be a non-negative integer, got '$id'"
   require_isolated_run notification-tap
-  title="$(notifications_json | jq -r --argjson id "$id" --arg tag "$tag" '
-    map(select(.id == $id and ($tag == "" or .tag == $tag))) | .[0].title // empty')"
-  [ -n "$title" ] || die "the app posted no notification with id $id${tag:+ and tag $tag}"
+  record="$(notifications_json | jq -c --argjson id "$id" --arg tag "$tag" '
+    map(select(.id == $id and ($tag == "" or .tag == $tag))) | .[0] // empty')"
+  [ -n "$record" ] || die "the app posted no notification with id $id${tag:+ and tag $tag}"
+  title="$(jq -r '.title // empty' <<<"$record")"
+  [ -n "$title" ] || die "the notification $id${tag:+ tag=$tag} has no title, so its row cannot be found by it"
   adbd shell cmd statusbar expand-notifications >/dev/null
   # The shade opens with an animation, so the row appears a moment after the command.
   deadline=$((SECONDS + 10))
@@ -1700,7 +1708,7 @@ services_json() {
       next
     }
     /^ +isForeground=/ {
-      foreground = 1
+      foreground = ($0 ~ /isForeground=true/) ? 1 : 0
       if (match($0, / foregroundId=[0-9]+/)) id = substr($0, RSTART + 14, RLENGTH - 14)
       if (match($0, / types=0x[0-9A-Fa-f]+/)) types = substr($0, RSTART + 7, RLENGTH - 7)
       next
@@ -1718,7 +1726,7 @@ kill_app() {
   stacks="$(adbd shell am stack list | tr -d '\r')"
   # A RootTask line heads each stack, and the task lines below it name their package.
   mapfile -t roots < <(awk -v package="$package" '
-    /^RootTask id=[0-9]+/ { root = $2; sub(/^id=/, "", root) }
+    /RootTask id=[0-9]+/ { root = $2; sub(/^id=/, "", root) }
     index($0, "taskId=") && index($0, package "/") { print root }' <<<"$stacks" | sort -u)
   [ "${#roots[@]}" -gt 0 ] || die "the app has no task: launch it first"
   for stack in "${roots[@]}"; do
