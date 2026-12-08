@@ -146,7 +146,8 @@ packages. Re-take it when `ghostty_commit` changes.
     `app/.../notifications/SessionMonitorService.kt` (as
     `app/.../monitoring/SessionMonitorService.kt`), `SessionMonitor.kt` (as
     `MonitoringServiceController.kt`), `AndroidMonitorNotifier.kt` (as
-    `MonitoringNotifier.kt`), `PermissionActionReceiver.kt` (as
+    `MonitoringNotifier.kt` and, for the per-session notification with its channel,
+    tag, tap and private/public split, `NeedsYouNotifier.kt`), `PermissionActionReceiver.kt` (as
     `MonitoringStopReceiver.kt`)
   - adapted Android resources under `app/src/main/res/`: `drawable/ic_launcher_foreground.xml`,
     `mipmap-anydpi-v26/ic_launcher.xml` (as `mipmap-anydpi/ic_launcher.xml`),

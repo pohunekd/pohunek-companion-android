@@ -128,11 +128,33 @@ a Pohunek release changes the protocol version, and the toolchain image and
   `START_STICKY`. Its one notification is on a low-importance channel without sound and says how many
   hosts are monitored and how many are reachable, or that no host is reachable while the overlay is
   down; its Stop action turns the switch off. Android 14 and later let the owner swipe the
-  notification away, and the service keeps running. A start the system refuses, or a start without
-  the notification permission, is logged, turns the switch off and never crashes the app. A process
-  the system kills ends the service without a callback: the reason is read from `ApplicationExitInfo`
+  notification away, and the service keeps running. A start the system refuses is logged, turns the
+  switch off and never crashes the app; a missing notification permission does not stop the service,
+  because the platform only hides its notifications. A process the system kills ends the service
+  without a callback: the reason is read from `ApplicationExitInfo`
   at the next start (`monitoring.exit_reason`), and the service starts again from the switch. The
   daily `dataSync` time limit is not handled yet (#356).
+- Needs-you notifications: while the service runs, each session the Needs-you section holds has one
+  notification on its own high-importance channel (sound and vibration from the channel), in one group
+  whose summary counts the waits; the title of the service notification counts them as well. The
+  trigger is the section's own listing, `partitionNeedsYou(...).needsYou`, so attention isolation is
+  the same rule as on the row and no raw record is read a second time. What to do is one pure rule,
+  `needsYouChanges` in `:core:domain`: it takes the rendered listing, what the phone shows now and the
+  hosts that are not connected, and returns post, update and cancel actions keyed by
+  `(route, session id)`. A session that enters the listing posts once; a wait is identified by the
+  session key and its `waitingSince`, so a re-seed, a reconnect, a restarted process or a host that was
+  away never alerts again for a wait the owner was told about, while a later `waitingSince` posts
+  again. A session that leaves the listing while its host is connected loses its notification; a host
+  that is not connected keeps its notifications untouched until the first pass after the reconnect.
+  What is posted is read back from the notification manager, so a restarted service reconciles instead
+  of alerting again. The terminal destination marks the session it shows (`OpenTerminal`), so the
+  session the owner is looking at is not posted. The texts come from facts the list shows, never from
+  the daemon record's `title` or `body`: the display name as the title and the host plus "needs you" as
+  the text, sanitized and cut to `notification_text_max_chars`. The notification is private and its
+  public version says only that a session needs the owner, with the count in the summary; the
+  lock-screen decision is #347, per-kind channels are #355, and a tap opens the app (#354 opens the
+  terminal). Settings asks for the notification permission with the reason shown first; a refusal
+  leaves monitoring on and says that notifications are off, with a link to the system settings.
 - Attach: `session.attach` returns a one-shot `stream_id` (10 s TTL). A second
   TCP connection sends `{"attach":"<id>"}\n` and from then on carries raw PTY
   bytes: the snapshot repaint arrives first, and the bytes are never assumed to

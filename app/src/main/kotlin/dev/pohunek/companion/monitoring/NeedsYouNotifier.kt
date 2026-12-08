@@ -1,5 +1,5 @@
-// The notification group, the summary and the private/public split are modelled on opencode-mobile's SessionMonitorService notifier
-// (MIT), see THIRD_PARTY_NOTICES.md.
+// The per-session notification, its channel, its tag and the private/public split are adapted from opencode-mobile's
+// AndroidMonitorNotifier (MIT), see THIRD_PARTY_NOTICES.md.
 package dev.pohunek.companion.monitoring
 
 import android.app.Notification

@@ -24,7 +24,8 @@ import kotlinx.coroutines.launch
  * on (a process start, or the switch turning on), and is never stopped because the app went hidden. It stops the moment the switch
  * turns off or the demo starts. A start is only made while the app is visible, so no background-start exemption is needed.
  *
- * A refused start turns the switch off, so every screen shows monitoring as not running: it is logged, never thrown.
+ * A refused start turns the switch off, so every screen shows monitoring as not running: it is logged, never thrown. A missing
+ * notification permission does not stop the service: the platform only hides its notifications, and Settings says they are off.
  */
 class MonitoringServiceController(
     private val context: Context,
@@ -66,10 +67,6 @@ class MonitoringServiceController(
     }
 
     private fun startService() {
-        if (!MonitoringNotifier.allowed(context)) {
-            refused("notifications_off")
-            return
-        }
         try {
             ContextCompat.startForegroundService(context, Intent(context, SessionMonitorService::class.java))
         } catch (denied: ForegroundServiceStartNotAllowedException) {
