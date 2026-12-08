@@ -41,7 +41,10 @@ internal class GroupEditor(
     private var maxBytes: Int? = null
     private var hosts: List<ConfiguredHost> = emptyList()
 
-    /** The groups a rename or delete is writing members of, so that a second edit of the same group is refused until the first ends. */
+    /**
+     * The groups a rename or delete is writing members of, so that a second edit of the same group, and a move into it, is refused
+     * until the first ends.
+     */
     private val groupsInFlight = HashSet<String>()
 
     /** The limit group names are checked against and the hosts a failure is named by; both come from the latest list inputs. */
@@ -53,20 +56,23 @@ internal class GroupEditor(
     /**
      * Writes the group's name to the session and moves the row to the end of the group once the daemon holds it: the key is then the
      * record and the local flag stays clear. A session that cannot carry the key keeps a local placement and is marked not shared; a
-     * failed write moves nothing and is reported. The value is false when the group or the session is gone.
+     * failed write moves nothing and is reported. The value is false when the group or the session is gone, or the group is being
+     * renamed or deleted.
      */
-    suspend fun place(ref: RowRef, groupId: String): Boolean = placeWritten(ref, groupId, Placement.End)
+    suspend fun place(ref: RowRef, groupId: String): Boolean =
+        groupId !in groupsInFlight && placeWritten(ref, groupId, Placement.End)
 
     /**
      * Drops the session at [placement] in group [groupId]. Within its own group the order is local, so nothing is written and the
      * session keeps its manual flag; into another group it is [place] with the placement. An anchor that left the group meanwhile
-     * puts the session at the group's end. The value is false when the group or the session is gone.
+     * puts the session at the group's end. The value is false when the group or the session is gone, or the group is being renamed
+     * or deleted.
      */
     suspend fun drop(ref: RowRef, groupId: String, placement: Placement): Boolean {
         val item = layout()?.items?.firstOrNull { it.key == ref.layoutKey }
         return when {
             item == null -> false
-            item.group != groupId -> placeWritten(ref, groupId, placement)
+            item.group != groupId -> groupId !in groupsInFlight && placeWritten(ref, groupId, placement)
             else -> moveOrEnd(ref, groupId, placement, manual = item.manual)
         }
     }
