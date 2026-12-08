@@ -82,6 +82,8 @@ scripts/ui-agent screen | session-screen ID [--size]
 scripts/ui-agent record start | record stop OUT.mp4   # screenrecord, isolated emulator runs only
 scripts/ui-agent swipe TAG up|down|left|right | long-press TAG [N] | drag TAG [N] --to TAG [M] [--after]
 scripts/ui-agent background | foreground | clipboard | sockets
+scripts/ui-agent notifications | notification-tap ID [TAG] | permission grant|revoke notifications
+scripts/ui-agent doze on|off | service | kill-app
 scripts/ui-agent app-file cat|put|rm PATH
 scripts/ui-agent pohunek ARGS...
 ```
@@ -295,6 +297,35 @@ scripts/ui-agent pohunek ARGS...
   dev.pohunek.companion/.debug.GestureDemoActivity`) is a scratch list for
   `drag`: rows `GestureDemo.row`, the current order in `GestureDemo.order`,
   and `GestureDemo.copy` puts that order on the clipboard.
+- **Notifications, services, Doze and the app's task.** These commands also
+  refuse an owner-daemon or phone run. `notifications` prints the app's posted
+  notifications as a JSON array, one object per record (`id`, `tag`, `key`,
+  `channel`, `importance`, `title` and `text` of the private and of the public
+  version, `ongoing`, `group`): the keys of the app's package come from `cmd
+  notification list`, each record from `cmd notification get`, and a group
+  summary is skipped. The list is `[]` while the app posts nothing, and it is
+  read from the notification service, so `demo-mode on` changes nothing in it
+  even though the demo asks SystemUI to hide the rows for screenshots.
+  `notification-tap ID [TAG]` opens the shade and taps the row of that record,
+  found by the title on the row's first line, so a test reaches a
+  notification's content intent without coordinates; it names the record when
+  there is none, and one whose row does not show the record's title on that
+  line is not found. `permission
+  grant|revoke notifications` runs `pm grant`/`pm revoke` for
+  `android.permission.POST_NOTIFICATIONS`, reads the state back from `dumpsys
+  package` and fails when it is not the requested one; a package that does not
+  request the permission is refused before the call, because the platform
+  records nothing for it (`pm` still exits 0). `doze on` reports the battery as
+  unplugged and forces the device into deep idle, waiting until `dumpsys
+  deviceidle get deep` reads `IDLE`; `doze off` unfreezes the device and resets
+  the battery. `service` prints the app's running services as a JSON array
+  (`service`, `foreground`, `foreground_id`, `types` named as `ServiceInfo`
+  names the foreground service types, `manifest` for the all-types
+  placeholder), `[]` while the app runs none, so "the service runs" and "the
+  service stopped" are checkable. `kill-app` removes the app's task the way the
+  recents swipe does, `am stack remove` on the stack that holds it, without
+  `force-stop`; it prints the pid that is left and fails when the task is still
+  listed, and a service and its notification outlive the task.
 - **Drag to reorder.** In My groups a long press on a session row (outside Needs you) or on a group header lifts it: `SessionList.dragGhost`
   follows the finger above the touch point, the source stays dimmed in place and `SessionList.dropIndicator` marks the landing (a line
   between entries, or a tint over a header). `ui-agent drag SessionList.row N --to SessionList.row M [--after]`: the top half of a row
