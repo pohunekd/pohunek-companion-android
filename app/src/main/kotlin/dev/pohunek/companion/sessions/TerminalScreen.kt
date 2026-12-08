@@ -26,11 +26,13 @@ import dev.pohunek.companion.core.data.attach.AttachState
 import dev.pohunek.companion.core.data.attach.FailureKind
 import dev.pohunek.companion.core.data.attach.TerminalAttachment
 import dev.pohunek.companion.core.data.demo.DemoHosts
+import dev.pohunek.companion.core.domain.sessions.SessionKey
 import dev.pohunek.companion.core.ui.theme.PohunekTheme
 import dev.pohunek.companion.debug.RegisterScreenDump
 import dev.pohunek.companion.demo.DemoTerminal
 import dev.pohunek.companion.ioDispatcher
 import dev.pohunek.companion.mainDispatcher
+import dev.pohunek.companion.monitoring.OpenTerminal
 import dev.pohunek.companion.protocol.HostRoute
 import dev.pohunek.companion.protocol.ProtocolClientException
 import dev.pohunek.companion.terminal.TerminalController
@@ -43,6 +45,12 @@ import kotlin.time.TimeSource
 @Composable
 fun TerminalScreen(config: AppConfig, route: String, sessionId: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val parsed = remember(route) { parseRoute(route) }
+    // A session the owner is looking at is not posted as needing them: the terminal already shows what it waits for.
+    val openTerminal = KoinPlatform.getKoin().get<OpenTerminal>()
+    DisposableEffect(parsed, sessionId) {
+        openTerminal.set((parsed as? ParsedRoute.Valid)?.let { SessionKey(it.route.toString(), sessionId) })
+        onDispose { openTerminal.set(null) }
+    }
     Box(modifier.fillMaxSize().safeDrawingPadding()) {
         when (parsed) {
             is ParsedRoute.Valid -> if (DemoHosts.isDemo(parsed.route)) {

@@ -35,6 +35,7 @@ enum class Tunable(val minimum: Long, val unit: TunableUnit, val maximum: Long =
     ROW_BADGE_MAX_CHARS(1, TunableUnit.Characters),
     SECTION_TITLE_MAX_CHARS(1, TunableUnit.Characters),
     DETAIL_VALUE_MAX_CHARS(1, TunableUnit.Characters),
+    NOTIFICATION_TEXT_MAX_CHARS(1, TunableUnit.Characters),
     NOTIFICATION_PAGE_SIZE(1, TunableUnit.Count),
     LIST_PAGE_SIZE(1, TunableUnit.Count),
     LIST_WALK_MAX_ITEMS(1, TunableUnit.Count),

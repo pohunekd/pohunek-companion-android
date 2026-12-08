@@ -18,8 +18,8 @@ import dev.pohunek.companion.R
 import dev.pohunek.companion.core.data.live.HostConnection
 import dev.pohunek.companion.core.data.live.HostFeed
 
-/** What the monitoring notification says about the hosts the live loops follow. */
-data class MonitoringSummary(val hosts: Int, val connected: Int) {
+/** What the monitoring notification says about the hosts the live loops follow, and how many sessions wait for the owner. */
+data class MonitoringSummary(val hosts: Int, val connected: Int, val waiting: Int = 0) {
     /** The followed hosts that are not connected, which is all of them while the overlay is down. */
     val unreachable: Int get() = hosts - connected
 
@@ -62,7 +62,7 @@ class MonitoringNotifier(private val context: Context) {
     /** The notification the service shows from the moment it is in the foreground, before it first reads the registry. */
     fun notification(summary: MonitoringSummary): Notification = NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.ic_monitoring)
-        .setContentTitle(context.resources.getQuantityString(R.plurals.monitoring_notification_title, summary.hosts, summary.hosts))
+        .setContentTitle(title(summary))
         .setContentText(text(summary))
         .setOngoing(true)
         .setOnlyAlertOnce(true)
@@ -72,6 +72,13 @@ class MonitoringNotifier(private val context: Context) {
         .setContentIntent(open())
         .addAction(R.drawable.ic_close, context.getString(R.string.monitoring_notification_stop), stop())
         .build()
+
+    /** The sessions that wait for the owner come first: the title counts them, and the host lines stay in the text. */
+    private fun title(summary: MonitoringSummary): String = if (summary.waiting > 0) {
+        context.resources.getQuantityString(R.plurals.needs_you_notification_summary_title, summary.waiting, summary.waiting)
+    } else {
+        context.resources.getQuantityString(R.plurals.monitoring_notification_title, summary.hosts, summary.hosts)
+    }
 
     private fun text(summary: MonitoringSummary): String = when {
         summary.hosts == 0 -> context.getString(R.string.monitoring_notification_starting)
