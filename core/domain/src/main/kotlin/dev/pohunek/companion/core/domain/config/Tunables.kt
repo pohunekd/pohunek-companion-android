@@ -36,6 +36,9 @@ enum class Tunable(val minimum: Long, val unit: TunableUnit, val maximum: Long =
     SECTION_TITLE_MAX_CHARS(1, TunableUnit.Characters),
     DETAIL_VALUE_MAX_CHARS(1, TunableUnit.Characters),
     NOTIFICATION_PAGE_SIZE(1, TunableUnit.Count),
+    LIST_PAGE_SIZE(1, TunableUnit.Count),
+    LIST_WALK_MAX_ITEMS(1, TunableUnit.Count),
+    LIST_WALK_MAX_BYTES(1, TunableUnit.Bytes),
     NEW_SESSION_COLS(1, TunableUnit.Count, MAX_TERMINAL_SIDE),
     NEW_SESSION_ROWS(1, TunableUnit.Count, MAX_TERMINAL_SIDE),
     WHEEL_MIN_INTERVAL_MS(1, TunableUnit.Milliseconds),
@@ -53,6 +56,7 @@ enum class Tunable(val minimum: Long, val unit: TunableUnit, val maximum: Long =
         get() = when (this) {
             CONNECT_TIMEOUT_MS, REQUEST_TIMEOUT_MS, RESEED_INTERVAL_SECS, RECONNECT_INITIAL_MS, RECONNECT_MAX_MS, BACKOFF_RESET_MS,
             LIVENESS_INTERVAL_MS, LIVENESS_TIMEOUT_MS, LIVENESS_FAILURES, LIVENESS_RETRY_MS, IDLE_THRESHOLD_SECS, NOTIFICATION_PAGE_SIZE,
+            LIST_PAGE_SIZE, LIST_WALK_MAX_ITEMS, LIST_WALK_MAX_BYTES,
             -> true
             else -> false
         }

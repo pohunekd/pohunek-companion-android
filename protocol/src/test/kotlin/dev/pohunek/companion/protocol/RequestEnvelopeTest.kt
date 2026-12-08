@@ -26,6 +26,28 @@ class RequestEnvelopeTest {
     }
 
     @Test
+    fun `paged session list sends limit and cursor after the filters`() {
+        assertEquals(
+            """{"v":{"minimum":5,"maximum":5},"id":"r4","method":"session.list","params":{"limit":200}}""",
+            Requests.sessionList("r4", emptyList(), limit = 200).toLine(),
+        )
+        assertEquals(
+            """{"v":{"minimum":5,"maximum":5},"id":"r5","method":"session.list","params":""" +
+                """{"filters":[{"key":"state","value":"running"}],"limit":100,"cursor":"s-7"}}""",
+            Requests.sessionList("r5", listOf(SessionFilter.state(SessionState.Running)), limit = 100, cursor = "s-7").toLine(),
+        )
+    }
+
+    @Test
+    fun `paged project list sends limit and cursor, and empty params without them`() {
+        assertEquals("""{"v":{"minimum":5,"maximum":5},"id":"r6","method":"project.list","params":{}}""", Requests.projectList("r6").toLine())
+        assertEquals(
+            """{"v":{"minimum":5,"maximum":5},"id":"r7","method":"project.list","params":{"limit":200,"cursor":"p-1"}}""",
+            Requests.projectList("r7", limit = 200, cursor = "p-1").toLine(),
+        )
+    }
+
+    @Test
     fun `request fixture round-trips unchanged`() {
         val fixture = Fixtures.json("request-session-list")
         val request = Wire.json.decodeFromJsonElement(Request.serializer(), fixture)

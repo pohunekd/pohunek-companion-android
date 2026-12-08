@@ -8,7 +8,10 @@ import dev.pohunek.companion.protocol.NotificationRecord
 import dev.pohunek.companion.protocol.PohunekConnection
 import dev.pohunek.companion.protocol.PohunekSubscription
 import dev.pohunek.companion.protocol.SessionInfo
+import dev.pohunek.companion.protocol.WalkBounds
 import dev.pohunek.companion.protocol.listAllNotifications
+import dev.pohunek.companion.protocol.listAllPages
+import dev.pohunek.companion.protocol.sessionListWalk
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 
@@ -18,8 +21,8 @@ interface EventStream : AutoCloseable {
 }
 
 /**
- * What one seed fetch read: `session.list`, the attention notifications that `notification.list` holds, and whether `host.inspect`
- * reported `session_attention_isolation_supported`.
+ * What one seed fetch read: the sessions `session.list` holds, the attention notifications that `notification.list` holds, and whether
+ * `host.inspect` reported `session_attention_isolation_supported`.
  */
 data class Seed(val sessions: List<SessionInfo>, val notifications: List<NotificationRecord>, val attentionIsolationSupported: Boolean = false)
 
@@ -28,7 +31,7 @@ interface HostTransport {
     /** Returns once the daemon acknowledged the subscription. */
     suspend fun subscribe(): EventStream
 
-    /** Reads `session.list`, the attention notifications and the isolation capability over a connection of its own. */
+    /** Reads the sessions, the attention notifications and the isolation capability over a connection of its own, paging the lists. */
     suspend fun fetchSeed(): Seed
 
     /** Sends `daemon.health` over a connection of its own. */
@@ -41,6 +44,7 @@ class TcpHostTransport(
     private val config: ClientConfig,
     private val ioDispatcher: CoroutineDispatcher,
     private val notificationPageSize: Int,
+    private val listPaging: ListPaging,
 ) : HostTransport {
     override suspend fun subscribe(): EventStream {
         val subscription = PohunekSubscription.open(route, config, ioDispatcher)
@@ -52,7 +56,10 @@ class TcpHostTransport(
     }
 
     override suspend fun fetchSeed(): Seed = PohunekConnection.open(route, config, ioDispatcher).use { connection ->
-        val sessions = connection.listSessions()
+        val bounds = WalkBounds(listPaging.maxItems, listPaging.maxBytes)
+        val sessions = listAllPages(sessionListWalk(listPaging.pageSize), bounds) { limit, cursor ->
+            connection.listSessions(limit = limit, cursor = cursor)
+        }
         val notifications = NotificationKind.ATTENTION.flatMap { kind ->
             listAllNotifications(kind, notificationPageSize) { connection.listNotifications(it) }
         }

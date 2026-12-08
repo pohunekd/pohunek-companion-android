@@ -91,10 +91,16 @@ class PohunekConnection private constructor(
             .decodeResult(DaemonHealth.serializer())
     }
 
-    suspend fun listSessions(filters: List<SessionFilter> = emptyList()): List<SessionInfo> =
-        call { Requests.sessionList(it, filters) }.decodeResult(ListSerializer(SessionInfo.serializer()))
+    /** `limit` and `cursor` page the listing; both null asks for the whole set, which a large host refuses with `session_list_too_large`. */
+    suspend fun listSessions(
+        filters: List<SessionFilter> = emptyList(),
+        limit: Int? = null,
+        cursor: String? = null,
+    ): List<SessionInfo> = call { Requests.sessionList(it, filters, limit, cursor) }.decodeResult(ListSerializer(SessionInfo.serializer()))
 
-    suspend fun listProjects(): List<ProjectInfo> = call { Requests.projectList(it) }.decodeResult(ListSerializer(ProjectInfo.serializer()))
+    /** `limit` and `cursor` page the listing; both null asks for the whole set, which a large host refuses with `project_list_too_large`. */
+    suspend fun listProjects(limit: Int? = null, cursor: String? = null): List<ProjectInfo> =
+        call { Requests.projectList(it, limit, cursor) }.decodeResult(ListSerializer(ProjectInfo.serializer()))
 
     suspend fun listProjectActions(reference: String): List<ActionSummary> =
         call { Requests.projectActions(it, reference) }.decodeResult(ProjectActionsResult.serializer()).actions

@@ -52,9 +52,13 @@ a Pohunek release changes the protocol version, and the toolchain image and
   of Pohunek 0.46. There are no adapters for older protocols; a
   `daemon/version_mismatch` answer is shown clearly.
 - State: seed with `session.list` and `notification.list`, then keep current
-  with one `subscribe` connection. Re-seed on every reconnect, periodically, and
-  at once after a `subscription_lagged` event, which tells that the daemon dropped
-  events this client read too slowly.
+  with one `subscribe` connection. `session.list` is read page by page (`limit` and
+  `cursor`, page size `list_page_size`, halved while the daemon reports
+  `session_list_too_large`, and one walk bounded by `list_walk_max_items` and
+  `list_walk_max_bytes`); a daemon that predates paging ignores both fields and its
+  whole-list answer is taken as the current set, under the same bounds. Re-seed on every reconnect,
+  periodically, and at once after a `subscription_lagged` event, which tells that
+  the daemon dropped events this client read too slowly.
 - Owner state: the store derives, per session, one of Needs owner, Working, Idle,
   Runtime problem, Ended, and No agent state, with the rules of the desktop's
   `owner_state.rs`. `agent_state`, `subagent_state` and `background_state` apply only
@@ -128,7 +132,8 @@ a Pohunek release changes the protocol version, and the toolchain image and
   `session_action_timeout_ms`; a removal waits for the daemon to end processes and delete a checkout. Offers follow the desktop's
   `offer_stop` and `offer_remove`. Nothing is updated optimistically: the row changes when the daemon's `session_stopped` or
   `session_removed` event arrives. A timeout or a connection that broke after the request left is reported as an unknown outcome.
-- New session: `NewSessions` reads a host's offer over a connection of its own (`project.list`, whose answer is shown at once, then
+- New session: `NewSessions` reads a host's offer over a connection of its own (`project.list`, paged by `list_page_size` the way
+  `session.list` is and shown at once, then
   `host.inspect` for the agents; an agent is launchable when `available` and `supported != false`) and starts a session with exactly one
   `session.new` over another, whose request timeout is `create_timeout_ms` (the cols and rows are `new_session_cols` and `new_session_rows`).
   `session.new` has no idempotency key, so the request is never resent: only a failure to open the connection proves it did not leave,

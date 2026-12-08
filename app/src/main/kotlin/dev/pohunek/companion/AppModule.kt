@@ -108,7 +108,7 @@ val appModule = module {
                 { runtime.current().live },
                 TimeSource.Monotonic,
                 get(),
-                { route, live -> TcpHostTransport(route, runtime.current().client, io, live.notificationPageSize) },
+                { route, live -> TcpHostTransport(route, runtime.current().client, io, live.notificationPageSize, live.listPaging) },
             ),
             get(),
         )
@@ -127,7 +127,13 @@ val appModule = module {
     }
     single {
         val runtime = get<RuntimeConfig>()
-        NewSessions({ runtime.current().client }, { runtime.current().newSession.client }, get(ioDispatcher), get())
+        NewSessions(
+            { runtime.current().client },
+            { runtime.current().newSession.client },
+            { runtime.current().live.listPaging },
+            get(ioDispatcher),
+            get(),
+        )
     }
     single {
         val runtime = get<RuntimeConfig>()
