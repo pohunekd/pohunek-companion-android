@@ -45,8 +45,12 @@ class LiveLoops(
         }
     }
 
-    /** Runs until the rule stops holding; returning starts the loops again, so every start reconnects and re-seeds at once. */
+    /**
+     * Runs until the rule stops holding; returning starts the loops again, so every start reconnects and re-seeds at once. The hosts
+     * file is read here, not by a screen: a process the system restarted for the monitoring service has no screen to read it.
+     */
     private suspend fun runLoops(): Unit = coroutineScope {
+        hosts.load()
         launch { network.run() }
         hosts.run()
     }
