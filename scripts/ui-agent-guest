@@ -1536,18 +1536,11 @@ notification_record_json() {
 # public version, the importance, whether the record is ongoing, and its group key.
 # The records are the ones the shade shows; the title and text are readable
 # because the record is read with --noredact behind it.
-notifications_json() { # [--package PKG]
+notifications_json() {
   local package key safe record keys=() records=()
   require_isolated_run notifications
   package="$(config_value app_package)"
-  case "${1:-}" in
-    '') ;;
-    --package)
-      [ "$#" -eq 2 ] || die "usage: notifications [--package PKG]"
-      package="$2"
-      [[ "$package" =~ ^[A-Za-z][A-Za-z0-9_.]*$ ]] || die "not a package name: '$package'" ;;
-    *) die "usage: notifications [--package PKG]" ;;
-  esac
+  [ "$#" -eq 0 ] || die "usage: notifications"
   mapfile -t keys < <(adbd shell cmd notification list | tr -d '\r')
   for key in "${keys[@]}"; do
     case "$key" in *"|$package|"*) ;; *) continue ;; esac
@@ -1564,6 +1557,180 @@ notifications_json() { # [--package PKG]
   else
     printf '%s\n' "${records[@]}" | jq -s .
   fi
+}
+
+# Opens the shade and taps the row of the notification with that ID (and tag), so a test
+# reaches the notification's content intent without coordinates. A collapsed row shows
+# the record's title on its first line, which is the row's title node that is tapped.
+notification_tap() { # ID [TAG]
+  local id="${1:-}" tag="${2:-}" title bounds left top right bottom x y deadline
+  [ "$#" -le 2 ] || die "usage: notification-tap ID [TAG]"
+  [ -n "$id" ] || die "usage: notification-tap ID [TAG]"
+  [[ "$id" =~ ^[0-9]+$ ]] || die "ID must be a non-negative integer, got '$id'"
+  require_isolated_run notification-tap
+  title="$(notifications_json | jq -r --argjson id "$id" --arg tag "$tag" '
+    map(select(.id == $id and ($tag == "" or .tag == $tag))) | .[0].title // empty')"
+  [ -n "$title" ] || die "the app posted no notification with id $id${tag:+ and tag $tag}"
+  adbd shell cmd statusbar expand-notifications >/dev/null
+  # The shade opens with an animation, so the row appears a moment after the command.
+  deadline=$((SECONDS + 10))
+  while :; do
+    bounds="$(ui_nodes | jq -r --arg want "$title" '
+      map(select(.text == $want and (.id | test("(notification_title|/title)$"))))
+      | .[0].bounds // empty | "\(.left) \(.top) \(.right) \(.bottom)"')"
+    [ -n "$bounds" ] && break
+    [ "$SECONDS" -lt "$deadline" ] || die "the shade shows no row titled '$title'"
+    sleep 0.5
+  done
+  read -r left top right bottom <<<"$bounds"
+  x=$(((left + right) / 2)); y=$(((top + bottom) / 2))
+  adbd shell input tap "$x" "$y"
+  echo "tapped notification $id${tag:+ tag=$tag} '$title' at $x,$y"
+}
+
+# The runtime permission a documented name stands for; only what a test needs.
+permission_of() { # NAME
+  case "$1" in
+    notifications) printf '%s' android.permission.POST_NOTIFICATIONS ;;
+    *) die "unknown permission '$1': notifications is the only one (android.permission.POST_NOTIFICATIONS)" ;;
+  esac
+}
+
+# The permission's state as `dumpsys package` prints it: true, false, or nothing when the
+# package does not request the permission at all.
+permission_granted() { # PACKAGE PERMISSION
+  local dump
+  dump="$(adbd shell dumpsys package "$1" </dev/null | tr -d '\r')"
+  awk -v p="$2" 'BEGIN { gsub(/\./, "\\.", p) }
+    $0 ~ "^ *" p ": granted=" { sub(/^[^:]*: granted=/, ""); sub(/[, ].*$/, ""); print; exit }' <<<"$dump"
+}
+
+# Grants or revokes a runtime permission of the app, so both branches of the permission
+# flow are reachable. `pm` reports success even for a permission the app does not
+# request, so the state is read back and a missing declaration is an error.
+permission_change() { # grant|revoke NAME
+  local action="${1:-}" name="${2:-}" package permission want state dump
+  [ "$#" -eq 2 ] || die "usage: permission grant|revoke NAME"
+  case "$action" in
+    grant) want=true ;;
+    revoke) want=false ;;
+    *) die "usage: permission grant|revoke NAME" ;;
+  esac
+  require_isolated_run permission
+  package="$(config_value app_package)"
+  permission="$(permission_of "$name")"
+  # The dump is captured whole, so grep can stop at a match without breaking the pipeline.
+  dump="$(adbd shell dumpsys package "$package" </dev/null | tr -d '\r')"
+  grep -qF "$permission" <<<"$dump" ||
+    die "$package does not request $permission, so there is nothing to $action: add the uses-permission line when the app posts notifications"
+  adbd shell pm "$action" "$package" "$permission" </dev/null >/dev/null
+  state="$(permission_granted "$package" "$permission")"
+  [ -n "$state" ] || die "$package reports no state for $permission after '$action'"
+  [ "$state" = "$want" ] || die "$permission is granted=$state after '$action', expected $want"
+  echo "$name $action: $permission granted=$state"
+}
+
+# Puts the emulator into Doze (battery unplugged, forced deep idle) or brings it back, so
+# a test can check what the app does when the system defers its background work.
+doze() { # on|off
+  local state deadline
+  [ "$#" -eq 1 ] || die "usage: doze on|off"
+  require_isolated_run doze
+  case "$1" in
+    on)
+      adbd shell dumpsys battery unplug >/dev/null
+      adbd shell dumpsys deviceidle force-idle >/dev/null
+      deadline=$((SECONDS + 10))
+      while :; do
+        state="$(adbd shell dumpsys deviceidle get deep | tr -d '\r')"
+        [ "$state" = IDLE ] && break
+        [ "$SECONDS" -lt "$deadline" ] || die "the device did not enter deep idle (state '$state')"
+        sleep 0.5
+      done ;;
+    off)
+      adbd shell dumpsys deviceidle unforce >/dev/null
+      adbd shell dumpsys battery reset >/dev/null
+      state="$(adbd shell dumpsys deviceidle get deep | tr -d '\r')"
+      [ "$state" = ACTIVE ] || die "the device did not leave deep idle (state '$state')" ;;
+    *) die "usage: doze on|off" ;;
+  esac
+  echo "doze $1 state=$state"
+}
+
+# The app's running services as a JSON array, one object per service: the component,
+# whether it is in the foreground, and the ID and type list of the foreground
+# notification its foreground state is tied to.
+services_json() {
+  local package
+  require_isolated_run service
+  [ "$#" -eq 0 ] || die "usage: service"
+  package="$(config_value app_package)"
+  adbd shell dumpsys activity services "$package" | tr -d '\r' | awk '
+    function quoted(s) {
+      gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/\t/, "\\t", s)
+      return "\"" s "\""
+    }
+    # The bits of a foreground service type, named as ServiceInfo names them.
+    function type_names(hex,   i, d, v, names, table, pair) {
+      if (hex == "") return "[]"
+      v = 0
+      for (i = 3; i <= length(hex); i++) {
+        d = index("0123456789abcdef", tolower(substr(hex, i, 1))) - 1
+        if (d < 0) return "[]"
+        v = v * 16 + d
+      }
+      if (v == 4294967295) return "[\"manifest\"]"
+      split("1:data_sync 2:media_playback 4:phone_call 8:location 16:connected_device 32:media_projection 64:camera 128:microphone 256:health 512:remote_messaging 1024:system_exempted 2048:short_service 4096:file_management 8192:media_processing 1073741824:special_use", table, " ")
+      names = ""
+      for (i in table) {
+        split(table[i], pair, ":")
+        if (int(v / pair[1]) % 2 == 1) names = names (names == "" ? "" : ",") quoted(pair[2])
+      }
+      return "[" names "]"
+    }
+    function flush() {
+      if (service == "") return
+      printf "{\"service\":%s,\"foreground\":%s,\"foreground_id\":%s,\"types\":%s}\n",
+        quoted(service), (foreground ? "true" : "false"), (id == "" ? "null" : id), type_names(types)
+      service = ""; foreground = 0; id = ""; types = ""
+    }
+    # A service record heads with `* ServiceRecord{<hash> u<user> <package>/<class> ...}`.
+    /^ +\* ServiceRecord\{/ {
+      flush()
+      if (match($0, /[A-Za-z0-9_.]+\/[A-Za-z0-9_.$]+/)) service = substr($0, RSTART, RLENGTH)
+      next
+    }
+    /^ +isForeground=/ {
+      foreground = 1
+      if (match($0, / foregroundId=[0-9]+/)) id = substr($0, RSTART + 14, RLENGTH - 14)
+      if (match($0, / types=0x[0-9A-Fa-f]+/)) types = substr($0, RSTART + 7, RLENGTH - 7)
+      next
+    }
+    END { flush() }' | jq -s .
+}
+
+# Removes the app's task the way the recents swipe does, without force-stop, so a test can
+# check what survives the task going away (a service and its notification do).
+kill_app() {
+  local package stacks stack roots=() pid
+  require_isolated_run kill-app
+  [ "$#" -eq 0 ] || die "usage: kill-app"
+  package="$(config_value app_package)"
+  stacks="$(adbd shell am stack list | tr -d '\r')"
+  # A RootTask line heads each stack, and the task lines below it name their package.
+  mapfile -t roots < <(awk -v package="$package" '
+    /^RootTask id=[0-9]+/ { root = $2; sub(/^id=/, "", root) }
+    index($0, "taskId=") && index($0, package "/") { print root }' <<<"$stacks" | sort -u)
+  [ "${#roots[@]}" -gt 0 ] || die "the app has no task: launch it first"
+  for stack in "${roots[@]}"; do
+    adbd shell am stack remove "$stack" >/dev/null
+  done
+  # The removal runs on the system's task queue, so the list settles a moment later.
+  sleep "$(config_value background_settle_secs)"
+  stacks="$(adbd shell am stack list | tr -d '\r')"
+  grep -qF " $package/" <<<"$stacks" && die "the app's task is still there after am stack remove"
+  pid="$(app_pid)"
+  echo "removed the app's task (stack ${roots[*]}); pid=${pid:-none}"
 }
 
 # The text on the device clipboard, written by the debug build's clipboard receiver; only the
@@ -1826,7 +1993,12 @@ case "$cmd" in
   drag) load_run; drag_tag "$@" ;;
   background) load_run; background_app ;;
   foreground) load_run; foreground_app ;;
-  notifications) load_run; notifications_json "$@" ;;
+  notifications) load_run; notifications_json ;;
+  notification-tap) load_run; notification_tap "${1:?notification id required}" "${2:-}" ;;
+  permission) load_run; permission_change "${1:-}" "${2:-}" ;;
+  doze) load_run; doze "${1:-}" ;;
+  service) load_run; services_json ;;
+  kill-app) load_run; kill_app ;;
   clipboard) load_run; clipboard_text ;;
   app-file) load_run; app_file "$@" ;;
   sockets) load_run; app_sockets ;;
