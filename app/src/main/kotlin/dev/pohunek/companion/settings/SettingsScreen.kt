@@ -1,8 +1,11 @@
 package dev.pohunek.companion.settings
 
+import android.Manifest
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,6 +27,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +44,7 @@ import dev.pohunek.companion.config.resources
 import dev.pohunek.companion.core.domain.config.TunableUnit
 import dev.pohunek.companion.core.mvi.CollectEffect
 import dev.pohunek.companion.core.ui.theme.PohunekTheme
+import dev.pohunek.companion.monitoring.MonitoringNotifier
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onOpenAbout: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -115,6 +122,13 @@ private fun SettingsContent(
 private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> Unit) {
     if (!state.monitoring.shown) return
     val spacing = PohunekTheme.spacing
+    val context = LocalContext.current
+    var refused by remember { mutableStateOf(false) }
+    // Monitoring is only visible through its notification, so the switch asks for the notification permission before it turns on.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        refused = !granted
+        if (granted) onEvent(SettingsEvent.SetMonitoring(true))
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.sm), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
@@ -127,7 +141,14 @@ private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> 
             }
             Switch(
                 checked = state.monitoring.on,
-                onCheckedChange = { onEvent(SettingsEvent.SetMonitoring(it)) },
+                onCheckedChange = { on ->
+                    refused = false
+                    when {
+                        !on -> onEvent(SettingsEvent.SetMonitoring(false))
+                        MonitoringNotifier.allowed(context) -> onEvent(SettingsEvent.SetMonitoring(true))
+                        else -> askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
                 enabled = state.monitoring.enabled,
                 modifier = Modifier.testTag("Settings.monitoring"),
             )
@@ -138,6 +159,14 @@ private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> 
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("Settings.monitoringUnavailable"),
+            )
+        }
+        if (refused) {
+            Text(
+                stringResource(R.string.settings_monitoring_permission),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("Settings.monitoringPermission"),
             )
         }
         state.monitoring.problem?.let {
