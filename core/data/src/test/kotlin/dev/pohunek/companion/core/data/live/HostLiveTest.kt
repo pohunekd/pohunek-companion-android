@@ -47,6 +47,7 @@ class HostLiveTest {
         liveness = Liveness(interval = 10.seconds, timeout = 5.seconds, failures = 2, retry = 2.seconds),
         idleThreshold = 300.seconds,
         notificationPageSize = 200,
+        listPaging = ListPaging(pageSize = 200, maxItems = 100_000, maxBytes = 64L * 1024 * 1024),
     )
 
     private val detectionBound =
@@ -471,6 +472,7 @@ class HostLiveTest {
             liveness = Liveness(interval = 1.hours, timeout = config.liveness.timeout, failures = 2, retry = config.liveness.retry),
             idleThreshold = config.idleThreshold,
             notificationPageSize = config.notificationPageSize,
+            listPaging = config.listPaging,
         )
         val job = launch {
             HostLive(route, transport, noProbes, testScheduler.timeSource, NoLog).updates().collect { updates += currentTime to it }

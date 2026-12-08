@@ -87,6 +87,15 @@
     <integer name="notification_page_size">200</integer>
     <string name="notification_page_size_help">How many records are requested per page when the attention notifications are read. The page is halved while the daemon reports it as too large, and a page of one that is still too large fails the read.</string>
 
+    <integer name="list_page_size">200</integer>
+    <string name="list_page_size_help">How many sessions or projects are requested per page when a host is read. The page is halved while the daemon reports it as too large, and a host that predates paging answers the whole list to the first page.</string>
+
+    <integer name="list_walk_max_items">100000</integer>
+    <string name="list_walk_max_items_help">The most sessions or projects one reading of a host collects. A longer list fails instead of filling the screen from a daemon that never ends a listing.</string>
+
+    <integer name="list_walk_max_bytes">67108864</integer>
+    <string name="list_walk_max_bytes_help">The most bytes one reading of a host\'s sessions or projects collects, encoded as it arrives. A longer list fails instead of filling the screen from a daemon that never ends a listing.</string>
+
     <integer name="new_session_cols">80</integer>
     <string name="new_session_cols_help">The terminal width in columns that a new session starts with; the terminal view resizes it when you open the session.</string>
 

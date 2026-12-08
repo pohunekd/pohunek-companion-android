@@ -1,6 +1,7 @@
 package dev.pohunek.companion.core.data.newsession
 
 import dev.pohunek.companion.core.data.commands.display
+import dev.pohunek.companion.core.data.live.ListPaging
 import dev.pohunek.companion.core.data.log.logCode
 import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogField
@@ -24,9 +25,13 @@ import dev.pohunek.companion.protocol.ClientConfig
 import dev.pohunek.companion.protocol.HostRoute
 import dev.pohunek.companion.protocol.LineFramer
 import dev.pohunek.companion.protocol.PohunekConnection
+import dev.pohunek.companion.protocol.ProjectInfo
 import dev.pohunek.companion.protocol.ProtocolClientException
 import dev.pohunek.companion.protocol.Requests
 import dev.pohunek.companion.protocol.SessionNewParams
+import dev.pohunek.companion.protocol.WalkBounds
+import dev.pohunek.companion.protocol.listAllPages
+import dev.pohunek.companion.protocol.projectListWalk
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -49,6 +54,7 @@ sealed interface ChoicesUpdate {
 class NewSessions(
     private val client: () -> ClientConfig,
     private val createClient: () -> ClientConfig,
+    private val listPaging: () -> ListPaging,
     private val ioDispatcher: CoroutineDispatcher,
     private val log: AppLog,
 ) {
@@ -57,7 +63,7 @@ class NewSessions(
         val fields = listOf(log.hostKeyField(route))
         try {
             PohunekConnection.open(route, client(), ioDispatcher).use { connection ->
-                val projects = projectChoices(connection.listProjects())
+                val projects = projectChoices(listProjects(connection))
                 emit(ChoicesUpdate.Projects(projects))
                 val capabilities = connection.inspectHost()
                 val agents = agentChoices(capabilities.runtimes, capabilities.sessionNewAgentOptionsSupported)
@@ -122,6 +128,13 @@ class NewSessions(
         } catch (e: ProtocolClientException) {
             log.error("new_session.create_failed", fields + LogField.errorCode(e.logCode()))
             classifyCreateFailure(e)
+        }
+    }
+
+    private suspend fun listProjects(connection: PohunekConnection): List<ProjectInfo> {
+        val paging = listPaging()
+        return listAllPages(projectListWalk(paging.pageSize), WalkBounds(paging.maxItems, paging.maxBytes)) { limit, cursor ->
+            connection.listProjects(limit = limit, cursor = cursor)
         }
     }
 

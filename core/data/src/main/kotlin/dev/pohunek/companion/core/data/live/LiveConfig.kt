@@ -21,6 +21,22 @@ class Liveness(
     }
 }
 
+/** How one reading of a host pages the lists it asks for: the records per page and the bound of one walk; every value is positive. */
+class ListPaging(
+    /** Records requested per page; a page the daemon reports as too large is halved, down to one record. */
+    val pageSize: Int,
+    /** The records one walk collects before it fails. */
+    val maxItems: Long,
+    /** The bytes one walk collects before it fails, encoded as they arrive. */
+    val maxBytes: Long,
+) {
+    init {
+        require(pageSize >= 1) { "pageSize must be at least 1" }
+        require(maxItems >= 1) { "maxItems must be at least 1" }
+        require(maxBytes >= 1) { "maxBytes must be at least 1" }
+    }
+}
+
 /** Tunables of one host's live loop; every value is positive and the reconnect delays are ordered. */
 class LiveConfig(
     /** Interval of the periodic re-seed that corrects what the event stream missed. */
@@ -37,6 +53,8 @@ class LiveConfig(
     val idleThreshold: Duration,
     /** Records requested per `notification.list` page; the page is halved while the daemon reports it as too large. */
     val notificationPageSize: Int,
+    /** How the seed fetch pages `session.list` and `project.list`. */
+    val listPaging: ListPaging,
 ) {
     init {
         require(reseedInterval.isPositive()) { "reseedInterval must be positive" }

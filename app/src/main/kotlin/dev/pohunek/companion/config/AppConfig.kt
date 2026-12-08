@@ -3,6 +3,7 @@ package dev.pohunek.companion.config
 import dev.pohunek.companion.core.data.attach.AttachSettings
 import dev.pohunek.companion.core.data.attach.ReattachPolicy
 import dev.pohunek.companion.core.data.discovery.DiscoveryConfig
+import dev.pohunek.companion.core.data.live.ListPaging
 import dev.pohunek.companion.core.data.live.LiveConfig
 import dev.pohunek.companion.core.data.live.Liveness
 import dev.pohunek.companion.core.domain.config.Tunable
@@ -95,6 +96,11 @@ class AppConfig private constructor(
                     ),
                     idleThreshold = value(Tunable.IDLE_THRESHOLD_SECS).seconds,
                     notificationPageSize = value(Tunable.NOTIFICATION_PAGE_SIZE).toInt(),
+                    listPaging = ListPaging(
+                        pageSize = value(Tunable.LIST_PAGE_SIZE).toInt(),
+                        maxItems = value(Tunable.LIST_WALK_MAX_ITEMS),
+                        maxBytes = value(Tunable.LIST_WALK_MAX_BYTES),
+                    ),
                 ),
                 DiscoveryConfig(
                     interval = value(Tunable.DISCOVER_INTERVAL_SECS).seconds,
