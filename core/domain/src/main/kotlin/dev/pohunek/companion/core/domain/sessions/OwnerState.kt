@@ -29,6 +29,12 @@ enum class OwnerState {
 
     /** No agent activity is reported, for example a plain shell. */
     NoAgentState,
+
+    /**
+     * The last turn ended on a provider error, so the session sits at its prompt with a failed turn until the next one. The daemon
+     * reports it as [SessionInfo.agentError] while its activity stays `idle`.
+     */
+    TurnFailed,
 }
 
 /** The condition whose duration the idle clock measures. */
@@ -60,4 +66,14 @@ fun deriveOwnerState(info: SessionInfo, openAttention: Boolean, idleFor: Duratio
     info.activity == AgentActivity.Idle ->
         if (!hasRunningWork(info) && idleFor != null && idleFor >= idleThreshold) OwnerState.Idle else OwnerState.Working
     else -> OwnerState.NoAgentState
+}
+
+/**
+ * Whether the row shows [OwnerState.TurnFailed] instead of [base], the state the session has without a failed turn: a live session that
+ * carries a provider error shows it, while a wait for the owner, an ended session and a runtime problem rank higher and stay as they are,
+ * so a failed turn never lifts a session into Needs you.
+ */
+fun showsTurnError(base: OwnerState, info: SessionInfo): Boolean = when (base) {
+    OwnerState.NeedsOwner, OwnerState.Ended, OwnerState.RuntimeProblem -> false
+    OwnerState.Working, OwnerState.Idle, OwnerState.NoAgentState, OwnerState.TurnFailed -> info.agentError != null
 }

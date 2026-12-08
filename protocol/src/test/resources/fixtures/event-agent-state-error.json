@@ -1,0 +1,17 @@
+{
+  "activity": "idle",
+  "activity_epoch": "d-fixture-1",
+  "agent_error": {
+    "at_ms": 1788825600500,
+    "class": "rate_limit"
+  },
+  "event": "agent_state",
+  "revision": "7",
+  "runtime": {
+    "runtime_generation": "3",
+    "worker_instance_id": "runtime-fixture-1"
+  },
+  "session_id": "s-fixture-1",
+  "source": "osc_progress",
+  "v": 5
+}

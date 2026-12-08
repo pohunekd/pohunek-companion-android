@@ -14,7 +14,10 @@ private val CHIP_ORDER = listOf(
     OwnerState.NoAgentState,
 )
 
-/** The value stored in the layout file for a state chip. */
+/**
+ * The value stored in the layout file for a state chip. [OwnerState.TurnFailed] is not a chip: it is the row state only, and the state
+ * filters, chip counts and groups use the state the session has without it.
+ */
 val OwnerState.filterKey: String
     get() = when (this) {
         OwnerState.NeedsOwner -> "needs-you"
@@ -23,6 +26,8 @@ val OwnerState.filterKey: String
         OwnerState.RuntimeProblem -> "runtime-problem"
         OwnerState.Ended -> "ended"
         OwnerState.NoAgentState -> "no-agent-state"
+        // Not a chip: nothing writes or reads this key, because a failed turn is the row state and the filters use the state without it.
+        OwnerState.TurnFailed -> "turn-failed"
     }
 
 /** The state chips to show: all of them, except that Problem and No agent appear only while [present], the states some session has. */

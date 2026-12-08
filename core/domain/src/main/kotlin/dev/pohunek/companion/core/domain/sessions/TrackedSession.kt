@@ -3,6 +3,7 @@
 // Copyright (c) 2026 pohunekd. See THIRD_PARTY_NOTICES.md.
 package dev.pohunek.companion.core.domain.sessions
 
+import dev.pohunek.companion.protocol.AgentActivity
 import dev.pohunek.companion.protocol.AgentStateUpdate
 import dev.pohunek.companion.protocol.BackgroundStateUpdate
 import dev.pohunek.companion.protocol.DecimalWire
@@ -76,9 +77,20 @@ internal class TrackedSession(var info: SessionInfo, var baseline: ActivityBasel
             last != null && last.sameSequence(next) && last.revision >= next.revision -> EventOutcome.Ignored(IgnoreReason.StaleRevision)
             else -> {
                 baseline = next
-                replaceSnapshot(info.copy(activity = update.activity), now)
+                replaceSnapshot(info.copy(activity = update.activity, agentError = failedTurn(update)), now)
             }
         }
+    }
+
+    /**
+     * The condition the event leaves behind: the daemon states it on the event that reported the failed turn and drops it on the next
+     * `working` edge, while an event for another change omits it although the condition still holds, so only a working edge clears what
+     * the session already carries.
+     */
+    private fun failedTurn(update: AgentStateUpdate) = when {
+        update.agentError != null -> update.agentError
+        update.activity == AgentActivity.Working -> null
+        else -> info.agentError
     }
 
     fun applySubagentState(update: SubagentStateUpdate, now: ComparableTimeMark): EventOutcome = scoped(update.runtime) {

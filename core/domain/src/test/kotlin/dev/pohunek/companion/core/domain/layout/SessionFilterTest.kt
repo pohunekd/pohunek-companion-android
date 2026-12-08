@@ -71,7 +71,9 @@ class SessionFilterTest {
     @Test
     fun `the default selection is every state but Ended and is stored as no entry`() {
         assertFalse(OwnerState.Ended in StateSelection.DEFAULT)
-        assertTrue(OwnerState.entries.filter { it != OwnerState.Ended }.all { it in StateSelection.DEFAULT })
+        // Turn failed is the row state only: a session that shows it stays in the section of the state it has without it.
+        assertFalse(OwnerState.TurnFailed in StateSelection.DEFAULT)
+        assertTrue(OwnerState.entries.filter { it != OwnerState.Ended && it != OwnerState.TurnFailed }.all { it in StateSelection.DEFAULT })
         assertNull(StateSelection.DEFAULT.storedKeys())
         assertNull(StateSelection.DEFAULT.toggled(OwnerState.Ended).toggled(OwnerState.Ended).storedKeys())
         assertEquals(

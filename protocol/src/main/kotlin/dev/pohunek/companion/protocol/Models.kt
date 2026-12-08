@@ -69,6 +69,25 @@ enum class AgentActivity(override val wire: String, override val isUnknown: Bool
 
 internal object AgentActivitySerializer : WireEnumSerializer<AgentActivity>("AgentActivity", AgentActivity.entries, AgentActivity.Unknown)
 
+@Serializable(with = AgentErrorClassSerializer::class)
+enum class AgentErrorClass(override val wire: String, override val isUnknown: Boolean = false) : WireEnum {
+    Credential("credential"),
+    RateLimit("rate_limit"),
+    Overloaded("overloaded"),
+    Other("other"),
+    Unknown("", true),
+}
+
+internal object AgentErrorClassSerializer : WireEnumSerializer<AgentErrorClass>("AgentErrorClass", AgentErrorClass.entries, AgentErrorClass.Unknown)
+
+/**
+ * A turn that ended on a provider error: the closed reason class, never the provider's message, and the millisecond Unix timestamp at
+ * which the program or an admitted provider hook reported it. The daemon holds it from that turn until the next one, so [atMs] is the
+ * age of the condition, not of the last activity.
+ */
+@Serializable
+data class AgentErrorCondition(@SerialName("class") val errorClass: AgentErrorClass, @SerialName("at_ms") val atMs: Long)
+
 @Serializable(with = CwdSourceSerializer::class)
 enum class CwdSource(override val wire: String, override val isUnknown: Boolean = false) : WireEnum {
     Launch("launch"),
@@ -148,6 +167,8 @@ data class SessionInfo(
     val activity: AgentActivity? = null,
     val subagents: List<SubagentInfo> = emptyList(),
     val background: SessionBackground? = null,
+    /** Present from the failed turn until the next one; [activity] stays the closest existing state, `idle`. */
+    @SerialName("agent_error") val agentError: AgentErrorCondition? = null,
     @SerialName("active_agent") val activeAgent: String? = null,
     @SerialName("active_agent_base") val activeAgentBase: String? = null,
     @SerialName("active_agent_pid") val activeAgentPid: Long? = null,

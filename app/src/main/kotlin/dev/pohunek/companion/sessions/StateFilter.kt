@@ -145,6 +145,8 @@ private fun OwnerState.chipLabelRes(): Int = when (this) {
     OwnerState.Working -> R.string.state_chip_working
     OwnerState.Idle -> R.string.state_chip_idle
     OwnerState.RuntimeProblem -> R.string.state_chip_problem
+    // Not a chip: a failed turn is the row state only, and the state filters use the state the session has without it.
+    OwnerState.TurnFailed -> R.string.owner_state_turn_failed
     OwnerState.Ended -> R.string.state_chip_ended
     OwnerState.NoAgentState -> R.string.state_chip_no_agent
 }

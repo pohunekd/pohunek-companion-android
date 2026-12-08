@@ -1,8 +1,10 @@
 package dev.pohunek.companion.protocol
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,6 +22,43 @@ class ObservationEventsTest {
         assertEquals("d-338-1794256526453735779-0", update.activityEpoch)
         assertEquals(DecimalWire(1UL), update.revision)
         assertEquals(DecimalWire(1UL), update.runtime?.runtimeGeneration)
+    }
+
+    @Test
+    fun `agent_state decodes a failed turn and tolerates a class it does not model`() {
+        val update = (EventDecoder.decode(Fixtures.text("event-agent-state-error")) as DaemonEvent.AgentState).update
+        assertEquals(AgentErrorCondition(AgentErrorClass.RateLimit, 1_788_825_600_500L), update.agentError)
+
+        val line = """{"v":5,"event":"agent_state","session_id":"s","activity":"idle",
+            |"source":"osc_title","agent_error":{"class":"quota_exhausted","at_ms":1788825600500}}
+        """.trimMargin()
+        val unknown = (EventDecoder.decode(line) as DaemonEvent.AgentState).update.agentError
+        assertEquals(true, unknown?.errorClass?.isUnknown)
+        assertEquals(1_788_825_600_500L, unknown?.atMs)
+    }
+
+    @Test
+    fun `a class this client does not model is never written back`() {
+        val info = SessionInfo(
+            id = "s",
+            capabilities = SessionCapabilities(resume = false, fork = false),
+            name = "build",
+            agent = "claude",
+            agentBase = "claude",
+            cwd = "/work",
+            pid = 7,
+            cols = 80,
+            rows = 24,
+            state = SessionState.Running,
+            stateSource = StateSource.Process,
+            createdAt = "2026-01-01T09:00:00Z",
+            updatedAt = "2026-01-01T10:00:00Z",
+            agentError = AgentErrorCondition(AgentErrorClass.Unknown, 1_788_825_600_500L),
+        )
+
+        assertThrows(SerializationException::class.java) {
+            Wire.json.encodeToString(SessionInfo.serializer(), info)
+        }
     }
 
     @Test

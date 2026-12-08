@@ -67,6 +67,7 @@ private fun agentFields(session: OwnerSession) = fields {
     add("agent_profile", "Profile", sanitizeText(info.agent).takeIf { info.agentDisplayName != null && it != sessionAgentLabel(info) })
     add("agent_options", "Options", agentOptionsText(info))
     add("state", "State", if (detail == null) state else "$state ($detail)")
+    add("turn_failed", "Turn failed", info.agentError?.let(::turnFailedText))
     add("first_prompt", "First prompt", info.initialInput?.let(::firstPromptText))
     add("waiting_since", "Waiting since", session.waitingSince?.let(DateTimeFormatter.ISO_OFFSET_DATE_TIME::format))
     add("resume", "Resume", resumeText(resumeOffer(info)))

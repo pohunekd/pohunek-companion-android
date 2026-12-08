@@ -32,7 +32,7 @@ data class SessionRow(
     val agent: String,
     /** The state the row itself shows. */
     val ownerState: OwnerState,
-    /** The state filters, counts and groups use; differs from [ownerState] only for a session whose attention is isolated. */
+    /** The state filters, counts and groups use; differs from [ownerState] for a session whose attention is isolated and for a failed turn. */
     val listState: OwnerState,
     /** The project label, or null for a session outside a project. */
     val project: String?,
