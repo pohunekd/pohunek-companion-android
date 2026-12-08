@@ -230,9 +230,9 @@ a Pohunek release changes the protocol version, and the toolchain image and
   `LayoutRepository.notShared` set. The list marks such a session, and every external one, with an "Only on this phone" label
   next to the Work badge (read by TalkBack as "This session's group is kept only on this phone") and the details screen shows a
   "Group: only on this phone" line; a session that gets a usable key leaves the set and loses both. The manual placements already in `layout.json` are migrated once per host route, after
-  that host's first full list: each manual item outside Inbox whose session is listed, not external and without any
-  `companion.group` key gets its group's name written (a present key is never overwritten, manual Inbox items need no
-  write). A refused session is marked not shared and not retried; the route goes into `migrated_hosts` only when no write
+  that host's first full list: each manual item whose session is listed, not external and without any `companion.group` key
+  gets its group's name written, an item in Inbox `Inbox` (a present key is never overwritten), so rules on other clients keep
+  leaving a manual Inbox item alone. A refused session is marked not shared and not retried; the route goes into `migrated_hosts` only when no write
   failed, and a failed write is tried again when the host reconnects or its list changes. Each edit is one
   `LayoutRepository` call that is applied, saved and logged by group and session id, or refused with nothing changed.
   A chip row of owner states and a search field in the top app bar narrow the list in every view (ported from desktop
