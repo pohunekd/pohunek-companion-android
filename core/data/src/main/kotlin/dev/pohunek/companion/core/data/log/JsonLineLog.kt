@@ -8,8 +8,8 @@ import dev.pohunek.companion.protocol.HostRoute
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.time.Clock
 
 /** Receives every line that was formatted, for example to mirror it to logcat. */
@@ -42,9 +42,15 @@ class JsonLineLog(
         }
     }
 
-    /** Replaces [target] with every kept line, oldest first, as of one instant: appends wait while the copy runs. Returns the bytes written. */
+    /**
+     * Writes every kept line, oldest first, as of one instant into [out] and returns the bytes written; [out] stays open. The monitor is held
+     * only to open the snapshot, so a concurrent [log] waits for that and not for the copy.
+     */
     @Throws(IOException::class)
-    fun exportTo(target: File): Long = synchronized(file) { file.copyAllTo(target) }
+    fun exportTo(out: OutputStream): Long {
+        val snapshot = synchronized(file) { file.snapshot() }
+        return snapshot.use { it.copyTo(out) }
+    }
 
     companion object {
         private val ENVELOPE = setOf("ts", "level", "event")

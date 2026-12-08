@@ -36,7 +36,7 @@ class LogExporter(private val context: Context, private val log: JsonLineLog, pr
         val target = File(directory, EXPORT_FILE)
         try {
             if (!directory.isDirectory && !directory.mkdirs()) throw IOException("cannot create the export directory")
-            val bytes = log.exportTo(target)
+            val bytes = target.outputStream().use { log.exportTo(it) }
             if (bytes == 0L) {
                 target.delete()
                 LogExport.Empty

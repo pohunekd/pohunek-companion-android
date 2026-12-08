@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 
@@ -14,6 +15,10 @@ class RotatingLogFileTest {
     val folder = TemporaryFolder()
 
     private fun line(n: Int) = "line-%04d-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n".format(n).encodeToByteArray()
+
+    /** The numbers of the lines in [bytes], in order. */
+    private fun numbers(bytes: ByteArray) = bytes.decodeToString().lines().filter { it.isNotEmpty() }
+        .map { line -> line.substringAfter("line-").substringBefore("-").toInt() }
 
     @Test
     fun `rotation keeps one previous file and stays under twice the limit`() {
@@ -44,27 +49,43 @@ class RotatingLogFileTest {
     }
 
     @Test
-    fun `copyAllTo writes the rotated file before the active one and replaces the target`() {
+    fun `a snapshot writes the rotated file before the active one`() {
         val dir = folder.newFolder("logs")
         val log = RotatingLogFile(dir, "app.log", 120)
         for (n in 1..5) log.append(line(n))
         assertTrue(File(dir, "app.log.1").exists())
-        val target = File(folder.newFolder("out"), "export.jsonl").also { it.writeText("stale content that is longer than the export would be, ".repeat(20)) }
+        val out = ByteArrayOutputStream()
 
-        val written = log.copyAllTo(target)
+        val written = log.snapshot().use { it.copyTo(out) }
 
         val expected = File(dir, "app.log.1").readBytes() + File(dir, "app.log").readBytes()
         assertEquals(expected.size.toLong(), written)
-        assertEquals(expected.toList(), target.readBytes().toList())
-        assertEquals(listOf(3, 4, 5), target.readLines().map { it.substringAfter("line-").substringBefore("-").toInt() })
+        assertEquals(expected.toList(), out.toByteArray().toList())
+        assertEquals(listOf(3, 4, 5), numbers(out.toByteArray()))
     }
 
     @Test
-    fun `copyAllTo of a log that was never written produces an empty file`() {
+    fun `a snapshot of a log that was never written copies nothing`() {
         val log = RotatingLogFile(File(folder.root, "none"), "app.log", 120)
-        val target = File(folder.root, "export.jsonl")
-        assertEquals(0L, log.copyAllTo(target))
-        assertEquals(0L, target.length())
+        val out = ByteArrayOutputStream()
+        assertEquals(0L, log.snapshot().use { it.copyTo(out) })
+        assertEquals(0, out.size())
+    }
+
+    @Test
+    fun `a snapshot keeps reading its files while the log rotates`() {
+        val dir = folder.newFolder("logs")
+        val log = RotatingLogFile(dir, "app.log", 120)
+        for (n in 1..5) log.append(line(n))
+        val snapshot = log.snapshot()
+
+        for (n in 6..30) log.append(line(n))
+
+        val out = ByteArrayOutputStream()
+        val written = snapshot.use { it.copyTo(out) }
+        assertEquals(written, out.size().toLong())
+        assertEquals(listOf(3, 4, 5), numbers(out.toByteArray()))
+        assertEquals(30, numbers(File(dir, "app.log.1").readBytes() + File(dir, "app.log").readBytes()).last())
     }
 
     @Test
