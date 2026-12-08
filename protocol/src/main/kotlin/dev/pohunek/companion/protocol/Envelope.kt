@@ -22,18 +22,27 @@ data class Request(val v: ProtocolVersionRange, val id: String, val method: Stri
 object Requests {
     fun health(id: String): Request = Request(Wire.CLIENT_RANGE, id, "daemon.health", JsonNull)
 
-    /** `params` is `{}` without filters, as in the public API's example, else `{"filters":[...]}`. */
-    fun sessionList(id: String, filters: List<SessionFilter>): Request {
-        val params = if (filters.isEmpty()) {
-            buildJsonObject { }
-        } else {
-            buildJsonObject { put("filters", Wire.json.encodeToJsonElement(ListSerializer(SessionFilter.serializer()), filters)) }
+    /**
+     * `params` is `{}` without filters, as in the public API's example, else `{"filters":[...]}`. `limit` and `cursor` are omitted when
+     * null, which asks for the whole set; a set too large for one control line then fails with `session_list_too_large`.
+     */
+    fun sessionList(id: String, filters: List<SessionFilter>, limit: Int? = null, cursor: String? = null): Request {
+        val params = buildJsonObject {
+            if (filters.isNotEmpty()) put("filters", Wire.json.encodeToJsonElement(ListSerializer(SessionFilter.serializer()), filters))
+            if (limit != null) put("limit", limit)
+            if (cursor != null) put("cursor", cursor)
         }
         return Request(Wire.CLIENT_RANGE, id, "session.list", params)
     }
 
-    /** `params` is `{}`: no filters, as for `session.list`. */
-    fun projectList(id: String): Request = Request(Wire.CLIENT_RANGE, id, "project.list", buildJsonObject { })
+    /** `params` is `{}` without paging: no filters, as for `session.list`. */
+    fun projectList(id: String, limit: Int? = null, cursor: String? = null): Request {
+        val params = buildJsonObject {
+            if (limit != null) put("limit", limit)
+            if (cursor != null) put("cursor", cursor)
+        }
+        return Request(Wire.CLIENT_RANGE, id, "project.list", params)
+    }
 
     /** `reference` is the daemon's own project id. */
     fun projectActions(id: String, reference: String): Request =
