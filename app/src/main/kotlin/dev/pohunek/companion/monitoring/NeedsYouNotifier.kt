@@ -55,10 +55,11 @@ class NeedsYouNotifier(private val context: Context) {
     }
 
     /**
-     * Applies what the decision returned and keeps the summary in step with it. Without the notification permission nothing is shown
-     * and nothing throws; the posted state then stays empty, so the owner gets the alerts at the next start once it is granted.
+     * Applies what the decision returned and keeps the summary in step with it, [waiting] being how many sessions need the owner now.
+     * Without the notification permission nothing is shown and nothing throws; the posted state then stays empty, so the owner gets the
+     * alerts at the next start once it is granted.
      */
-    fun apply(actions: List<NeedsYouAction>) {
+    fun apply(actions: List<NeedsYouAction>, waiting: Int) {
         if (!MonitoringNotifier.allowed(context)) return
         try {
             for (action in actions) {
@@ -68,7 +69,7 @@ class NeedsYouNotifier(private val context: Context) {
                     is NeedsYouAction.Cancel -> NotificationManagerCompat.from(context).cancel(tag(action.key), NOTICE_ID)
                 }
             }
-            showSummary()
+            showSummary(waiting)
         } catch (denied: SecurityException) {
             Log.w(TAG, "cannot show the needs-you notifications: ${denied.message}")
         }
@@ -88,23 +89,21 @@ class NeedsYouNotifier(private val context: Context) {
         NotificationManagerCompat.from(context).notify(tag(notice.key), NOTICE_ID, notification(notice))
     }
 
-    /** The group summary counts the posted notifications and stays silent: the per-session notification already alerted. */
+    /** The group summary counts the waiting sessions and stays silent: the per-session notification already alerted. One alone needs no summary. */
     @SuppressLint("MissingPermission")
-    private fun showSummary() {
-        if (!MonitoringNotifier.allowed(context)) return
+    private fun showSummary(waiting: Int) {
         val manager = NotificationManagerCompat.from(context)
-        val count = posted().size
-        if (count == 0) {
+        if (waiting < 2 || !MonitoringNotifier.allowed(context)) {
             manager.cancel(SUMMARY_TAG, SUMMARY_ID)
             return
         }
-        val title = context.resources.getQuantityString(R.plurals.needs_you_notification_summary_title, count, count)
+        val title = context.resources.getQuantityString(R.plurals.needs_you_notification_summary_title, waiting, waiting)
         val summary = base(title)
-            .setContentText(context.getString(R.string.needs_you_notification_wait))
             .setGroup(GROUP)
             .setGroupSummary(true)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(base(title).build())
             .build()
         manager.notify(SUMMARY_TAG, SUMMARY_ID, summary)
