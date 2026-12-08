@@ -74,3 +74,27 @@ fun needsYouChanges(
     }
     return actions
 }
+
+/**
+ * What the owner was already told about: the notifications the phone shows now ([active]) plus those of [told] the owner dismissed,
+ * as long as their session still waits for the same wait. A dismissed notification is on no screen any more, so without this memory
+ * every pass would post the same wait again and alert again; a session that waits anew or stops waiting drops out of it.
+ */
+fun needsYouTold(listed: List<NeedsYouNotice>, active: List<NeedsYouNotice>, told: List<NeedsYouNotice>): List<NeedsYouNotice> {
+    val shown = active.associateBy { it.key }
+    val dismissed = told.filter { old -> old.key !in shown && listed.any { it.key == old.key && it.sameWaitAs(old) } }
+    return shown.values + dismissed
+}
+
+/** What the owner was told about after [actions] were applied, to pass as [needsYouTold]'s `told` on the next pass. */
+fun needsYouRemembered(told: List<NeedsYouNotice>, actions: List<NeedsYouAction>): List<NeedsYouNotice> {
+    val next = told.associateBy { it.key }.toMutableMap()
+    for (action in actions) {
+        when (action) {
+            is NeedsYouAction.Post -> next[action.notice.key] = action.notice
+            is NeedsYouAction.Update -> next[action.notice.key] = action.notice
+            is NeedsYouAction.Cancel -> next.remove(action.key)
+        }
+    }
+    return next.values.toList()
+}

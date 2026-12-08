@@ -94,6 +94,30 @@ class NeedsYouDecisionTest {
         val otherHost = notice("one", host = "b.example:1")
         val actions = needsYouChanges(listed = listOf(first, otherHost), posted = listOf(first))
         assertEquals(listOf(NeedsYouAction.Post(otherHost)), actions)
-        assertTrue(actions.single() is NeedsYouAction.Post)
+    }
+
+    @Test
+    fun `a dismissed notification is not posted again for the same wait`() {
+        val told = needsYouTold(listed = listOf(first, second), active = listOf(second), told = listOf(first, second))
+        assertEquals(setOf(first.key, second.key), told.mapTo(HashSet()) { it.key })
+        assertEquals(emptyList<NeedsYouAction>(), needsYouChanges(listed = listOf(first, second), posted = told))
+    }
+
+    @Test
+    fun `a dismissed notification comes back when its session waits anew or stops waiting`() {
+        val later = notice("one", waiting = "2026-01-01T10:00:00Z")
+        val renewed = needsYouTold(listed = listOf(later), active = emptyList(), told = listOf(first))
+        assertEquals(emptyList<NeedsYouNotice>(), renewed)
+        assertEquals(listOf(NeedsYouAction.Post(later)), needsYouChanges(listed = listOf(later), posted = renewed))
+        // A session that is gone is forgotten, so it posts again when it starts waiting later.
+        assertEquals(emptyList<NeedsYouNotice>(), needsYouTold(listed = emptyList(), active = emptyList(), told = listOf(first)))
+    }
+
+    @Test
+    fun `what was told about follows the applied actions`() {
+        assertEquals(listOf(first), needsYouRemembered(emptyList(), listOf(NeedsYouAction.Post(first))))
+        assertEquals(listOf(second), needsYouRemembered(listOf(first, second), listOf(NeedsYouAction.Cancel(first.key))))
+        val renamed = notice("one", title = "new name")
+        assertEquals(listOf(renamed), needsYouRemembered(listOf(first), listOf(NeedsYouAction.Update(renamed))))
     }
 }

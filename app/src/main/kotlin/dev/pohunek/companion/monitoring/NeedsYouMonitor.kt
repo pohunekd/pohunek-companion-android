@@ -13,7 +13,10 @@ import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogField
 import dev.pohunek.companion.core.domain.log.debug
 import dev.pohunek.companion.core.domain.notify.NeedsYouAction
+import dev.pohunek.companion.core.domain.notify.NeedsYouNotice
 import dev.pohunek.companion.core.domain.notify.needsYouChanges
+import dev.pohunek.companion.core.domain.notify.needsYouRemembered
+import dev.pohunek.companion.core.domain.notify.needsYouTold
 import dev.pohunek.companion.core.domain.sessions.HostLink
 import dev.pohunek.companion.core.domain.sessions.HostSessions
 import dev.pohunek.companion.core.domain.sessions.SessionKey
@@ -30,7 +33,8 @@ import kotlin.time.Duration
  * the Needs-you listing it produces, the notification that is already posted and the terminal the owner is looking at, and applies the
  * decision of [needsYouChanges]: a session that starts waiting posts once, a wait the owner was told about is never posted again, and a
  * session that stops waiting, ends or leaves loses its notification. A host that is not connected keeps its notifications untouched
- * until the first pass after it is connected again.
+ * until the first pass after it is connected again. A notification the owner dismissed is remembered, so the same wait is not posted
+ * and does not alert again until the session waits anew.
  */
 class NeedsYouMonitor(
     private val context: Context,
@@ -43,6 +47,9 @@ class NeedsYouMonitor(
     private val log: AppLog,
 ) {
     private val waitingCount = MutableStateFlow(0)
+
+    /** The waits the owner was already told about, including the ones the owner dismissed; see [needsYouTold]. */
+    private var told = emptyList<NeedsYouNotice>()
 
     /** How many sessions need the owner now, for the notification of the monitoring service itself. */
     val waiting: StateFlow<Int> get() = waitingCount
@@ -64,8 +71,12 @@ class NeedsYouMonitor(
         // A host that is not connected reports what it last knew, so its notifications wait for the first pass after the reconnect.
         val silent = pass.feeds.filterValues { feed -> feed.link(grace) != HostLink.Connected }.keys.mapTo(HashSet()) { it.toString() }
         val visible = pass.openKey?.let(::setOf).orEmpty()
-        val actions = needsYouChanges(listing.needsYou.map(texts::notice), notifier.posted(), silent, visible)
+        val listed = listing.needsYou.map(texts::notice)
+        // What the phone shows can be less than what the owner was told, because a notification can be dismissed.
+        val remembered = needsYouTold(listed, notifier.posted(), told)
+        val actions = needsYouChanges(listed, remembered, silent, visible)
         notifier.apply(actions)
+        told = needsYouRemembered(remembered, actions)
         waitingCount.value = listing.needsYou.size
         if (actions.isNotEmpty()) log.debug("needs_you.apply", actions.byType())
     }

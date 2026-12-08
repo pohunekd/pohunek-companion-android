@@ -38,9 +38,10 @@ class NeedsYouNotifier(private val context: Context) {
         manager.createNotificationChannel(channel)
     }
 
-    /** The needs-you notifications that are on screen now, newest last; a dismissed one is not among them, so it is posted again. */
+    /** The needs-you notifications that are on screen now, newest last; what the owner dismissed is not among them. */
     fun posted(): List<NeedsYouNotice> = manager.activeNotifications.orEmpty().mapNotNull { shown ->
-        if (!shown.tag.startsWith(TAG_PREFIX)) return@mapNotNull null
+        val tag = shown.tag ?: return@mapNotNull null
+        if (!tag.startsWith(TAG_PREFIX)) return@mapNotNull null
         val extras = shown.notification.extras
         val host = extras.getString(EXTRA_HOST) ?: return@mapNotNull null
         val sessionId = extras.getString(EXTRA_SESSION_ID) ?: return@mapNotNull null
