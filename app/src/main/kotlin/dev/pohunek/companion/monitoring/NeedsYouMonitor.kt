@@ -76,23 +76,21 @@ class NeedsYouMonitor(
         val active = notifier.posted()
         val remembered = needsYouTold(listed, active, told)
         val actions = needsYouChanges(listed, remembered, silent, visible)
-        told = if (notifier.apply(actions, waiting = needsYouRemembered(remembered, actions).size)) {
-            needsYouRemembered(remembered, actions)
-        } else {
-            // Nothing was shown, so only what the phone still shows counts as told; the rest waits for the permission.
-            active
-        }
+        val shown = notifier.apply(actions, waiting = needsYouRemembered(remembered, actions).size)
+        told = if (shown) needsYouRemembered(remembered, actions) else active
         waitingCount.value = listing.needsYou.size
-        if (actions.isNotEmpty()) log.debug("needs_you.apply", actions.byType())
+        if (actions.isNotEmpty()) log.debug("needs_you.apply", actions.byType(withShown = shown))
     }
 
     private fun entry(route: HostRoute, feed: HostFeed, label: String?, grace: Duration): HostSessions =
         HostSessions(ConfiguredHost(route, label), feed.link(grace), feed.shown.orEmpty())
 
-    private fun List<NeedsYouAction>.byType(): List<LogField> = listOf(
+    private fun List<NeedsYouAction>.byType(withShown: Boolean): List<LogField> = listOfNotNull(
         LogField.number("posted", count { it is NeedsYouAction.Post }.toLong()),
         LogField.number("updated", count { it is NeedsYouAction.Update }.toLong()),
         LogField.number("cancelled", count { it is NeedsYouAction.Cancel }.toLong()),
+        // Without the notification permission the decision stands but the phone shows none of it.
+        LogField.state("no_permission").takeUnless { withShown },
     )
 
     private data class Pass(
