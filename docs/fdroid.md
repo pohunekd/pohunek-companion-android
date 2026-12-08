@@ -42,8 +42,9 @@ request adds as `metadata/dev.pohunek.companion.yml`. It is kept in the form
 ## `scripts/fdroid-build <tag> [--commit SHA]`
 
 Runs the recipe the way F-Droid does, in a Podman container of fdroidserver's
-buildserver image (`registry.gitlab.com/fdroid/fdroidserver`, pinned by digest in
-`config/fdroid-build.toml`), with fdroidserver installed at a pinned version:
+buildserver image (`registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie`,
+referenced by tag in `config/fdroid-build.toml`), with fdroidserver installed at
+a pinned version:
 
 1. `fdroid readmeta`, `fdroid rewritemeta` (the recipe must not change) and
    `fdroid lint` on the committed recipe, with fdroiddata's category list.
@@ -53,6 +54,15 @@ buildserver image (`registry.gitlab.com/fdroid/fdroidserver`, pinned by digest i
    does, then prebuild, the scan, the build and, because of `Binaries:`, the
    comparison of the unsigned build with the GitHub release's APK
    (apksigcopier, the same tool as `scripts/rebuild-release`).
+
+The image is referenced by the `buildserver-trixie` tag rather than a digest.
+Upstream's `docker` job rebuilds the image on every change to `.gitlab-ci.yml`,
+`makebuildserver` or `buildserver/*` on master and re-tags `buildserver` and
+`buildserver-trixie` to the new build; the digest the previous build left untagged
+is then removed by GitLab's registry garbage collection, so a digest pin stops
+resolving within weeks. The maintained tag keeps resolving, and `buildserver-trixie`
+keeps the Debian release fixed; the image does change under the tag, so this builds
+against F-Droid's current buildserver rather than a frozen one.
 
 Exit 0: identical apart from the signature. Exit 1: built, but differs from the
 published APK (fdroid prints the differing files). Exit 2: the script, the
