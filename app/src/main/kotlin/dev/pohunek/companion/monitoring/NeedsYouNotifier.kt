@@ -1,4 +1,4 @@
-// The per-session notification, its channel, its tag and the private/public split are adapted from opencode-mobile's
+// The per-session notification, its channel and its tag are adapted from opencode-mobile's
 // AndroidMonitorNotifier (MIT), see THIRD_PARTY_NOTICES.md.
 package dev.pohunek.companion.monitoring
 
@@ -19,9 +19,9 @@ import java.time.OffsetDateTime
 
 /**
  * Posts the needs-you notifications: one notification per session that waits for the owner, in one group whose summary counts them.
- * Each notification is public, so the lock screen shows the session's name, its host and what it waits for; the owner's system
- * setting for hiding sensitive notification content still applies. Tapping a session's notification opens its terminal, tapping the
- * summary the list (see [NotificationTap]).
+ * Each notification is public, so the lock screen shows the session's name, its host and what it waits for; Android shows a public
+ * notification in full even where the device hides sensitive content, while its other lock-screen controls still apply.
+ * Tapping a session's notification opens its terminal, tapping the summary the list (see [NotificationTap]).
  *
  * What is posted is read back from the notification manager, so a restarted service knows which waits the owner was already told
  * about and never alerts for them again.
