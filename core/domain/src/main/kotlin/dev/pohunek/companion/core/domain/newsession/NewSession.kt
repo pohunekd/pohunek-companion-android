@@ -219,14 +219,18 @@ fun settleSelection(form: NewSessionForm, choices: NewSessionChoices): NewSessio
 
 /**
  * The request for a form that passed [createBlocker]; name, prompt, branch and base branch are trimmed and sent only when not blank.
- * A non-null [groupName] is written as the session's `companion.group`, so the session is created in that group. The `agent_options`
+ * [launchKey] is always written as the session's `launch` metadata, so an unknown outcome can be looked up later. A non-null
+ * [groupName] is written as the session's `companion.group`, so the session is created in that group. The `agent_options`
  * carry only the picks that differ from the defaults, and only for options [choices] reports (it holds none for a host without support).
  */
-fun sessionNewParams(form: NewSessionForm, cols: Int, rows: Int, groupName: String? = null, choices: NewSessionChoices? = null): SessionNewParams? {
+fun sessionNewParams(form: NewSessionForm, cols: Int, rows: Int, launchKey: String, groupName: String? = null, choices: NewSessionChoices? = null): SessionNewParams? {
     val project = form.project ?: return null
     val agent = form.agent ?: return null
     val (branch, baseBranch) = branchOverrides(form)
-    val metadata = groupName?.let { mapOf(GROUP_METADATA_KEY to it) }
+    val metadata = buildMap {
+        put(LAUNCH_METADATA_KEY, launchKey)
+        groupName?.let { put(GROUP_METADATA_KEY, it) }
+    }
     val agentOptions = agentOptionDiff(form, choices)
     return SessionNewParams(agent, cols, rows, project, form.name.trimmedOrNull(), form.prompt.trimmedOrNull(), branch, baseBranch, metadata, agentOptions)
 }
