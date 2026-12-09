@@ -92,6 +92,9 @@ memory="$(config_value memory)"
 [[ "$cpus" =~ ^[0-9]+(\.[0-9]+)?$ ]] && awk -v c="$cpus" 'BEGIN{exit !(c > 0)}' \
   || die "$config: cpus must be a positive number, got '$cpus'"
 [[ "$memory" =~ ^[0-9]+[kmg]$ ]] || die "$config: memory must look like 6g, got '$memory'"
+pids_limit="$(config_value pids_limit)"
+[[ "$pids_limit" =~ ^[1-9][0-9]*$ ]] \
+  || die "$config: pids_limit must be a positive integer, got '$pids_limit'"
 
 # The image tag is derived from the Containerfile, so any edit rebuilds it.
 tag="pohunek-companion-android-toolchain:$(sha256sum "$containerfile" | cut -c1-12)"
@@ -138,6 +141,7 @@ exec podman run --rm --init "${tty_flags[@]}" "${name_flags[@]}" "${labels[@]}" 
   --userns=keep-id --group-add keep-groups \
   --cap-drop=all --security-opt=no-new-privileges \
   --cpus "$cpus" --memory "$memory" --memory-swap "$memory" \
+  --pids-limit "$pids_limit" \
   --device /dev/kvm \
   --volume "$root:$root" "${git_mount[@]}" \
   --volume "${gradle_home:-$gradle_volume}:/gradle-home" "${android_home_flags[@]}" \
