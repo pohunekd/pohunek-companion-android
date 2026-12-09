@@ -75,9 +75,12 @@ jobs:
       #
       # Who writes, who reads: every run restores, a pull request and a fork's
       # pull request included. Only a run that may hand the entry to itself or to
-      # main saves it. GitHub scopes an entry to the ref that saved it, so a pull
-      # request's write is never restored by main and a fork's only by its own
-      # pull request; the save condition keeps a fork from writing at all.
+      # main saves it, and only when the gates passed. GitHub scopes an entry to
+      # the ref that saved it, so a pull request's write is never restored by main
+      # and a fork's only by its own pull request; the save condition keeps a fork
+      # from writing at all. An entry is immutable once written, so a failed run
+      # must not write a partly resolved one under a key that a green run then
+      # cannot replace.
       #
       # The key hashes the pins, the build scripts and the image the build runs
       # in. A changed dependency misses the exact key and the restore key turns
@@ -101,7 +104,7 @@ jobs:
         run: scripts/gates --gradle-home "$RUNNER_TEMP/gradle-home"
 
       - name: Save the Gradle cache
-        if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+        if: ${{ success() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
