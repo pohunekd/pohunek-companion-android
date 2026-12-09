@@ -4,7 +4,7 @@
 # even when an earlier one fails; each result is printed with its own exit code and the script exits non-zero if
 # any gate failed. A gate that failed because a Gradle plugin could not be
 # resolved also prints what the plugin repositories answered (scripts/repository-check).
-# Usage: scripts/gates
+# Usage: scripts/gates [--gradle-home DIR]
 set -uo pipefail
 
 # Gradle tasks per gate, in report order.
@@ -19,10 +19,23 @@ declare -A gate_tasks=(
 )
 
 if [ "${1:-}" != "--in-container" ]; then
+  # Forwarded options: --gradle-home DIR hands the build a Gradle home from the
+  # caller instead of the shared volume, so ci.yml can restore one cache entry
+  # and let every gate read it (see scripts/dev).
+  gradle_home=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --gradle-home)
+        [ "$#" -ge 2 ] || { echo "gates: --gradle-home needs a directory" >&2; exit 2; }
+        gradle_home="$2"; shift 2 ;;
+      *) echo "gates: unknown argument '$1'" >&2; exit 2 ;;
+    esac
+  done
   root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-  exec "$root/scripts/dev" "$root/scripts/gates" --in-container
+  dev_options=()
+  [ -z "$gradle_home" ] || dev_options=(--gradle-home "$gradle_home")
+  exec "$root/scripts/dev" "${dev_options[@]}" "$root/scripts/gates" --in-container
 fi
-
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # A plugin resolution that fails names the repositories it searched but not what
