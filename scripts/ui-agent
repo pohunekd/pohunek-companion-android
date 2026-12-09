@@ -62,10 +62,11 @@
 # with its own XDG directories, and a socat bridge from 127.0.0.1:(bridge_port_base + N) to the
 # daemon's Unix socket, reversed into the device with `adb reverse`. The
 # container, not a pid file, is the containment: `stop` removes it and with it
-# every process and temporary directory of the run. Slot count, ports, and the
-# emulator size come from config/dev.toml. The slots are claimed under a host
-# flock, and the owner of a slot is recorded in the container's labels, so no
-# state file can go stale.
+# every process and temporary directory of the run. Slot count, ports, the
+# emulator size, its task budget (`pids_limit`) and the sessions it holds
+# (`max_live_sessions`) come from config/dev.toml. The slots are claimed under
+# a host flock, and the owner of a slot is recorded in the container's labels,
+# so no state file can go stale.
 #
 # Every build is signed with the debug key kept in the shared Android home
 # volume, so a rebuilt APK replaces the installed one. libghostty-vt is built
@@ -244,7 +245,7 @@ cleanup_failed_start() {
 }
 
 start() {
-  local sessions=0 showcase=0 legacy=0 tree=0 profiles=0 subs=0 device=emulator daemon=isolated slot name phone_adb="" deadline timeout state
+  local sessions=0 showcase=0 legacy=0 tree=0 profiles=0 subs=0 device=emulator daemon=isolated slot name phone_adb="" deadline timeout state max_sessions
   while [ $# -gt 0 ]; do
     case "$1" in
       --sessions)
@@ -270,6 +271,11 @@ start() {
   [ "$tree" -eq 0 ] || [ "$showcase" -eq 1 ] || die "--attention-tree needs --showcase"
   [ "$profiles" -eq 0 ] || [ "$showcase" -eq 1 ] || die "--profiles needs --showcase"
   [ "$subs" -eq 0 ] || [ "$showcase" -eq 1 ] || die "--sub-sessions needs --showcase"
+  # Refused before the slot is claimed: a creation past the tasks a slot holds
+  # leaves the sessions the daemon recorded without their runtime.
+  max_sessions="$(positive_int_value max_live_sessions)"
+  [ "$sessions" -le "$max_sessions" ] ||
+    die "--sessions $sessions is more than the $max_sessions generated sessions a run accepts; raise max_live_sessions in config/dev.toml together with pids_limit"
   if [ "$device" = phone ]; then
     phone_adb="${UI_AGENT_PHONE_ADB:-}"
     [ -n "$phone_adb" ] || die "--device phone needs UI_AGENT_PHONE_ADB=HOST:PORT (the phone's adb Wi-Fi address)"

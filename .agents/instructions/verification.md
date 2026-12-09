@@ -151,15 +151,21 @@ scripts/ui-agent pohunek ARGS...
   daemon at `127.0.0.1:(bridge_port_base + N)`; `status` prints the port.
   The container is the containment: `stop` removes it and with it every
   process and temporary directory of the run. Nothing of the host's
-  environment, home directory, or Pohunek runtime directory enters it.
+  environment, home directory, or Pohunek runtime directory enters it. Its
+  task budget is `pids_limit` (podman `--pids-limit`, 4096 in
+  `config/dev.toml`): the emulator, the daemon and the tooling hold about 300
+  tasks and a live synthetic session 9, which is what `max_live_sessions` is
+  sized against.
 - **Start.** `start` boots the emulator from a quick-boot snapshot (created once
   per AVD in the `pohunek-companion-android-avd` volume, keyed by system image,
   emulator build, cores, RAM, and screen) in the slot's own copy of that AVD
   (`slots/N` in the volume, about 3.4 GiB, removed by `stop`), so slots never
   share a running AVD, its snapshot lock, or its pid-based lock check. It
   starts the daemon and sessions while `assembleDebug` runs, installs the APK,
-  and launches `launch_activity` (`MainActivity`, the session list). `--sessions N` adds N generated sessions to the four
-  fixed ones; `--showcase` replaces them with a realistic dataset of synthetic
+  and launches `launch_activity` (`MainActivity`, the session list).
+  `--sessions N` adds N generated sessions to the four fixed ones, at most
+  `max_live_sessions`, and refuses a larger N with one line before it claims a
+  slot; `--showcase` replaces them with a realistic dataset of synthetic
   `claude` and `codex` profiles that run a harmless shell program, on two
   synthetic hosts: the second is its own isolated daemon, reached through a
   second bridge on `showcase_second_host_bridge_port_base + N` (`status` prints
