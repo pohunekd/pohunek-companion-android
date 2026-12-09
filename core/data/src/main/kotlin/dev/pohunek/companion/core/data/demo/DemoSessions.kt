@@ -1,6 +1,8 @@
 package dev.pohunek.companion.core.data.demo
 
 import dev.pohunek.companion.protocol.AgentActivity
+import dev.pohunek.companion.protocol.AgentErrorClass
+import dev.pohunek.companion.protocol.AgentErrorCondition
 import dev.pohunek.companion.protocol.HostRoute
 import dev.pohunek.companion.protocol.SessionCapabilities
 import dev.pohunek.companion.protocol.SessionInfo
@@ -33,6 +35,8 @@ object DemoSessions {
             "work.link.url=https://github.com/zajca/pohunek/issues/388 work.role=implementer",
         "bump-tokio-1.48|tokio|claude|demo|work.link.provider=github work.link.kind=pr work.link.id=7210 " +
             "work.link.url=https://github.com/tokio-rs/tokio/pull/7210 work.role=implementer",
+        "bump-axum-0.8|tokio|claude|failed|work.link.provider=github work.link.kind=pr work.link.id=7231 " +
+            "work.link.url=https://github.com/tokio-rs/tokio/pull/7231 work.role=implementer",
         "docs-install-guide|pohunek-companion|claude|working|work.link.provider=github work.link.kind=issue work.link.id=200 " +
             "work.link.url=https://github.com/pohunekd/pohunek-companion/issues/200 work.role=implementer",
         "lsp-semantic-tokens|neovim|codex|working|work.link.provider=github work.link.kind=pr work.link.id=31877 " +
@@ -74,6 +78,7 @@ object DemoSessions {
         val activity: AgentActivity?
         val stateSource: StateSource
         var exitCode: Int? = null
+        var agentError: AgentErrorCondition? = null
         when (state) {
             "working", "demo" -> {
                 sessionState = SessionState.Running
@@ -91,6 +96,15 @@ object DemoSessions {
                 sessionState = SessionState.Running
                 activity = AgentActivity.Idle
                 stateSource = StateSource.Screen
+            }
+
+            // The `failed` row is the showcase program that sits at its prompt and reports an OSC 7501 `state=error`
+            // record, so the daemon keeps the activity at idle and holds the reported reason class beside it.
+            "failed" -> {
+                sessionState = SessionState.Running
+                activity = AgentActivity.Idle
+                stateSource = StateSource.OscProgress
+                agentError = AgentErrorCondition(AgentErrorClass.RateLimit, FAILED_AT_MS)
             }
 
             "stopped" -> {
@@ -125,6 +139,7 @@ object DemoSessions {
             createdAt = CREATED_AT,
             updatedAt = "2026-11-01T09:${index.toString().padStart(2, '0')}:00Z",
             exitCode = exitCode,
+            agentError = agentError,
         )
     }
 
@@ -138,6 +153,9 @@ object DemoSessions {
         .ifEmpty { null }
 
     private const val CREATED_AT = "2026-11-01T09:00:00Z"
+
+    /** When the failed turn of the `failed` row was reported: 2026-11-01T09:03:00Z, its position's update time. */
+    private const val FAILED_AT_MS = 1_793_523_780_000L
 
     /** A row has `name|project|agent|state|meta`; [STATE_COLUMN] and [META_COLUMN] name the columns that are not 0, 1 or 2. */
     private const val COLUMN_COUNT = 5

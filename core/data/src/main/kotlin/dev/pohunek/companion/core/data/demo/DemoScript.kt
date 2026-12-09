@@ -55,7 +55,7 @@ private object Palette {
 class DemoStep(val bytes: ByteArray, val delayAfter: Duration)
 
 /** The static screens `showcase-agent` draws for the daemon's activity states. */
-enum class DemoScreen { Working, Blocked, Idle, Ended, Shell }
+enum class DemoScreen { Working, Blocked, Idle, Ended, Shell, Failed }
 
 /**
  * The `showcase-demo` terminal program of `scripts/ui-agent-guest`, ported to bytes without a shell.
@@ -124,6 +124,7 @@ object DemoScript {
             "Approval needed: apply the showcase patch?$CRLF  1. Approve$CRLF  2. Decline$CRLF" +
                 "Answer with 1 or 2$CRLF"
         DemoScreen.Idle -> "~ Showcase task finished (3s)$CRLF$CRLF> $CRLF"
+        DemoScreen.Failed -> "~ Showcase task failed (rate limit)$CRLF$CRLF> $CRLF"
         DemoScreen.Ended -> "~ Showcase task finished (3s)$CRLF"
         DemoScreen.Shell -> "$ "
     }.toByteArray(Charsets.UTF_8)

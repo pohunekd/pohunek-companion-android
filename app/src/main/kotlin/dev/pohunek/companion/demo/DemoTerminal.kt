@@ -28,6 +28,8 @@ import kotlinx.coroutines.launch
 internal fun demoScreenOf(info: SessionInfo?): DemoScreen = when {
     info == null || info.state == SessionState.Stopped -> DemoScreen.Ended
     info.activity == AgentActivity.Blocked -> DemoScreen.Blocked
+    // A blocked turn stays in Needs you on the row, and a failed one sits at its prompt: the same ranking the row uses.
+    info.agentError != null -> DemoScreen.Failed
     info.activity == AgentActivity.Working -> DemoScreen.Working
     info.activity == AgentActivity.Idle -> DemoScreen.Idle
     else -> DemoScreen.Shell
