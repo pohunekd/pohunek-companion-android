@@ -2,20 +2,19 @@ package dev.pohunek.companion.core.data.hosts
 
 import android.util.AtomicFile
 import dev.pohunek.companion.core.domain.hosts.ConfiguredHost
-import dev.pohunek.companion.core.domain.hosts.hostProblem
-import dev.pohunek.companion.protocol.HostRoute
-import dev.pohunek.companion.protocol.ProtocolClientException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
 
 /** Result of reading the hosts file. An [Unreadable] file is reported and never overwritten. */
 sealed interface HostsLoad {
-    data class Loaded(val hosts: List<ConfiguredHost>) : HostsLoad
+    /**
+     * [removed] holds the routes the owner removed, until a route is configured again. It comes from the same file write as the hosts it
+     * lists, so the two can never disagree: a route is either configured or marked removed. A marked route the list holds anyway is not
+     * one the owner removed any more.
+     */
+    data class Loaded(val hosts: List<ConfiguredHost>, val removed: Set<String> = emptySet()) : HostsLoad
 
     data class Unreadable(val reason: String) : HostsLoad
 }
@@ -23,24 +22,18 @@ sealed interface HostsLoad {
 /** The hosts file could not be written, or it is unreadable and therefore protected from being replaced. */
 class HostStoreException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-@Serializable
-private data class HostsFile(val version: Int, val hosts: List<StoredHost>)
-
-@Serializable
-private data class StoredHost(val route: String, val label: String? = null)
-
 /**
- * The configured hosts as JSON in the app's files directory, written atomically. A file whose hosts break the host rules (see
- * [hostProblem]) is reported as unreadable instead of being repaired.
+ * The configured hosts as JSON in the app's files directory, written atomically, together with the routes the owner removed (see
+ * [HostsCodec]). A file whose hosts break the host rules (see `hostProblem`) is reported as unreadable instead of being repaired.
  */
 class HostStore(private val file: AtomicFile, private val ioDispatcher: CoroutineDispatcher) {
     suspend fun load(): HostsLoad = withContext(ioDispatcher) { read() }
 
-    /** Replaces the stored hosts. */
-    suspend fun save(hosts: List<ConfiguredHost>) {
+    /** Replaces the stored hosts and the routes the owner removed, in one write. */
+    suspend fun save(hosts: List<ConfiguredHost>, removed: Set<String>) {
         withContext(ioDispatcher) {
             (read() as? HostsLoad.Unreadable)?.let { throw HostStoreException("the hosts file is unreadable and is kept as it is: ${it.reason}") }
-            write(HostsFile(FORMAT_VERSION, hosts.map { StoredHost(it.route.toString(), it.label) }))
+            write(HostsCodec.encode(hosts, removed).encodeToByteArray())
         }
     }
 
@@ -48,30 +41,20 @@ class HostStore(private val file: AtomicFile, private val ioDispatcher: Coroutin
         // AtomicFile.readFully falls back to the backup left by an interrupted write.
         if (!file.baseFile.exists() && !File(file.baseFile.path + BACKUP_SUFFIX).exists()) return HostsLoad.Loaded(emptyList())
         return try {
-            decode(JSON.decodeFromString(HostsFile.serializer(), file.readFully().decodeToString()))
+            HostsCodec.decode(file.readFully().decodeToString(throwOnInvalidSequence = true))
         } catch (e: IOException) {
             HostsLoad.Unreadable(e.message ?: e.javaClass.simpleName)
-        } catch (e: SerializationException) {
-            HostsLoad.Unreadable("invalid content: ${e.message}")
-        } catch (e: ProtocolClientException.InvalidRoute) {
-            HostsLoad.Unreadable(e.message.orEmpty())
         }
     }
 
-    private fun decode(stored: HostsFile): HostsLoad {
-        if (stored.version != FORMAT_VERSION) return HostsLoad.Unreadable("unsupported format version ${stored.version}")
-        val hosts = stored.hosts.map { ConfiguredHost(HostRoute.parse(it.route), it.label) }
-        return hostProblem(hosts)?.let { HostsLoad.Unreadable(it.message) } ?: HostsLoad.Loaded(hosts)
-    }
-
-    private fun write(content: HostsFile) {
+    private fun write(bytes: ByteArray) {
         val out = try {
             file.startWrite()
         } catch (e: IOException) {
             throw HostStoreException("cannot write the hosts file: ${e.message}", e)
         }
         try {
-            out.write(JSON.encodeToString(HostsFile.serializer(), content).encodeToByteArray())
+            out.write(bytes)
             file.finishWrite(out)
         } catch (e: IOException) {
             file.failWrite(out)
@@ -80,12 +63,7 @@ class HostStore(private val file: AtomicFile, private val ioDispatcher: Coroutin
     }
 
     private companion object {
-        /** Format of the hosts file, not a tunable. */
-        const val FORMAT_VERSION = 1
-
         /** Suffix of the backup file android.util.AtomicFile keeps while writing. */
         const val BACKUP_SUFFIX = ".bak"
-
-        val JSON = Json { explicitNulls = false }
     }
 }

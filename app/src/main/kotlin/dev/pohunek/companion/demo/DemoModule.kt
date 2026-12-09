@@ -76,7 +76,7 @@ class DemoMode(private val hosts: HostsRepository) {
 /** The demo graph: the two demo hosts, their layout and last sessions, a registry whose loops serve the demo in-process, and no discovery. */
 val demoModule = module {
     single(demoGraph) { HostsRepository(HostStore(demoFile("hosts.json"), get(ioDispatcher)), get()) }
-    single(demoGraph) { LayoutRepository(LayoutStore(demoFile("layout.json"), get(ioDispatcher)), get()) }
+    single(demoGraph) { LayoutRepository(LayoutStore(demoFile("layout.json"), get(ioDispatcher)), get(demoGraph), get()) }
     single(demoGraph) { RecentProjectsStore(demoFile("recent_projects.json"), get(ioDispatcher), get()) }
     single(demoGraph) { LastSessionsStore(demoFile("last_sessions.json"), get(ioDispatcher), get()) }
     // Never run: it only gives the demo hosts an empty discovery state, since the demo hosts have no overlay to discover through.

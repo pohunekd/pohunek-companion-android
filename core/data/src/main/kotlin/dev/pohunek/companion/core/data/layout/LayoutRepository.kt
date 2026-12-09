@@ -1,5 +1,7 @@
 package dev.pohunek.companion.core.data.layout
 
+import dev.pohunek.companion.core.data.hosts.HostsRepository
+import dev.pohunek.companion.core.data.hosts.HostsState
 import dev.pohunek.companion.core.domain.layout.Edit
 import dev.pohunek.companion.core.domain.layout.GroupError
 import dev.pohunek.companion.core.domain.layout.GroupFact
@@ -61,7 +63,7 @@ sealed interface LayoutEdit<out V, out E> {
 
 /** The one owner of the layout: edits are applied to the layout in use, saved when the content changed, and then published in [state]. */
 @Suppress("TooManyFunctions") // One owner of the layout: each owner edit is one entry point that shares the lock and the save.
-class LayoutRepository(private val store: LayoutStore, private val log: AppLog) {
+class LayoutRepository(private val store: LayoutStore, private val hosts: HostsRepository, private val log: AppLog) {
     private val mutex = Mutex()
     private val current = MutableStateFlow<LayoutState>(LayoutState.Loading)
     private var saved: Layout? = null
@@ -70,7 +72,8 @@ class LayoutRepository(private val store: LayoutStore, private val log: AppLog) 
 
     /**
      * The routes the owner removed from the host list; a list or a migration of such a route changes nothing, until the route is
-     * configured again (see [forgetRemoval]). Only the lock touches the set.
+     * configured again (see [forgetRemoval]). Only the lock touches the set. It starts with the routes the hosts file marks as removed, so
+     * a removal that the process did not get to prune is pruned by the next [load].
      */
     private val removed = HashSet<String>()
 
@@ -94,8 +97,12 @@ class LayoutRepository(private val store: LayoutStore, private val log: AppLog) 
 
     /** Reads the layout file once; later calls return at once. */
     suspend fun load() {
+        hosts.load()
         mutex.withLock {
             if (current.value != LayoutState.Loading) return
+            // The removals the hosts file kept from an earlier process: the host removal and its marker are one file write, so a removal
+            // that the app did not get to prune before it stopped is pruned here and nothing of the route is left in the layout.
+            removed += removedBeforeRestart()
             when (val read = store.load()) {
                 is LayoutRead.Loaded -> {
                     // A route removed before the file was read holds nothing in it.
@@ -156,11 +163,15 @@ class LayoutRepository(private val store: LayoutStore, private val log: AppLog) 
     }
 
     /**
-     * Forgets that the owner removed [route], which is configured again, so that its next list places its sessions anew.
+     * Forgets that the owner removed [route], which is configured again, so that its next list places its sessions anew. The hosts file
+     * drops the marker itself, in the write that configures the route.
      */
     suspend fun forgetRemoval(route: HostRoute) {
         mutex.withLock { removed.remove(route.toString()) }
     }
+
+    /** The routes the hosts file marks as removed by the owner; empty while the file cannot be read, which prunes nothing. */
+    private fun removedBeforeRestart(): Set<String> = (hosts.state.value as? HostsState.Loaded)?.removed.orEmpty()
 
     /**
      * Places the sessions of [facts] by their group value; see [Layout.applyGroupValues]. Call it after [reconcile] of the same list;
