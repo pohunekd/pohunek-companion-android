@@ -30,6 +30,7 @@ private val RESOURCES: Map<Tunable, TunableResources> = mapOf(
     Tunable.LIVENESS_RETRY_MS to TunableResources(R.integer.liveness_retry_ms, R.string.liveness_retry_ms_help),
     Tunable.ATTACH_LIVENESS_INTERVAL_MS to TunableResources(R.integer.attach_liveness_interval_ms, R.string.attach_liveness_interval_ms_help),
     Tunable.ATTACH_LIVENESS_TIMEOUT_MS to TunableResources(R.integer.attach_liveness_timeout_ms, R.string.attach_liveness_timeout_ms_help),
+    Tunable.ATTACH_VIEWER_PROBE_INTERVAL_MS to TunableResources(R.integer.attach_viewer_probe_interval_ms, R.string.attach_viewer_probe_interval_ms_help),
     Tunable.REATTACH_INITIAL_MS to TunableResources(R.integer.reattach_initial_ms, R.string.reattach_initial_ms_help),
     Tunable.REATTACH_MAX_MS to TunableResources(R.integer.reattach_max_ms, R.string.reattach_max_ms_help),
     Tunable.REATTACH_GIVE_UP_MS to TunableResources(R.integer.reattach_give_up_ms, R.string.reattach_give_up_ms_help),

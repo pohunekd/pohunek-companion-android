@@ -90,6 +90,7 @@ class AppConfig private constructor(
                         interval = value(Tunable.ATTACH_LIVENESS_INTERVAL_MS).milliseconds,
                         timeout = value(Tunable.ATTACH_LIVENESS_TIMEOUT_MS).milliseconds,
                     ),
+                    value(Tunable.ATTACH_VIEWER_PROBE_INTERVAL_MS).milliseconds,
                     ReattachPolicy(
                         initialDelay = value(Tunable.REATTACH_INITIAL_MS).milliseconds,
                         maxDelay = value(Tunable.REATTACH_MAX_MS).milliseconds,

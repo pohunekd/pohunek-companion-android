@@ -166,7 +166,11 @@ class TerminalAttachment(
                 launch { controller.input.collect { opened.write(it) } }
                 launch { pumpResizes(opened, TerminalDimensions(initial.cols, initial.rows)) }
                 launch { watchLiveness(settings.liveness) { opened.checkAlive(it) } }
-                if (opened.isOwner == false) launch { showViewer(opened) }
+                // A daemon that reports a role refuses a viewer's resize, so the viewer mark needs a way to clear without a rotation.
+                if (opened.isOwner != null) {
+                    if (opened.isOwner == false) launch { showViewer(opened) }
+                    launch { probeViewer(opened) }
+                }
             }
             error("the attach pumps never return normally")
         } catch (e: ProtocolClientException) {
@@ -216,6 +220,28 @@ class TerminalAttachment(
                 // retrying, failing the attach, or moving the geometry under the owner.
                 showViewer(attached, e)
             }
+        }
+    }
+
+    /**
+     * While this attach is marked a viewer of a session another client owns, repeats the attributed `session.resize` for the view's
+     * current geometry every [AttachSettings.viewerProbeInterval]. A daemon that accepts it has promoted this stream once the previous
+     * owner's `attach_owner_grace` lapsed (#401): the viewer mark clears and the PTY moves to the phone's size, which it displays anyway.
+     * A refusal keeps the mark, and any other failure ends the attach, like the resize pump.
+     */
+    private suspend fun probeViewer(attached: AttachedSession) {
+        while (true) {
+            delay(settings.viewerProbeInterval)
+            val current = mutableState.value as? AttachState.Attached ?: continue
+            if (current.streamId != attached.streamId || current.viewer == null) continue
+            val size = controller.size.value ?: continue
+            val info = try {
+                attached.resize(TerminalDimensions(size.cols, size.rows))
+            } catch (_: ProtocolClientException.NotAttachOwner) {
+                continue
+            }
+            log.info("attach.owner", identity + listOf(LogField.method("session.resize"), LogField.number("probe", 1)))
+            mutableState.value = AttachState.Attached(attached.streamId, TerminalSize(info.cols, info.rows))
         }
     }
 
