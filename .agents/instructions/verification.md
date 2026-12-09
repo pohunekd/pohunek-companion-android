@@ -241,9 +241,10 @@ scripts/ui-agent pohunek ARGS...
   session, a session's `companion.group` value changes, the owner collapses a group, edits groups or moves a session, or the migration of a host
   finishes, and a host that is connecting or down never prunes. Removing a host on the Hosts screen (`HostForm.clear`) drops that route's
   items and its `migrated_hosts` record from the file (`layout.host_pruned` with the number of dropped items), so the other hosts' items
-  stay and adding the route again starts clean; the route stays marked removed in `hosts.json` until it is configured again. A removal the app
-  did not get to prune before it stopped is pruned by the next start: `app-file put hosts.json` with the route in `removed` and a `layout.json`
-  that still holds its items, then `restart`, drops them (`layout.host_pruned`) and saves the file. A group edit writes `companion.group` to the sessions first (read it back with
+  stay and adding the route again starts clean; the route stays marked removed in `hosts.json` until it is configured again, whose write drops the
+  marker. A removal the app did not get to prune before it stopped is pruned by the next start: `app-file put hosts.json` with the route in
+  `removed` and no hosts, a `layout.json` that still holds its items and its `migrated_hosts` record, then `restart`, leaves that file with the
+  empty Inbox alone. Configuring the route again drops the marker and lets its list place its sessions anew. A group edit writes `companion.group` to the sessions first (read it back with
   `pohunek session list --json`, or set it with `pohunek session metadata ID --set companion.group=NAME`) and changes the layout only once the daemon
   holds it. `app-file put layout.json` with a version-1 file whose items have `"manual":true`, then `restart`, runs the migration after the first list
   (`layout.migration_run` with the counts written and failed, then `layout.migrated`); a second `restart` writes nothing. The isolated daemon keeps
