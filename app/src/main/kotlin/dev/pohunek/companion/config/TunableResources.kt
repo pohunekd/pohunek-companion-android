@@ -13,6 +13,8 @@ private val RESOURCES: Map<Tunable, TunableResources> = mapOf(
     Tunable.REQUEST_TIMEOUT_MS to TunableResources(R.integer.request_timeout_ms, R.string.request_timeout_ms_help),
     Tunable.SESSION_ACTION_TIMEOUT_MS to TunableResources(R.integer.session_action_timeout_ms, R.string.session_action_timeout_ms_help),
     Tunable.CREATE_TIMEOUT_MS to TunableResources(R.integer.create_timeout_ms, R.string.create_timeout_ms_help),
+    Tunable.LAUNCH_LOOKUP_TIMEOUT_MS to TunableResources(R.integer.launch_lookup_timeout_ms, R.string.launch_lookup_timeout_ms_help),
+    Tunable.LAUNCH_LOOKUP_INTERVAL_MS to TunableResources(R.integer.launch_lookup_interval_ms, R.string.launch_lookup_interval_ms_help),
     Tunable.ATTACH_ATTEMPTS to TunableResources(R.integer.attach_attempts, R.string.attach_attempts_help),
     Tunable.ATTACH_RETRY_DELAY_MS to TunableResources(R.integer.attach_retry_delay_ms, R.string.attach_retry_delay_ms_help),
     Tunable.RESEED_INTERVAL_SECS to TunableResources(R.integer.reseed_interval_secs, R.string.reseed_interval_secs_help),

@@ -13,6 +13,8 @@ enum class Tunable(val minimum: Long, val unit: TunableUnit, val maximum: Long =
     REQUEST_TIMEOUT_MS(1, TunableUnit.Milliseconds),
     SESSION_ACTION_TIMEOUT_MS(1, TunableUnit.Milliseconds),
     CREATE_TIMEOUT_MS(1, TunableUnit.Milliseconds),
+    LAUNCH_LOOKUP_TIMEOUT_MS(1, TunableUnit.Milliseconds),
+    LAUNCH_LOOKUP_INTERVAL_MS(1, TunableUnit.Milliseconds),
     ATTACH_ATTEMPTS(1, TunableUnit.Count),
     ATTACH_RETRY_DELAY_MS(1, TunableUnit.Milliseconds),
     RESEED_INTERVAL_SECS(1, TunableUnit.Seconds),
@@ -68,6 +70,7 @@ enum class Tunable(val minimum: Long, val unit: TunableUnit, val maximum: Long =
         get() = when (this) {
             RECONNECT_MAX_MS -> listOf(RECONNECT_INITIAL_MS, BACKOFF_RESET_MS)
             REATTACH_MAX_MS -> listOf(REATTACH_INITIAL_MS)
+            LAUNCH_LOOKUP_TIMEOUT_MS -> listOf(LAUNCH_LOOKUP_INTERVAL_MS)
             else -> emptyList()
         }
 }

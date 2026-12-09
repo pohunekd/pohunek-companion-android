@@ -27,6 +27,15 @@ sealed interface CreateNotice {
     /** The request left and no verdict arrived; Create stays disabled so that it is not repeated. */
     data object Unconfirmed : CreateNotice
 
+    /** The request's answer was lost, and the launch key lookup found the session it created. Create stays disabled so that it is not repeated. */
+    data class ResolvedCreated(val sessionId: String) : CreateNotice
+
+    /** The request's answer was lost, and the launch key lookup found no session; the form is editable again. */
+    data object NotCreated : CreateNotice
+
+    /** The request's answer was lost and the lookup itself failed; the outcome stays unknown and Create stays disabled. */
+    data class ResolutionUnknown(val detail: String) : CreateNotice
+
     /** The session was created but the daemon did not confirm delivering the prompt; Create stays disabled so that it is not repeated. */
     data object PromptUnconfirmed : CreateNotice
 

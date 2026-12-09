@@ -6,6 +6,7 @@ import dev.pohunek.companion.core.data.discovery.DiscoveryConfig
 import dev.pohunek.companion.core.data.live.ListPaging
 import dev.pohunek.companion.core.data.live.LiveConfig
 import dev.pohunek.companion.core.data.live.Liveness
+import dev.pohunek.companion.core.data.newsession.LaunchLookupPolicy
 import dev.pohunek.companion.core.domain.config.Tunable
 import dev.pohunek.companion.protocol.AttachPolicy
 import dev.pohunek.companion.protocol.ClientConfig
@@ -33,6 +34,8 @@ data class DisplayLimits(
 class NewSessionSettings(
     /** [AppConfig.client] with the timeout of a `session.new`, which waits for the agent to start. */
     val client: ClientConfig,
+    /** How the form looks a launch key up after a create whose answer was lost. */
+    val launchLookup: LaunchLookupPolicy,
     val cols: Int,
     val rows: Int,
     /** Initial state of the form's "Open after creating" switch. */
@@ -69,6 +72,10 @@ class AppConfig private constructor(
                 ClientConfig(connectTimeout = client.connectTimeout, requestTimeout = value(Tunable.SESSION_ACTION_TIMEOUT_MS).milliseconds),
                 NewSessionSettings(
                     ClientConfig(connectTimeout = client.connectTimeout, requestTimeout = value(Tunable.CREATE_TIMEOUT_MS).milliseconds),
+                    LaunchLookupPolicy(
+                        timeout = value(Tunable.LAUNCH_LOOKUP_TIMEOUT_MS).milliseconds,
+                        interval = value(Tunable.LAUNCH_LOOKUP_INTERVAL_MS).milliseconds,
+                    ),
                     value(Tunable.NEW_SESSION_COLS).toInt(),
                     value(Tunable.NEW_SESSION_ROWS).toInt(),
                     attachAfterCreate,

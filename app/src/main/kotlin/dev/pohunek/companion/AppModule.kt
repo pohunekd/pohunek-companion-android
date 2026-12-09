@@ -32,6 +32,8 @@ import dev.pohunek.companion.core.data.settings.MonitoringStore
 import dev.pohunek.companion.core.data.settings.SettingsStore
 import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogLevel
+import dev.pohunek.companion.core.domain.newsession.LaunchKeys
+import dev.pohunek.companion.core.domain.newsession.launchKey
 import dev.pohunek.companion.live.LiveLoops
 import dev.pohunek.companion.monitoring.MonitoringRestart
 import dev.pohunek.companion.monitoring.MonitoringServiceController
@@ -151,9 +153,15 @@ val appModule = module {
             { runtime.current().client },
             { runtime.current().newSession.client },
             { runtime.current().live.listPaging },
+            { runtime.current().newSession.launchLookup },
             get(ioDispatcher),
             get(),
         )
+    }
+    // One generator for the process; every submit draws a fresh launch key from the secure random.
+    single<LaunchKeys> {
+        val random = SecureRandom()
+        LaunchKeys { launchKey(random) }
     }
     single {
         val runtime = get<RuntimeConfig>()
