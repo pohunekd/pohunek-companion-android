@@ -97,16 +97,18 @@ log_plugin_coordinates() {
 # the repository's answer. A genuinely missing artifact reads `Could not find`, and
 # a build-side cause carries no repository answer, so neither is a repository
 # failure. The answer is a cause Gradle itself retries inside one build: an HTTP
-# 408, 429 or 5xx, or a socket, connect or DNS failure.
+# 429 or 5xx, a refused or unresolvable connection, or a read timeout. Each pattern
+# below is a wording the pinned Gradle printed for one of those cases (see the PR
+# for the injected repository that produced it).
 log_module_coordinates() {
   awk '
     function evidence(line) {
-      return line ~ /Received status code (408|429|5[0-9][0-9]) from server/ \
+      return line ~ /Received status code (429|5[0-9][0-9]) from server/ \
         || line ~ /Got socket exception/ \
         || line ~ /Connect to .* failed/ \
         || line ~ /(Read|Connect) timed out/ \
-        || line ~ /UnknownHostException/ \
-        || line ~ /name resolution/
+        || line ~ /Name or service not known/ \
+        || line ~ /Temporary failure in name resolution/
     }
     {
       line = $0
