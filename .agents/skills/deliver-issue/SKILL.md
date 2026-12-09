@@ -48,12 +48,13 @@ background watch so its completion resumes the work.
 
 ## 4. Self-review
 
-Give the full diff (`git diff origin/main...HEAD`) and the issue to an
-independent reviewer that did not write the code (a fresh subagent, or Codex
-through the second-opinion or copilot-review route). Ask for
-correctness, security, error handling, and DoD coverage findings with
-`path:line`. For each finding: fix it, file it (out of scope), or reject it
-with evidence. Re-run the gates when code changed.
+Give the issue and the full diff of the current head
+(`git diff origin/main...$(git rev-parse HEAD)`) to an independent reviewer
+that did not write the code (a fresh subagent, or Codex through the
+second-opinion or copilot-review route). Ask for correctness, security, error
+handling, and DoD coverage findings with `path:line`. For each finding: fix it,
+file it (out of scope), or reject it with evidence. Re-run the gates when code
+changed.
 
 ## 5. PR and CI
 
@@ -64,12 +65,20 @@ with evidence. Re-run the gates when code changed.
    failure read the log (`gh run view <run> --log-failed`), fix the cause, and
    push. A failure unrelated to your diff is filed as an issue; rerun the job
    once, and if it fails again, mark your issue `blocked` on it.
-3. If `main` moved, update the branch (`gh pr update-branch <pr>` or rebase)
-   and wait for CI again.
+3. If `main` moved, rebase onto the current `origin/main`, run `scripts/gates`
+   on the rebased tree, push and wait for `ci` green at the new head (merge
+   bar item 4, `.agents/instructions/workflow.md`).
 
 ## 6. Merge and close
 
-1. When the merge bar holds: `gh pr merge <pr> --squash --delete-branch`.
+1. Right before the merge, as merge bar item 4 in
+   `.agents/instructions/workflow.md` requires, rebase onto the current
+   `origin/main` and run `scripts/gates` on the rebased tree. Merge only with a
+   command that refuses when `main` moved since that check:
+   `git fetch origin main && git merge-base --is-ancestor origin/main HEAD &&
+   gh pr merge <pr> --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)"`.
+   If it is refused, `main` moved: rebase, gate, push, wait for `ci` green at
+   the new head, and run the command again.
 2. `git fetch` and confirm the squash commit is on `origin/main`; watch the
    `main` CI run for it. If it is red, fix `main` before anything else.
 3. Confirm the issue closed and its project status is `Done`; add a final
