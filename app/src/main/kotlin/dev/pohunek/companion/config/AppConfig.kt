@@ -40,6 +40,8 @@ class NewSessionSettings(
 )
 
 /** The tunables as typed settings, built from a complete set of values that passed `tunableProblems`. */
+// Every setting of the app in one place, each typed as its consumers read it; the holders group them where they belong.
+@Suppress("LongParameterList")
 class AppConfig private constructor(
     val client: ClientConfig,
     /** [client] with the longer request timeout of a session stop or remove. */
@@ -51,6 +53,8 @@ class AppConfig private constructor(
     val logMaxBytes: Long,
     val terminal: TerminalSettings,
     val display: DisplayLimits,
+    /** How long a tap on a needs-you notification waits for the hosts, and then for the tapped host's list, before it opens the list. */
+    val notificationTapWait: Duration,
 ) {
     companion object {
         /** [values] holds a value for every [Tunable] and obeys their rules. */
@@ -123,6 +127,7 @@ class AppConfig private constructor(
                     value(Tunable.RECENT_PROJECTS_SIZE).toInt(),
                     value(Tunable.UNREACHABLE_GRACE_MS).milliseconds,
                 ),
+                value(Tunable.NOTIFICATION_TAP_WAIT_MS).milliseconds,
             )
         }
     }

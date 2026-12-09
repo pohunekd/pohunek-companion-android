@@ -19,6 +19,9 @@ object NotificationTap {
     /** Extra: the id of the session that waits for the owner. */
     const val EXTRA_SESSION_ID: String = "pohunek.needs_you.session"
 
+    /** Extra: true on the tap of the summary, which opens the list and attaches to no session. */
+    const val EXTRA_LIST: String = "pohunek.needs_you.list"
+
     /** The tap that opens the terminal of [key]'s session. */
     fun session(context: Context, key: SessionKey): PendingIntent = pending(context, requestCode(key)) {
         putExtra(EXTRA_HOST, key.host)
@@ -26,7 +29,9 @@ object NotificationTap {
     }
 
     /** The tap that opens the list alone: the one on the summary, which stands for several waiting sessions and attaches to none. */
-    fun list(context: Context): PendingIntent = pending(context, REQUEST_LIST) {}
+    fun list(context: Context): PendingIntent = pending(context, REQUEST_LIST) {
+        putExtra(EXTRA_LIST, true)
+    }
 
     private fun pending(context: Context, requestCode: Int, extras: Intent.() -> Unit): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply(extras)

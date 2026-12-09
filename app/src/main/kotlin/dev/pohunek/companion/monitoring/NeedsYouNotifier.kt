@@ -109,7 +109,8 @@ class NeedsYouNotifier(private val context: Context) {
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(base(title).build())
+            // The public version carries the same tap: the lock screen does not say which session, but the tap still opens it.
+            .setPublicVersion(base(title).setContentIntent(NotificationTap.list(context)).build())
             .build()
         manager.notify(SUMMARY_TAG, SUMMARY_ID, summary)
     }
@@ -122,9 +123,10 @@ class NeedsYouNotifier(private val context: Context) {
         .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
         .setOnlyAlertOnce(true)
         .setSilent(!alert)
-        // The public version is what the lock screen shows and what an app that reads notifications without the permission sees.
+        // The public version is what the lock screen shows and what an app that reads notifications without the permission sees; it
+        // carries the same tap, so the lock screen opens the session without naming it.
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-        .setPublicVersion(base(context.getString(R.string.needs_you_notification_title)).build())
+        .setPublicVersion(base(context.getString(R.string.needs_you_notification_title)).setContentIntent(NotificationTap.session(context, notice.key)).build())
         .setWhen(notice.waitingSince?.toInstant()?.toEpochMilli() ?: System.currentTimeMillis())
         .setShowWhen(true)
         .setExtras(

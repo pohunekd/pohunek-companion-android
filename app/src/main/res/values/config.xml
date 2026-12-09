@@ -90,6 +90,9 @@
     <integer name="notification_page_size">200</integer>
     <string name="notification_page_size_help">How many records are requested per page when the attention notifications are read. The page is halved while the daemon reports it as too large, and a page of one that is still too large fails the read.</string>
 
+    <integer name="notification_tap_wait_ms">2000</integer>
+    <string name="notification_tap_wait_ms_help">How long a tap on a needs-you notification waits for the app\'s hosts to load, and then for the tapped session\'s host to say which sessions it has, before the tap opens the session list instead.</string>
+
     <integer name="list_page_size">200</integer>
     <string name="list_page_size_help">How many sessions or projects are requested per page when a host is read. The page is halved while the daemon reports it as too large, and a host that predates paging answers the whole list to the first page.</string>
 

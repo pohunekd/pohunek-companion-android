@@ -159,7 +159,7 @@ private fun NotificationTapEffect(
         val graph = if (koin.get<DemoMode>().active.value) demoGraph else null
         val known: KnownHosts = koin.get(graph)
         val registry: HostRegistry = koin.get(graph)
-        val outcome = resolveTap(request, known, registry)
+        val outcome = resolveTap(request, known, registry, koin.get<RuntimeConfig>().current().notificationTapWait)
         koin.get<AppLog>().debug("notify.tap", listOf(LogField.state(outcome.logState())))
         when (outcome) {
             is TapOutcome.OpenSession -> navController.navigate(TerminalDestination(outcome.route.toString(), outcome.sessionId)) {

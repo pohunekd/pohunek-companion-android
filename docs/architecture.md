@@ -158,13 +158,18 @@ a Pohunek release changes the protocol version, and the toolchain image and
   public version says only that a session needs the owner, with the count in the summary; the
   lock-screen decision is #347, and per-kind channels are #355. A tap on one of them opens that
   session's terminal (#354): the content intent is explicit and immutable and carries only the host
-  route and the session id, never a name or a text. `MainActivity` (`singleTop`) reads the extras on a
-  fresh start and on every new intent, and takes them as untrusted input: `NotificationTarget`
+  route and the session id, never a name or a text; the summary's tap, which stands for several
+  sessions, says only that it opens the list. `MainActivity` (`singleTop`) reads the extras of the
+  intent it starts or resumes with, and takes them out of it once read, so a recreation of the same
+  intent (a rotation, or the system restarting the activity) opens nothing while a tap for a process
+  the system had killed is still read. The extras are untrusted input: `NotificationTarget`
   (`:core:domain`) accepts them only for a route the app knows and an id that could be a session id,
   and the tapped host's live list then says whether that session still exists. A tapped session opens
   above the session list, replacing an open terminal or form rather than stacking on it, so Back
   returns to the list; a session the connected host no longer lists opens the list with a short note,
-  and extras that name nothing open the list alone. A process that just started reads its hosts and
+  and extras that name nothing open the list alone. A tap on the summary, and one on the public
+  version of either, opens the list without naming a session. A process that just started reads its
+  hosts and
   waits for the host's first answer, both bounded, and then opens the terminal, which says by itself
   what is wrong with a host that does not answer. Settings asks for the notification permission with
   the reason shown first; a refusal leaves monitoring on and says that notifications are off, with a
