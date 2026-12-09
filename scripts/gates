@@ -77,7 +77,6 @@ declare -A gate_module_failure=()
 # pluginManagement, a module dependency from dependencyResolutionManagement.
 failed_plugin_coordinates=()
 failed_module_coordinates=()
-repository_report_printed=0
 
 # The plugin coordinates a gate log could not resolve.
 log_plugin_coordinates() {
@@ -172,16 +171,15 @@ remember_coordinate() {
 }
 
 # What each repository of the block that resolves a failed coordinate answered, once
-# per pass: Gradle names the repositories it searched but not what they answered
+# per pass and after all its gates, so the report carries every coordinate the pass
+# failed on: Gradle names the repositories it searched but not what they answered
 # (#368). A module coordinate is asked of the dependency repositories and a plugin
 # coordinate of the plugin repositories, because each block declares its own.
 report_repositories() {
-  [ "$repository_report_printed" -eq 0 ] || return 0
   local -a arguments=()
   [ "${#failed_plugin_coordinates[@]}" -eq 0 ] || arguments+=(--plugins "${failed_plugin_coordinates[@]}")
   [ "${#failed_module_coordinates[@]}" -eq 0 ] || arguments+=(--modules "${failed_module_coordinates[@]}")
   [ "${#arguments[@]}" -gt 0 ] || return 0
-  repository_report_printed=1
   ./scripts/repository-check --in-container "${arguments[@]}" >&2
   echo >&2
 }
@@ -224,7 +222,6 @@ run_gate() {
           remember_coordinate "$kind" "$coordinate"
         done < <(log_module_coordinates "$log")
       fi
-      report_repositories
       rm -f "$log"
       ;;
   esac
@@ -233,6 +230,7 @@ run_gate() {
 for name in "${gate_names[@]}"; do
   run_gate "$name"
 done
+report_repositories
 
 # A run where nothing but repositories failed gets another pass: the Gradle retry
 # budget (`gradle.properties`) covers about 30 s, and a rate limit of the shared
@@ -257,10 +255,10 @@ while [ "$attempt" -lt "$repository_retries" ] && [ "${#retry_names[@]}" -gt 0 ]
   [ "$wait_secs" -le 600 ] || wait_secs=600
   echo "== retry $attempt of $repository_retries after $wait_secs s: ${retry_names[*]} failed on a repository" >&2
   [ "$wait_secs" -eq 0 ] || sleep "$wait_secs"
-  repository_report_printed=0
   for name in "${retry_names[@]}"; do
     run_gate "$name"
   done
+  report_repositories
   # Only what still failed on a repository is retried again; a gate that now fails
   # for another reason (or that passed) leaves the loop.
   still_retrying=()
