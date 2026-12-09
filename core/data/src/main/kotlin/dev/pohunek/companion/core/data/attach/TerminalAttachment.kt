@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
@@ -197,24 +200,41 @@ class TerminalAttachment(
             ?: ProtocolClientException.ConnectionLost("the daemon ended the attach stream")
     }
 
+    /**
+     * Sends the view's geometry when it changes, and while this attach is marked the viewer of a session another client owns also repeats
+     * the attributed resize every [AttachSettings.viewerProbeInterval]. An accepted resize means the daemon treats this stream as the
+     * owner, so it may have promoted it when the previous owner's `attach_owner_grace` lapsed (#401): the viewer mark clears and the PTY
+     * moves to the phone's size, which it displays anyway. A refusal is the answer a viewer expects (#2533): the PTY keeps the owner's
+     * geometry, so the terminal names the owner instead of retrying, failing the attach, or moving the geometry under the owner. The
+     * repeat never runs while the phone is the owner, and the interval lives as long as the attach does because the mark can come back
+     * when another client takes ownership after this phone was the owner.
+     */
     private suspend fun pumpResizes(attached: AttachedSession, initial: TerminalDimensions) {
         var applied = initial
-        controller.size.filterNotNull().distinctUntilChanged().conflate().collect { size ->
+        val changes = controller.size.filterNotNull().distinctUntilChanged().map { it to false }
+        val probes = flow {
+            while (true) {
+                delay(settings.viewerProbeInterval)
+                controller.size.value?.let { emit(it) }
+            }
+        }.map { it to true }
+        merge(changes, probes).conflate().collect { (size, probe) ->
             val dimensions = TerminalDimensions(size.cols, size.rows)
-            if (dimensions == applied) return@collect
+            val viewer = (mutableState.value as? AttachState.Attached)?.viewer != null
+            if (dimensions == applied && !(probe && viewer)) return@collect
             applied = dimensions
             try {
                 val info = attached.resize(dimensions)
-                // An accepted attributed resize means the daemon treats this stream as the owner: it may have promoted it when the previous
-                // owner's grace window lapsed, so a viewer mark from an earlier refusal is no longer true.
-                if ((mutableState.value as? AttachState.Attached)?.viewer != null) {
-                    log.info("attach.owner", identity + listOf(LogField.method("session.resize")))
+                if (viewer) {
+                    val fields = mutableListOf(LogField.method("session.resize"))
+                    if (probe) fields.add(LogField.number("probe", 1))
+                    log.info("attach.owner", identity + fields)
                 }
                 mutableState.value = AttachState.Attached(attached.streamId, TerminalSize(info.cols, info.rows))
             } catch (e: ProtocolClientException.NotAttachOwner) {
-                // A refusal is the answer a viewer expects: the PTY keeps the owner's geometry, so say who owns the session instead of
-                // retrying, failing the attach, or moving the geometry under the owner.
-                showViewer(attached, e)
+                // A repeat refused while the mark stands is the answer a viewer expects and leaves it standing. Any other refusal, including a
+                // repeat that superseded a changed geometry while this stream was not marked, names the owner.
+                if (!viewer || !probe) showViewer(attached, e)
             }
         }
     }

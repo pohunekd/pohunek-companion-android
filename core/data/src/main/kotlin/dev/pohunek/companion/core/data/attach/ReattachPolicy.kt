@@ -62,5 +62,7 @@ class AttachSettings(
     val client: ClientConfig,
     val attach: AttachPolicy,
     val liveness: LivenessPolicy,
+    /** How often an attach that only views a session repeats its resize to learn the daemon promoted it after the owner grace lapsed. */
+    val viewerProbeInterval: Duration,
     val reattach: ReattachPolicy,
 )

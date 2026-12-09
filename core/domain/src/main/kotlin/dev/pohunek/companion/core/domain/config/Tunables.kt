@@ -30,6 +30,7 @@ enum class Tunable(val minimum: Long, val unit: TunableUnit, val maximum: Long =
     LIVENESS_RETRY_MS(1, TunableUnit.Milliseconds),
     ATTACH_LIVENESS_INTERVAL_MS(1, TunableUnit.Milliseconds),
     ATTACH_LIVENESS_TIMEOUT_MS(1, TunableUnit.Milliseconds),
+    ATTACH_VIEWER_PROBE_INTERVAL_MS(1, TunableUnit.Milliseconds),
     REATTACH_INITIAL_MS(1, TunableUnit.Milliseconds),
     REATTACH_MAX_MS(1, TunableUnit.Milliseconds),
     REATTACH_GIVE_UP_MS(1, TunableUnit.Milliseconds),

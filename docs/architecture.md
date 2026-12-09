@@ -187,8 +187,14 @@ a Pohunek release changes the protocol version, and the toolchain image and
   that as a view-only banner naming the owner (`attach_ownership` from
   `session.inspect`), not as a failure. The role comes from `session.attach`'s
   `is_owner`; an owner that disconnects keeps it for `attach_owner_grace` (30 s)
-  and the daemon then promotes the next client, which the terminal learns from
-  an accepted resize. The attach is idle most of the time, so
+  and the daemon then promotes the next client. The terminal learns the role from
+  the answer to its attributed resize: the owner's is accepted, a viewer's is
+  refused, so while the terminal is marked a viewer it repeats its resize for the
+  current geometry every `attach_viewer_probe_interval_ms` and clears the banner
+  on the first accepted one, which is the promotion it cannot be told about
+  otherwise (`session.inspect`'s `attach_ownership` carries no stream id to
+  recognise itself by). A refused probe changes nothing, so a session the phone
+  only views keeps the owner's PTY size. The attach is idle most of the time, so
   a connection that died without FIN or RST would show a frozen screen: while
   attached, a `daemon.health` probe on the control connection runs every
   `attach_liveness_interval_ms` and must answer within `attach_liveness_timeout_ms`, else the
