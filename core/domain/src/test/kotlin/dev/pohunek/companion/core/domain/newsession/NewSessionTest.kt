@@ -130,21 +130,21 @@ class NewSessionTest {
 
     @Test
     fun `the request trims name and prompt and omits blank ones`() {
-        val params = sessionNewParams(form, 80, 24)
+        val params = sessionNewParams(form, 80, 24, LAUNCH)
         assertEquals("my session", params?.name)
         assertEquals("do it", params?.input)
         assertEquals("p-1", params?.project)
-        val blank = sessionNewParams(form.copy(name = " \t", prompt = "\n\n"), 80, 24)
+        val blank = sessionNewParams(form.copy(name = " \t", prompt = "\n\n"), 80, 24, LAUNCH)
         assertNull(blank?.name)
         assertNull(blank?.input)
-        assertNull(sessionNewParams(form.copy(project = null), 80, 24))
+        assertNull(sessionNewParams(form.copy(project = null), 80, 24, LAUNCH))
     }
 
     @Test
-    fun `a group name becomes the companion group metadata and no name sends none`() {
-        assertEquals(mapOf("companion.group" to "Later"), sessionNewParams(form, 80, 24, "Later")?.metadata)
-        assertNull(sessionNewParams(form, 80, 24)?.metadata)
-        assertNull(sessionNewParams(form, 80, 24, null)?.metadata)
+    fun `the launch key is always sent and a group name adds the companion group`() {
+        assertEquals(mapOf("launch" to LAUNCH), sessionNewParams(form, 80, 24, LAUNCH)?.metadata)
+        assertEquals(mapOf("launch" to LAUNCH, "companion.group" to "Later"), sessionNewParams(form, 80, 24, LAUNCH, "Later")?.metadata)
+        assertEquals(mapOf("launch" to LAUNCH), sessionNewParams(form, 80, 24, LAUNCH, null)?.metadata)
     }
 
     @Test
@@ -218,11 +218,11 @@ class NewSessionTest {
         assertEquals("shell", applied.value.agent)
         assertEquals("template text", applied.value.prompt)
         assertEquals("fix", applied.value.template)
-        val params = sessionNewParams(applied.value.copy(branch = "ignored", baseBranch = "ignored"), 80, 24)
+        val params = sessionNewParams(applied.value.copy(branch = "ignored", baseBranch = "ignored"), 80, 24, LAUNCH)
         assertEquals("feat/x" to "main", params?.branch to params?.baseBranch)
-        val blank = sessionNewParams(form.copy(branch = "  topic \n", baseBranch = "release"), 80, 24)
+        val blank = sessionNewParams(form.copy(branch = "  topic \n", baseBranch = "release"), 80, 24, LAUNCH)
         assertEquals("topic" to "release", blank?.branch to blank?.baseBranch)
-        val none = sessionNewParams(form.copy(branch = " ", baseBranch = ""), 80, 24)
+        val none = sessionNewParams(form.copy(branch = " ", baseBranch = ""), 80, 24, LAUNCH)
         assertEquals(null to null, none?.branch to none?.baseBranch)
     }
 
@@ -317,12 +317,12 @@ class NewSessionTest {
     @Test
     fun `only the picks that differ from the defaults are sent`() {
         val supported = optionChoices()
-        assertNull(sessionNewParams(optionForm, 80, 24, choices = supported)?.agentOptions)
+        assertNull(sessionNewParams(optionForm, 80, 24, LAUNCH, choices = supported)?.agentOptions)
         val picked = selectAgentOption(selectAgentOption(optionForm, supported, "mode", "bold"), supported, "depth", "shallow")
-        assertEquals(mapOf("mode" to "bold"), sessionNewParams(picked, 80, 24, choices = supported)?.agentOptions)
+        assertEquals(mapOf("mode" to "bold"), sessionNewParams(picked, 80, 24, LAUNCH, choices = supported)?.agentOptions)
         val stale = picked.copy(agentOptions = mapOf("mode" to "gone", "removed" to "x", "depth" to "deep"))
-        assertEquals(mapOf("depth" to "deep"), sessionNewParams(stale, 80, 24, choices = supported)?.agentOptions)
-        assertNull(sessionNewParams(picked, 80, 24, choices = optionChoices(supported = false))?.agentOptions)
+        assertEquals(mapOf("depth" to "deep"), sessionNewParams(stale, 80, 24, LAUNCH, choices = supported)?.agentOptions)
+        assertNull(sessionNewParams(picked, 80, 24, LAUNCH, choices = optionChoices(supported = false))?.agentOptions)
     }
 
     @Test
@@ -357,5 +357,10 @@ class NewSessionTest {
         assertTrue((applyRecipe(picked, supported, "t", other) as TemplateStep.Applied).value.agentOptions.isEmpty())
         val same = other.copy(agent = "work")
         assertEquals(picked.agentOptions, (applyRecipe(picked, supported, "t", same) as TemplateStep.Applied).value.agentOptions)
+    }
+
+    private companion object {
+        /** A fixed launch key; the form always sends one and the lookup uses the same. */
+        const val LAUNCH = "0123456789abcdef0123456789abcdef"
     }
 }

@@ -48,6 +48,16 @@ class RequestEnvelopeTest {
     }
 
     @Test
+    fun `metadata filter is emitted as the documented tagged object`() {
+        val line = Requests.sessionList("r8", listOf(SessionFilter.metadataEq("launch", "7f3a9c"))).toLine()
+        assertEquals(
+            """{"v":{"minimum":5,"maximum":5},"id":"r8","method":"session.list","params":""" +
+                """{"filters":[{"key":"metadata_eq","value":{"key":"launch","value":"7f3a9c"}}]}}""",
+            line,
+        )
+    }
+
+    @Test
     fun `request fixture round-trips unchanged`() {
         val fixture = Fixtures.json("request-session-list")
         val request = Wire.json.decodeFromJsonElement(Request.serializer(), fixture)

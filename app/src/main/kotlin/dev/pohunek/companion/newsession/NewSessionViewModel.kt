@@ -17,8 +17,11 @@ import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogField
 import dev.pohunek.companion.core.domain.log.warn
 import dev.pohunek.companion.core.domain.newsession.CreateOutcome
+import dev.pohunek.companion.core.domain.newsession.CreateResolution
+import dev.pohunek.companion.core.domain.newsession.LaunchKeys
 import dev.pohunek.companion.core.domain.newsession.NewSessionForm
 import dev.pohunek.companion.core.domain.newsession.PromptDelivery
+import dev.pohunek.companion.core.domain.newsession.resolveCreate
 import dev.pohunek.companion.core.domain.newsession.sessionNewParams
 import dev.pohunek.companion.core.domain.newsession.settleSelection
 import dev.pohunek.companion.core.mvi.BaseViewModel
@@ -41,6 +44,7 @@ class NewSessionViewModel(
     private val log: AppLog,
     private val registry: HostRegistry,
     private val config: () -> AppConfig,
+    private val launches: LaunchKeys,
     private val requested: NewSessionDestination,
 ) : BaseViewModel<NewSessionState, NewSessionEvent, NewSessionEffect>(
     NewSessionState(
@@ -97,12 +101,6 @@ class NewSessionViewModel(
         }
     }
 
-    private fun parseRoute(text: String): HostRoute? = try {
-        HostRoute.parse(text)
-    } catch (_: ProtocolClientException.InvalidRoute) {
-        null
-    }
-
     private fun selectHost(route: HostRoute) {
         loadJob?.cancel()
         templates.hostChanged()
@@ -145,23 +143,41 @@ class NewSessionViewModel(
         val settings = config()
         val cols = settings.newSession.cols
         val rows = settings.newSession.rows
-        if (state.blocker != null || route == null || sessionNewParams(state.form, cols, rows, choices = state.choices) == null) return
+        // The key is drawn once per submit and travels with the request, so an unknown outcome can be looked up.
+        val launchKey = launches.next()
+        val params = sessionNewParams(state.form, cols, rows, launchKey, choices = state.choices)
+        if (state.blocker != null || route == null || params == null) return
         updateState { it.copy(activity = it.activity.copy(inFlight = true), notice = null) }
         viewModelScope.launch {
             val group = groupNameFor(layouts, log, requested.group, settings.display.groupNameMaxBytes)
-            val params = checkNotNull(sessionNewParams(state.form, cols, rows, group, state.choices)) { "the same form passed the guard in create()" }
-            finish(route, newSessions.create(route, params))
+            val sent = checkNotNull(sessionNewParams(state.form, cols, rows, launchKey, group, state.choices)) { "the same form passed the guard in create()" }
+            finish(route, launchKey, newSessions.create(route, sent))
         }
     }
 
-    private fun finish(route: HostRoute, outcome: CreateOutcome) {
+    private suspend fun finish(route: HostRoute, launchKey: String, outcome: CreateOutcome) {
         when (outcome) {
             is CreateOutcome.Created -> created(route, outcome)
             is CreateOutcome.Refused -> settle(CreateNotice.Refused(outcome.message), unconfirmed = false)
-            is CreateOutcome.RefusedMaybeCreated -> settle(CreateNotice.RefusedMaybeCreated(outcome.message), unconfirmed = true)
+            is CreateOutcome.RefusedMaybeCreated -> resolve(route, launchKey, outcome.message)
             is CreateOutcome.NotSent -> settle(CreateNotice.NotSent(outcome.message), unconfirmed = false)
-            CreateOutcome.Unconfirmed -> settle(CreateNotice.Unconfirmed, unconfirmed = true)
+            CreateOutcome.Unconfirmed -> resolve(route, launchKey, null)
         }
+    }
+
+    /**
+     * An answer that leaves the outcome unknown (or an error that may follow a recording) is settled by looking the launch key up. The
+     * notice follows what the lookup found: the session, nothing (keeping the daemon's own error when it reported one), or no answer.
+     * Only a lookup that found nothing makes the form editable again; a failed lookup keeps the outcome unknown.
+     */
+    private suspend fun resolve(route: HostRoute, launchKey: String, refusal: String?) {
+        val resolution = resolveCreate(newSessions.lookupLaunch(route, launchKey))
+        val notice = when (resolution) {
+            is CreateResolution.Created -> CreateNotice.ResolvedCreated(resolution.sessionId)
+            CreateResolution.NotCreated -> CreateNotice.NotCreated(refusal)
+            is CreateResolution.Unknown -> CreateNotice.ResolutionUnknown(resolution.detail, refusal)
+        }
+        settle(notice, unconfirmed = !resolution.reopensForm)
     }
 
     private fun created(route: HostRoute, outcome: CreateOutcome.Created) {
@@ -183,6 +199,13 @@ class NewSessionViewModel(
     private fun settle(notice: CreateNotice, unconfirmed: Boolean) {
         updateState { it.copy(activity = it.activity.copy(inFlight = false, unconfirmed = it.activity.unconfirmed || unconfirmed), notice = notice) }
     }
+}
+
+/** The route a deep link asked for, or none when it does not parse. */
+private fun parseRoute(text: String): HostRoute? = try {
+    HostRoute.parse(text)
+} catch (_: ProtocolClientException.InvalidRoute) {
+    null
 }
 
 /**

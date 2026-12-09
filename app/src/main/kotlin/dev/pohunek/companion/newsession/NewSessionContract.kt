@@ -18,14 +18,26 @@ sealed interface CreateNotice {
     /** The daemon refused; [message] is its text and recovery hint. The form is editable. */
     data class Refused(val message: String) : CreateNotice
 
-    /** The daemon answered with an error that does not prove nothing was created; Create stays disabled so that it is not repeated. */
-    data class RefusedMaybeCreated(val message: String) : CreateNotice
-
     /** The request never left; [message] says why. The form is editable. */
     data class NotSent(val message: String) : CreateNotice
 
     /** The request left and no verdict arrived; Create stays disabled so that it is not repeated. */
     data object Unconfirmed : CreateNotice
+
+    /** The request's answer was lost, and the launch key lookup found the session it created. Create stays disabled so that it is not repeated. */
+    data class ResolvedCreated(val sessionId: String) : CreateNotice
+
+    /**
+     * The request's answer was lost, or the daemon reported an error that may have followed a recording ([refusal]), and the launch key
+     * lookup found no session; the form is editable again.
+     */
+    data class NotCreated(val refusal: String? = null) : CreateNotice
+
+    /**
+     * The request's answer was lost, or the daemon reported an error that may have followed a recording ([refusal]), and the lookup
+     * itself failed; the outcome stays unknown and Create stays disabled.
+     */
+    data class ResolutionUnknown(val detail: String, val refusal: String? = null) : CreateNotice
 
     /** The session was created but the daemon did not confirm delivering the prompt; Create stays disabled so that it is not repeated. */
     data object PromptUnconfirmed : CreateNotice

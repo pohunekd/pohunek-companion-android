@@ -9,6 +9,8 @@ import dev.pohunek.companion.core.domain.log.error
 import dev.pohunek.companion.core.domain.log.info
 import dev.pohunek.companion.core.domain.log.warn
 import dev.pohunek.companion.core.domain.newsession.CreateOutcome
+import dev.pohunek.companion.core.domain.newsession.LAUNCH_METADATA_KEY
+import dev.pohunek.companion.core.domain.newsession.LaunchLookup
 import dev.pohunek.companion.core.domain.newsession.NewSessionChoices
 import dev.pohunek.companion.core.domain.newsession.ProjectChoice
 import dev.pohunek.companion.core.domain.newsession.PromptDelivery
@@ -18,6 +20,7 @@ import dev.pohunek.companion.core.domain.newsession.TemplateStep
 import dev.pohunek.companion.core.domain.newsession.agentChoices
 import dev.pohunek.companion.core.domain.newsession.classifyCreateFailure
 import dev.pohunek.companion.core.domain.newsession.createdOutcome
+import dev.pohunek.companion.core.domain.newsession.nextLookup
 import dev.pohunek.companion.core.domain.newsession.projectChoices
 import dev.pohunek.companion.core.domain.newsession.recipeFromAction
 import dev.pohunek.companion.core.domain.newsession.templateNames
@@ -28,13 +31,19 @@ import dev.pohunek.companion.protocol.PohunekConnection
 import dev.pohunek.companion.protocol.ProjectInfo
 import dev.pohunek.companion.protocol.ProtocolClientException
 import dev.pohunek.companion.protocol.Requests
+import dev.pohunek.companion.protocol.SessionFilter
+import dev.pohunek.companion.protocol.SessionInfo
 import dev.pohunek.companion.protocol.SessionNewParams
 import dev.pohunek.companion.protocol.WalkBounds
 import dev.pohunek.companion.protocol.listAllPages
 import dev.pohunek.companion.protocol.projectListWalk
+import dev.pohunek.companion.protocol.sessionListWalk
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /** What reading the choices of one host has produced so far. */
 sealed interface ChoicesUpdate {
@@ -47,6 +56,14 @@ sealed interface ChoicesUpdate {
     data class Failed(val detail: String) : ChoicesUpdate
 }
 
+/** How the launch key lookup of an unknown create searches: [timeout] bounds the whole search, [interval] is the wait between two tries. */
+class LaunchLookupPolicy(val timeout: Duration, val interval: Duration) {
+    init {
+        require(timeout.isPositive()) { "timeout must be positive" }
+        require(interval.isPositive()) { "interval must be positive" }
+    }
+}
+
 /**
  * Reads what a host offers for a new session and starts one. Every call has a connection of its own, so neither waits on the live
  * loop of the host. A session is created by exactly one `session.new` that is never repeated.
@@ -55,6 +72,7 @@ class NewSessions(
     private val client: () -> ClientConfig,
     private val createClient: () -> ClientConfig,
     private val listPaging: () -> ListPaging,
+    private val lookupPolicy: () -> LaunchLookupPolicy,
     private val ioDispatcher: CoroutineDispatcher,
     private val log: AppLog,
 ) {
@@ -128,6 +146,57 @@ class NewSessions(
         } catch (e: ProtocolClientException) {
             log.error("new_session.create_failed", fields + LogField.errorCode(e.logCode()))
             classifyCreateFailure(e)
+        }
+    }
+
+    /**
+     * Looks [launchKey] up in [route]'s session list, filtered by `metadata_eq` and walking its pages, until a session carries the
+     * key or the configured window ends. A create in progress is listed only once the daemon records it, so this polls: attempts are
+     * scheduled from the start time one interval apart, the last one on the deadline, and a slow answer neither fires overdue attempts
+     * back to back nor skips that last attempt. A lookup whose last attempt failed leaves the outcome unknown, never "not created".
+     */
+    suspend fun lookupLaunch(route: HostRoute, launchKey: String): LaunchLookup {
+        val policy = lookupPolicy()
+        val fields = listOf(log.hostKeyField(route), LogField.method("session.list"))
+        val started = TimeSource.Monotonic.markNow()
+        var lastAnswered = false
+        var lastFailure: ProtocolClientException? = null
+        var at = Duration.ZERO
+        while (true) {
+            val wait = at - started.elapsedNow()
+            if (wait.isPositive()) delay(wait)
+            val found = try {
+                lastAnswered = true
+                findLaunch(route, launchKey)
+            } catch (e: ProtocolClientException) {
+                lastAnswered = false
+                lastFailure = e
+                null
+            }
+            if (found != null) {
+                log.info("new_session.launch_found", fields + LogField.sessionId(found.id))
+                return LaunchLookup.Found(found.id)
+            }
+            at = nextLookup(at, started.elapsedNow(), policy.timeout, policy.interval) ?: break
+        }
+        return if (lastAnswered) {
+            log.info("new_session.launch_absent", fields)
+            LaunchLookup.Absent
+        } else {
+            val failure = checkNotNull(lastFailure) { "a lookup without an answer failed" }
+            log.warn("new_session.launch_lookup_failed", fields + LogField.errorCode(failure.logCode()))
+            LaunchLookup.Failed(failure.display())
+        }
+    }
+
+    /** One filtered `session.list` walk; the daemon filters before paging, and the match is confirmed on the record. */
+    private suspend fun findLaunch(route: HostRoute, launchKey: String): SessionInfo? {
+        val paging = listPaging()
+        return PohunekConnection.open(route, client(), ioDispatcher).use { connection ->
+            val sessions = listAllPages(sessionListWalk(paging.pageSize), WalkBounds(paging.maxItems, paging.maxBytes)) { limit, cursor ->
+                connection.listSessions(listOf(SessionFilter.metadataEq(LAUNCH_METADATA_KEY, launchKey)), limit, cursor)
+            }
+            sessions.firstOrNull { it.metadata?.get(LAUNCH_METADATA_KEY) == launchKey }
         }
     }
 

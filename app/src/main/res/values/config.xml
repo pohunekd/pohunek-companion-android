@@ -18,6 +18,12 @@
     <integer name="create_timeout_ms">120000</integer>
     <string name="create_timeout_ms_help">How long to wait for the response to a new session. The daemon starts the agent before it answers, which takes far longer than a list request. A timeout is reported as an unknown outcome and the request is never repeated.</string>
 
+    <integer name="launch_lookup_timeout_ms">10000</integer>
+    <string name="launch_lookup_timeout_ms_help">How long the New session form keeps looking a launch key up after a create whose answer was lost. A create in progress appears in the session list only once the daemon records it, so the form looks again until this window ends; within it, an empty list is reported as not created.</string>
+
+    <integer name="launch_lookup_interval_ms">1000</integer>
+    <string name="launch_lookup_interval_ms_help">How long to wait between two lookups of a launch key after a create whose answer was lost.</string>
+
     <integer name="attach_attempts">2</integer>
     <string name="attach_attempts_help">How many times a failed attach is tried, the first try included. Applies to the next terminal you open.</string>
 
