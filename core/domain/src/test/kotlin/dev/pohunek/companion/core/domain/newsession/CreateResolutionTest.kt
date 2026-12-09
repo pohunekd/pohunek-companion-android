@@ -33,20 +33,36 @@ class CreateResolutionTest {
     }
 
     @Test
-    fun `a lookup inside the window waits the interval before it asks again`() {
-        assertEquals(1.seconds, lookupWait(Duration.ZERO, 10.seconds, 1.seconds))
-        assertEquals(1.seconds, lookupWait(4.seconds, 10.seconds, 1.seconds))
+    fun `a lookup inside the window asks again one interval later`() {
+        assertEquals(1.seconds, nextLookup(Duration.ZERO, Duration.ZERO, 10.seconds, 1.seconds))
+        assertEquals(5.seconds, nextLookup(4.seconds, 4.seconds, 10.seconds, 1.seconds))
     }
 
     @Test
-    fun `the last lookup of the window lands on the deadline instead of one interval early`() {
-        assertEquals(500.milliseconds, lookupWait(9500.milliseconds, 10.seconds, 1.seconds))
-        assertEquals(1.seconds, lookupWait(9.seconds, 10.seconds, 1.seconds))
+    fun `the deadline attempt asks on the deadline instead of one interval early`() {
+        assertEquals(10.seconds, nextLookup(9500.milliseconds, 9500.milliseconds, 10.seconds, 1.seconds))
+        assertEquals(10.seconds, nextLookup(9.seconds, 9.seconds, 10.seconds, 4.seconds))
     }
 
     @Test
-    fun `a spent window does not wait again`() {
-        assertNull(lookupWait(10.seconds, 10.seconds, 1.seconds))
-        assertNull(lookupWait(20.seconds, 10.seconds, 1.seconds))
+    fun `an attempt that ran past its next slot jumps to the deadline attempt`() {
+        assertEquals(10.seconds, nextLookup(Duration.ZERO, 12.seconds, 10.seconds, 1.seconds))
+    }
+
+    @Test
+    fun `a spent window does not ask again`() {
+        assertNull(nextLookup(10.seconds, 10.seconds, 10.seconds, 1.seconds))
+        assertNull(nextLookup(20.seconds, 20.seconds, 10.seconds, 1.seconds))
+    }
+
+    @Test
+    fun `the schedule ends with a lookup on the deadline`() {
+        val starts = mutableListOf<Duration>()
+        var at = Duration.ZERO
+        while (true) {
+            starts += at
+            at = nextLookup(at, at, 10.seconds, 3.seconds) ?: break
+        }
+        assertEquals(listOf(Duration.ZERO, 3.seconds, 6.seconds, 9.seconds, 10.seconds), starts)
     }
 }

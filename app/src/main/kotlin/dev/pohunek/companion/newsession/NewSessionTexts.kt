@@ -10,12 +10,17 @@ import dev.pohunek.companion.core.domain.sessions.sanitizeText
 @Composable
 internal fun noticeText(notice: CreateNotice): String = when (notice) {
     is CreateNotice.Refused -> stringResource(R.string.new_session_refused, notice.message)
-    is CreateNotice.RefusedMaybeCreated -> stringResource(R.string.new_session_refused_maybe_created, notice.message)
     is CreateNotice.NotSent -> stringResource(R.string.new_session_not_sent, notice.message)
     CreateNotice.Unconfirmed -> stringResource(R.string.new_session_unconfirmed)
     is CreateNotice.ResolvedCreated -> stringResource(R.string.new_session_resolved_created, sanitizeText(notice.sessionId))
-    CreateNotice.NotCreated -> stringResource(R.string.new_session_not_created)
-    is CreateNotice.ResolutionUnknown -> stringResource(R.string.new_session_resolution_unknown, sanitizeText(notice.detail))
+    is CreateNotice.NotCreated ->
+        notice.refusal
+            ?.let { stringResource(R.string.new_session_not_created_refused, it) }
+            ?: stringResource(R.string.new_session_not_created)
+    is CreateNotice.ResolutionUnknown ->
+        notice.refusal
+            ?.let { stringResource(R.string.new_session_resolution_unknown_refused, it, sanitizeText(notice.detail)) }
+            ?: stringResource(R.string.new_session_resolution_unknown, sanitizeText(notice.detail))
     CreateNotice.PromptUnconfirmed -> stringResource(R.string.new_session_prompt_unconfirmed)
     CreateNotice.PromptHeld -> stringResource(R.string.new_session_prompt_held)
 }

@@ -36,12 +36,15 @@ sealed interface CreateResolution {
 }
 
 /**
- * The wait before the next launch key lookup, or null when the window is spent and the attempt just made was the last. The wait is
- * capped by what is left of [timeout], so the last attempt lands on the deadline instead of one interval early.
+ * The offset from the start of the window at which the next launch key lookup asks, or null when the window is spent and the attempt
+ * at [at] was the last. Attempts are one [interval] apart, and the deadline attempt always asks on [timeout], so the whole window is
+ * searched. An attempt that ran so long that [elapsed] already passed the next slot jumps straight to the deadline attempt: a slow
+ * daemon neither fires overdue attempts back to back nor loses the last one.
  */
-fun lookupWait(elapsed: Duration, timeout: Duration, interval: Duration): Duration? {
-    val left = timeout - elapsed
-    return if (left.isPositive()) minOf(interval, left) else null
+fun nextLookup(at: Duration, elapsed: Duration, timeout: Duration, interval: Duration): Duration? {
+    if (at >= timeout) return null
+    val next = minOf(at + interval, timeout)
+    return if (elapsed > next) timeout else next
 }
 
 /** The report of the launch key lookup for an outcome that the `session.new` answer left unknown. */

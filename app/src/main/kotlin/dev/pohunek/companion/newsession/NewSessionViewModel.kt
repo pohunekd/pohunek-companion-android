@@ -166,18 +166,18 @@ class NewSessionViewModel(
     }
 
     /**
-     * An answer that leaves the outcome unknown (or an error that may follow a recording) is settled by looking the launch key up.
+     * An answer that leaves the outcome unknown (or an error that may follow a recording) is settled by looking the launch key up. The
+     * notice follows what the lookup found: the session, nothing (keeping the daemon's own error when it reported one), or no answer.
      * Only a lookup that found nothing makes the form editable again; a failed lookup keeps the outcome unknown.
      */
     private suspend fun resolve(route: HostRoute, launchKey: String, refusal: String?) {
         val resolution = resolveCreate(newSessions.lookupLaunch(route, launchKey))
-        val editable = resolution.reopensForm
         val notice = when (resolution) {
             is CreateResolution.Created -> CreateNotice.ResolvedCreated(resolution.sessionId)
-            CreateResolution.NotCreated -> refusal?.let(CreateNotice::Refused) ?: CreateNotice.NotCreated
-            is CreateResolution.Unknown -> refusal?.let(CreateNotice::RefusedMaybeCreated) ?: CreateNotice.ResolutionUnknown(resolution.detail)
+            CreateResolution.NotCreated -> CreateNotice.NotCreated(refusal)
+            is CreateResolution.Unknown -> CreateNotice.ResolutionUnknown(resolution.detail, refusal)
         }
-        settle(notice, unconfirmed = !editable)
+        settle(notice, unconfirmed = !resolution.reopensForm)
     }
 
     private fun created(route: HostRoute, outcome: CreateOutcome.Created) {

@@ -206,9 +206,11 @@ a Pohunek release changes the protocol version, and the toolchain image and
   Every `session.new` carries a launch key of its own, `{"launch": "<32 lowercase hex>"}` in the request's `metadata`, so an
   unconfirmed outcome is resolved instead of guessing: the app asks `session.list` for the key (`metadata_eq launch=<key>`, following
   the pages) until a session carries it or the lookup window ends, and the form then says whether the session exists — created as
-  `<id>`, which keeps Create disabled — or was not created, which makes the form editable again. The window is bounded because a
+  `<id>`, which keeps Create disabled — or was not created, which makes the form editable again; a daemon error that may have followed
+  the recording is resolved the same way and its text is kept next to the verdict. The window is bounded because a
   create in progress is listed only once the daemon records it: `launch_lookup_timeout_ms` is its length and
-  `launch_lookup_interval_ms` the wait between two tries, and the last lookup lands on the deadline. A lookup that cannot answer
+  `launch_lookup_interval_ms` the wait between two tries; the tries are scheduled from the start of the window, so a slow answer does
+  not push it out and jumps to the deadline try, which always asks on the deadline. A lookup that cannot answer
   (the daemon is unreachable, or every try failed) leaves the outcome unknown and keeps Create disabled, so nothing is resent. The key
   is never logged next to a name or a prompt: the log carries the session id and the error code only. A reply whose
   `applied_input` is not true after a prompt was sent leaves the session and disables Create too. A session started from a row's

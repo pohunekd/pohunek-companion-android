@@ -20,7 +20,7 @@ import dev.pohunek.companion.core.domain.newsession.TemplateStep
 import dev.pohunek.companion.core.domain.newsession.agentChoices
 import dev.pohunek.companion.core.domain.newsession.classifyCreateFailure
 import dev.pohunek.companion.core.domain.newsession.createdOutcome
-import dev.pohunek.companion.core.domain.newsession.lookupWait
+import dev.pohunek.companion.core.domain.newsession.nextLookup
 import dev.pohunek.companion.core.domain.newsession.projectChoices
 import dev.pohunek.companion.core.domain.newsession.recipeFromAction
 import dev.pohunek.companion.core.domain.newsession.templateNames
@@ -151,9 +151,9 @@ class NewSessions(
 
     /**
      * Looks [launchKey] up in [route]'s session list, filtered by `metadata_eq` and walking its pages, until a session carries the
-     * key or the configured window ends. A create in progress is listed only once the daemon records it, so this polls, and the last
-     * attempt lands on the deadline so the whole window is searched. A lookup whose last attempt failed leaves the outcome unknown,
-     * never "not created".
+     * key or the configured window ends. A create in progress is listed only once the daemon records it, so this polls: attempts are
+     * scheduled from the start time one interval apart, the last one on the deadline, and a slow answer neither fires overdue attempts
+     * back to back nor skips that last attempt. A lookup whose last attempt failed leaves the outcome unknown, never "not created".
      */
     suspend fun lookupLaunch(route: HostRoute, launchKey: String): LaunchLookup {
         val policy = lookupPolicy()
@@ -161,7 +161,10 @@ class NewSessions(
         val started = TimeSource.Monotonic.markNow()
         var lastAnswered = false
         var lastFailure: ProtocolClientException? = null
+        var at = Duration.ZERO
         while (true) {
+            val wait = at - started.elapsedNow()
+            if (wait.isPositive()) delay(wait)
             val found = try {
                 lastAnswered = true
                 findLaunch(route, launchKey)
@@ -174,8 +177,7 @@ class NewSessions(
                 log.info("new_session.launch_found", fields + LogField.sessionId(found.id))
                 return LaunchLookup.Found(found.id)
             }
-            val wait = lookupWait(started.elapsedNow(), policy.timeout, policy.interval) ?: break
-            delay(wait)
+            at = nextLookup(at, started.elapsedNow(), policy.timeout, policy.interval) ?: break
         }
         return if (lastAnswered) {
             log.info("new_session.launch_absent", fields)
