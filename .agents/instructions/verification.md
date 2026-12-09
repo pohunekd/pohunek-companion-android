@@ -138,7 +138,7 @@ scripts/ui-agent screen | session-screen ID [--size]
 scripts/ui-agent record start | record stop OUT.mp4   # screenrecord, isolated emulator runs only
 scripts/ui-agent swipe TAG up|down|left|right | long-press TAG [N] | drag TAG [N] --to TAG [M] [--after]
 scripts/ui-agent background | foreground | clipboard | sockets
-scripts/ui-agent notifications | notification-tap ID [TAG] | permission grant|revoke notifications
+scripts/ui-agent notifications | notification-tap ID [TAG] | notification-action ID LABEL [TAG] | permission grant|revoke notifications
 scripts/ui-agent doze on|off | service | kill-app
 scripts/ui-agent app-file cat|put|rm PATH
 scripts/ui-agent pohunek ARGS...
@@ -380,8 +380,15 @@ scripts/ui-agent pohunek ARGS...
   found by the title on the row's first line, so a test reaches a
   notification's content intent without coordinates; it names the record when
   there is none, and one whose row does not show the record's title on that
-  line is not found. `permission
-  grant|revoke notifications` runs `pm grant`/`pm revoke` for
+  line is not found. `notification-action ID LABEL [TAG]` presses the centre of
+  the action button whose text is `LABEL` in a row that shows the record's title
+  on its first line, expanding collapsed rows first; the label picks the row when
+  several share the title (the monitoring record and a summary do), so the label
+  must be unique among them, and a label no such row shows fails naming the
+  record and the labels those rows show; rows without any action are reported as
+  such. Nothing scrolls the shade, so a row or an expander below the fold is not
+  reached and fails as if the row showed no actions.
+  `permission grant|revoke notifications` runs `pm grant`/`pm revoke` for
   `android.permission.POST_NOTIFICATIONS`, reads the state back from `dumpsys
   package` and fails when it is not the requested one; a package that does not
   request the permission is refused before the call, because the platform
@@ -404,9 +411,9 @@ scripts/ui-agent pohunek ARGS...
   reachable. Is NetBird connected?" while none is connected), and `app-file cat monitoring.json` reads
   `{"version":1,"enabled":true}`. `background` then leaves the `sockets` connection established, `kill-app` keeps the service, its
   notification and the connection, and `net-drop`/`net-restore` switch the notification text between the counted and the unreachable
-  one within the liveness bound. The notification's action row (`android:id/action0`, "Stop"; tap its centre from `tree` with
-  `podman exec pohunek-ui-agent-slot-N adb -s SERIAL shell input tap X Y`, since `notification-tap` taps the row itself) ends the
-  service, the connection and the switch (`monitoring.json` off). With the switch off, `background` closes the connections as before.
+  one within the liveness bound. The notification's action row (`android:id/action0`, "Stop") is pressed by
+  `notification-action 1 "Stop"`, which ends the service, the connection, the record (`notifications` `[]`) and the switch
+  (`monitoring.json` off). With the switch off, `background` closes the connections as before.
   Revoking the notification permission (`permission revoke notifications`) removes the app's notifications and keeps the service, the
   connections and the switch (`monitoring.json` still on); Settings shows `Settings.monitoringPermission` with the button
   `settings_monitoring_permission_open`, which opens this app's notification settings, and granting it again posts the waiting
