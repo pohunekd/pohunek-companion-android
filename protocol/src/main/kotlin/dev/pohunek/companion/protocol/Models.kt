@@ -199,6 +199,33 @@ data class SessionInfo(
     @SerialName("exit_code") val exitCode: Int? = null,
     /** The initial prompt of a session created with one; absent on a daemon older than v0.44.0 and on a session created without a prompt. */
     @SerialName("initial_input") val initialInput: SessionInitialInput? = null,
+    /**
+     * The attach ownership of the session, carried only by `session.inspect` while any client is attached (#2533); absent from list
+     * rows, stored records, events, and daemons that predate the field.
+     */
+    @SerialName("attach_ownership") val attachOwnership: SessionAttachOwnership? = null,
+)
+
+/** The attach ownership of one session, as `session.inspect` reports it while a client is attached (#2533). */
+@Serializable
+data class SessionAttachOwnership(
+    /** The current owner; absent while the session has none, which [clients] being empty reports. */
+    val owner: SessionAttachClient? = null,
+    /** Every client attached at the snapshot, the owner included. */
+    val clients: List<SessionAttachClient> = emptyList(),
+)
+
+/** One client attached to a session, as `session.inspect` reports it. */
+@Serializable
+data class SessionAttachClient(
+    /** The self-declared stable claim of `session.attach`; absent when the client sent no `client_label`. */
+    @SerialName("client_label") val clientLabel: String? = null,
+    /** Milliseconds since the Unix epoch when the client attached. */
+    @SerialName("since_ms") val sinceMs: Long,
+    /** True for the one client that owns the session's geometry and input. */
+    val owner: Boolean,
+    /** False while a disconnected owner's grace period still runs. */
+    val connected: Boolean,
 )
 
 /** The request origin of a spawned session: the creating [sessionId] and the [daemonId] that launched its runtime. */
