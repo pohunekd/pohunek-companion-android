@@ -7,17 +7,24 @@ import org.junit.Test
 class LiveLoopsTest {
     @Test
     fun `the loops stop only when the app is hidden and monitoring is off`() {
-        assertFalse(liveLoopsRun(appVisible = false, monitoringOn = false))
+        assertFalse(liveLoopsRun(appVisible = false, monitoringOn = false, configAccepted = true))
     }
 
     @Test
     fun `a visible app runs the loops whatever the switch says`() {
-        assertTrue(liveLoopsRun(appVisible = true, monitoringOn = false))
-        assertTrue(liveLoopsRun(appVisible = true, monitoringOn = true))
+        assertTrue(liveLoopsRun(appVisible = true, monitoringOn = false, configAccepted = true))
+        assertTrue(liveLoopsRun(appVisible = true, monitoringOn = true, configAccepted = true))
     }
 
     @Test
     fun `monitoring runs the loops with the app hidden`() {
-        assertTrue(liveLoopsRun(appVisible = false, monitoringOn = true))
+        assertTrue(liveLoopsRun(appVisible = false, monitoringOn = true, configAccepted = true))
+    }
+
+    @Test
+    fun `the loops wait for an accepted configuration`() {
+        assertFalse(liveLoopsRun(appVisible = true, monitoringOn = false, configAccepted = false))
+        assertFalse(liveLoopsRun(appVisible = false, monitoringOn = true, configAccepted = false))
+        assertFalse(liveLoopsRun(appVisible = true, monitoringOn = true, configAccepted = false))
     }
 }

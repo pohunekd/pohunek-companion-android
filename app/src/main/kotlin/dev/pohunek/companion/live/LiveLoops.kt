@@ -2,6 +2,8 @@ package dev.pohunek.companion.live
 
 import androidx.lifecycle.Lifecycle
 import dev.pohunek.companion.NetworkMonitor
+import dev.pohunek.companion.config.ConfigState
+import dev.pohunek.companion.config.RuntimeConfig
 import dev.pohunek.companion.core.data.hosts.KnownHosts
 import dev.pohunek.companion.core.domain.live.liveLoopsRun
 import dev.pohunek.companion.demo.DemoMode
@@ -17,14 +19,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Owns the process's live loops: while the app is visible or background monitoring is on, it runs the loops of [hosts] and the
- * [network] monitor, and stops them otherwise. The session list reads the registry the loops fill and never starts or stops them; the
- * monitoring service only asks for them to stay on. The demo graph runs its own registry in-process, so the real loops stay off while
- * the demo is active.
+ * Owns the process's live loops: once the configuration was accepted, while the app is visible or background monitoring is on, it runs
+ * the loops of [hosts] and the [network] monitor, and stops them otherwise. Every consumer behind the loops reads the configuration in
+ * force, so none of them may start while it is invalid. The session list reads the registry the loops fill and never starts or stops
+ * them; the monitoring service only asks for them to stay on. The demo graph runs its own registry in-process, so the real loops stay
+ * off while the demo is active.
  */
 class LiveLoops(
     private val lifecycle: Lifecycle,
     private val monitoringOn: StateFlow<Boolean>,
+    private val runtime: RuntimeConfig,
     private val hosts: KnownHosts,
     private val network: NetworkMonitor,
     private val demo: DemoMode,
@@ -39,8 +43,9 @@ class LiveLoops(
         started = true
         scope.launch {
             val visible = lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
-            combine(visible, monitoringOn, demo.active) { appVisible, monitoring, inDemo ->
-                liveLoopsRun(appVisible && !inDemo, monitoring && !inDemo)
+            val accepted = runtime.state.map { it is ConfigState.Valid }
+            combine(visible, monitoringOn, accepted, demo.active) { appVisible, monitoring, configAccepted, inDemo ->
+                liveLoopsRun(appVisible && !inDemo, monitoring && !inDemo, configAccepted)
             }.distinctUntilChanged().collectLatest { run -> if (run) runLoops() }
         }
     }

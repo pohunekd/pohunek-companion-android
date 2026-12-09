@@ -7,6 +7,8 @@ import android.content.Intent
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import dev.pohunek.companion.config.ConfigState
+import dev.pohunek.companion.config.RuntimeConfig
 import dev.pohunek.companion.core.data.settings.MonitoringStoreException
 import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogField
@@ -22,7 +24,8 @@ import kotlinx.coroutines.launch
 /**
  * Starts and stops [SessionMonitorService] with the switch: the service runs from the first moment the app is visible with the switch
  * on (a process start, or the switch turning on), and is never stopped because the app went hidden. It stops the moment the switch
- * turns off or the demo starts. A start is only made while the app is visible, so no background-start exemption is needed.
+ * turns off, the demo starts or the configuration stops being accepted. A start is only made while the app is visible, so no
+ * background-start exemption is needed.
  *
  * A refused start turns the switch off, so every screen shows monitoring as not running: it is logged, never thrown. A missing
  * notification permission does not stop the service: the platform only hides its notifications, and Settings says they are off.
@@ -31,6 +34,7 @@ class MonitoringServiceController(
     private val context: Context,
     private val monitoring: MonitoringSetting,
     private val demo: DemoMode,
+    private val runtime: RuntimeConfig,
     private val lifecycle: Lifecycle,
     private val log: AppLog,
 ) {
@@ -43,14 +47,16 @@ class MonitoringServiceController(
         if (started) return
         started = true
         val visible = lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
+        val accepted = runtime.state.map { it is ConfigState.Valid }
         scope.launch {
-            combine(monitoring.on, demo.active, visible) { on, inDemo, appVisible -> Start(on && !inDemo, appVisible) }
-                .collect { (want, appVisible) ->
-                    when {
-                        !want -> stopService()
-                        appVisible -> startService()
-                    }
+            combine(monitoring.on, demo.active, visible, accepted) { on, inDemo, appVisible, configAccepted ->
+                Start(on && !inDemo && configAccepted, appVisible)
+            }.collect { (want, appVisible) ->
+                when {
+                    !want -> stopService()
+                    appVisible -> startService()
                 }
+            }
         }
     }
 

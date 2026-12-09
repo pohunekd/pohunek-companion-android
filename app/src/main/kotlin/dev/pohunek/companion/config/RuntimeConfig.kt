@@ -59,7 +59,10 @@ class RuntimeConfig(resources: Resources, private val store: SettingsStore) {
     /** The valid configurations over time; the app is only shown while one exists. */
     val configs: Flow<AppConfig> get() = state.filterIsInstance<ConfigState.Valid>().map { it.config }
 
-    /** The configuration in force. Called only after the start-up check accepted the configuration, which stays valid from then on. */
+    /**
+     * The configuration in force. Called only after the start-up check accepted the configuration, which stays valid from then on: the
+     * live loops and the monitoring service start on nothing else, and the screens are shown only while it is valid.
+     */
     fun current(): AppConfig = (mutableState.value as? ConfigState.Valid)?.config ?: error("the configuration is read only after it was accepted")
 
     /** The default of [tunable] in `config.xml`. */
