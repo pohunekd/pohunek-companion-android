@@ -33,6 +33,11 @@ class AttachWireTest {
             """{"v":{"minimum":5,"maximum":5},"id":"r3","method":"session.resize","params":{"session_id":"s-1","cols":100,"rows":30}}""",
             Requests.sessionResize("r3", "s-1", TerminalDimensions(100, 30)).toLine(),
         )
+        // An attributed resize carries the attach stream so the daemon can refuse it when that stream is only a viewer.
+        assertEquals(
+            """{"v":{"minimum":5,"maximum":5},"id":"r7","method":"session.resize","params":{"session_id":"s-1","cols":100,"rows":30,"attach":"a-1"}}""",
+            Requests.sessionResize("r7", "s-1", TerminalDimensions(100, 30), attach = "a-1").toLine(),
+        )
         assertEquals(
             """{"v":{"minimum":5,"maximum":5},"id":"r4","method":"session.detach","params":{"stream_id":"a-1"}}""",
             Requests.sessionDetach("r4", "a-1").toLine(),
@@ -48,12 +53,35 @@ class AttachWireTest {
     @Test
     fun `attach and detach results decode`() {
         assertEquals(SessionAttachResult("a-1"), Wire.json.decodeFromString(SessionAttachResult.serializer(), """{"stream_id":"a-1"}"""))
+        assertEquals(
+            SessionAttachResult("a-1", isOwner = true),
+            Wire.json.decodeFromString(SessionAttachResult.serializer(), """{"stream_id":"a-1","is_owner":true}"""),
+        )
         assertEquals(SessionDetachResult(true), Wire.json.decodeFromString(SessionDetachResult.serializer(), """{"detached":true}"""))
         val failed = Wire.json.decodeFromString(
             SessionDetachResult.serializer(),
             """{"detached":false,"error":{"class":"runtime","code":"worker_attach_stream_failed","msg":"stream failed"}}""",
         )
         assertEquals("worker_attach_stream_failed", failed.error?.code)
+    }
+
+    @Test
+    fun `session inspect takes the bare session id and answers the attach ownership`() {
+        assertEquals(
+            """{"v":{"minimum":5,"maximum":5},"id":"r8","method":"session.inspect","params":"s-1"}""",
+            Requests.sessionInspect("r8", "s-1").toLine(),
+        )
+        val ownership = Wire.json.decodeFromString(
+            SessionAttachOwnership.serializer(),
+            """{"owner":{"client_label":"cli-1400","since_ms":1733,"owner":true,"connected":true},"clients":[""" +
+                """{"client_label":"cli-1400","since_ms":1733,"owner":true,"connected":true},""" +
+                """{"since_ms":1734,"owner":false,"connected":true}]}""",
+        )
+        assertEquals("cli-1400", ownership.owner?.clientLabel)
+        assertTrue(ownership.owner?.owner == true)
+        assertEquals(listOf(true, false), ownership.clients.map { it.owner })
+        assertNull(ownership.clients[1].clientLabel)
+        assertEquals(1734L, ownership.clients[1].sinceMs)
     }
 
     @Test
