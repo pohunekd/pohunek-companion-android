@@ -156,10 +156,11 @@ class LayoutRepository(private val store: LayoutStore, private val log: AppLog) 
     }
 
     /**
-     * Forgets that the owner removed [route], which is configured again, so that its next list places its sessions anew. The value
-     * is true when the route was remembered as removed.
+     * Forgets that the owner removed [route], which is configured again, so that its next list places its sessions anew.
      */
-    suspend fun forgetRemoval(route: HostRoute): Boolean = mutex.withLock { removed.remove(route.toString()) }
+    suspend fun forgetRemoval(route: HostRoute) {
+        mutex.withLock { removed.remove(route.toString()) }
+    }
 
     /**
      * Places the sessions of [facts] by their group value; see [Layout.applyGroupValues]. Call it after [reconcile] of the same list;
