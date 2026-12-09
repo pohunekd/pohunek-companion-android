@@ -42,16 +42,18 @@ for tool in curl mktemp sed; do
   command -v "$tool" >/dev/null || die "$tool is not installed"
 done
 
-# One entry per repository shorthand in settings.gradle.kts: the shorthand, the
-# base URL Gradle resolves it to, the group filter it declares (empty: none), and
-# that filter in words. The table must cover every repository the pluginManagement
-# block declares: an entry the block does not declare, and a repository it declares
-# by URL or as a shorthand the table lacks, both mean this report would miss a
-# repository, so the two checks below say so instead of passing silently.
+# One entry per repository shorthand in settings.gradle.kts: the shorthand and the
+# base URL Gradle resolves it to. A group filter applies only where the block
+# declares one, and its patterns are read from settings.gradle.kts itself
+# (group_offered), because a copy of them in this file drifts from the build (#380).
+# The table must cover every repository the pluginManagement block declares: an
+# entry the block does not declare, and a repository it declares by URL or as a
+# shorthand the table lacks, both mean this report would miss a repository, so the
+# two checks below say so instead of passing silently.
 repositories=(
-  "google;https://dl.google.com/dl/android/maven2;^(com\.android|com\.google|androidx)\.;com.android.*, com.google.* or androidx.*"
-  "mavenCentral;https://repo.maven.apache.org/maven2;;"
-  "gradlePluginPortal;https://plugins.gradle.org/m2;;"
+  "google;https://dl.google.com/dl/android/maven2"
+  "mavenCentral;https://repo.maven.apache.org/maven2"
+  "gradlePluginPortal;https://plugins.gradle.org/m2"
 )
 
 # Both checks read the block, not the whole file: settings.gradle.kts declares
@@ -60,6 +62,78 @@ repositories=(
 plugin_management="$(sed -n '/^pluginManagement[[:space:]]*{/,/^}/p' "$settings")"
 [ -n "$plugin_management" ] || die "$settings declares no pluginManagement block"
 declared() { grep -Eq "^[[:space:]]*$1[[:space:]]*(\(|\{)" <<<"$plugin_management"; }
+
+# google()'s group filters, as Gradle applies them: the whole group id matches one of
+# the includeGroupByRegex patterns (Gradle matches the id, so `androidx.*` covers the
+# group `androidx` and `com.android.*` covers `com.androidx`), or equals one of the
+# includeGroup values. The patterns come from settings.gradle.kts, read here rather
+# than copied, so the report cannot claim a repository is skipped that Gradle asks.
+# One repository's block in the pluginManagement text, braces counted, so a
+# content block inside it does not end the range.
+repository_block() {
+  awk -v name="$1" '
+    !inside && $0 ~ ("^[[:space:]]*" name "[[:space:]]*\\{") { inside = 1 }
+    inside {
+      line = $0
+      depth += gsub(/\{/, "{", line) - gsub(/\}/, "}", line)
+      print
+      if (depth == 0) inside = 0
+    }
+  ' <<<"$plugin_management"
+}
+
+google_block="$(repository_block google)"
+mapfile -t google_regexes < <(sed -n -E 's/.*includeGroupByRegex\("([^"]*)"\).*/\1/p' <<<"$google_block")
+mapfile -t google_groups < <(sed -n -E 's/.*includeGroup\("([^"]*)"\).*/\1/p' <<<"$google_block")
+for index in "${!google_regexes[@]}"; do
+  # A Kotlin string literal escapes a regex backslash, so `\\.` in the file is `\.`.
+  google_regexes[index]="${google_regexes[index]//\\\\/\\}"
+done
+if grep -Ev '^[[:space:]]*$|google[[:space:]]*\{|^[[:space:]]*content[[:space:]]*\{|^[[:space:]]*includeGroup(ByRegex)?\(".*"\)[[:space:]]*$|^[[:space:]]*\}' <<<"$google_block" >/dev/null; then
+  echo "repository-check: google() declares a content filter this report cannot represent; extend the script" >&2
+fi
+
+# A group filter on any other repository would be ignored here, so this report
+# would ask a repository Gradle never asks. Say so instead of printing an answer
+# that means nothing.
+for entry in "${repositories[@]}"; do
+  IFS=';' read -r name _ <<<"$entry"
+  [ "$name" = "google" ] && continue
+  if grep -Eq '^[[:space:]]*(include|exclude)Group' <<<"$(repository_block "$name")"; then
+    echo "repository-check: $name() filters by group, which this report does not apply; extend the script" >&2
+  fi
+done
+
+group_offered() {
+  local name="$1" group="$2" pattern exact
+  [ "$name" = "google" ] || return 0
+  # google() with no content filter is asked for every group, as Gradle does.
+  [ "${#google_regexes[@]}" -eq 0 ] && [ "${#google_groups[@]}" -eq 0 ] && return 0
+  for exact in "${google_groups[@]}"; do
+    [ "$group" = "$exact" ] && return 0
+  done
+  for pattern in "${google_regexes[@]}"; do
+    [[ "$group" =~ ^($pattern)$ ]] && return 0
+  done
+  return 1
+}
+
+# What google() asks for, in words: the patterns and groups read above.
+google_filter_note() {
+  local -a words=("${google_regexes[@]}")
+  local exact index out=""
+  for exact in "${google_groups[@]}"; do words+=("$exact"); done
+  for index in "${!words[@]}"; do
+    if [ "$index" -eq 0 ]; then
+      out="${words[$index]}"
+    elif [ "$index" -eq "$(( ${#words[@]} - 1 ))" ]; then
+      out="$out or ${words[$index]}"
+    else
+      out="$out, ${words[$index]}"
+    fi
+  done
+  printf '%s' "$out"
+}
 
 for entry in "${repositories[@]}"; do
   IFS=';' read -r name _ <<<"$entry"
@@ -78,11 +152,11 @@ for coordinate in "$@"; do
   path="${group//.//}/$artifact/$version/$artifact-$version.pom"
   echo "$coordinate"
   for entry in "${repositories[@]}"; do
-    IFS=';' read -r name url filter filters <<<"$entry"
+    IFS=';' read -r name url <<<"$entry"
     declared "$name" || continue
     label="$name()"
-    if [ -n "$filter" ] && [[ ! "$group" =~ $filter ]]; then
-      printf '  %-22s skipped, settings.gradle.kts asks it for %s\n' "$label" "$filters"
+    if ! group_offered "$name" "$group"; then
+      printf '  %-22s skipped, settings.gradle.kts asks it for %s\n' "$label" "$(google_filter_note)"
       continue
     fi
     error="$(mktemp)"

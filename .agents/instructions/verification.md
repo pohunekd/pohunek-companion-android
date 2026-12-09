@@ -19,8 +19,14 @@ repository of `settings.gradle.kts` answered for that plugin
 (`scripts/repository-check`: the HTTP status, or the DNS or connection error),
 once per run. A formatting failure is fixed with `scripts/dev ./gradlew spotlessApply`.
 
-CI runs the same set in the same container image, so a green local run is the
-expected predictor of a green PR. Run it on the final revision before every push
+CI runs the same set in the same container image, so a green local run predicts
+the same gates green in the PR for everything both runs share. It does not
+predict resolution against a cold cache: the local run reuses the warm shared
+Gradle cache (the podman volume `pohunek-companion-android-gradle`), while `ci`
+starts from an empty volume, so a plugin or dependency that only a cache entry
+resolves fails there alone (measured in #368: a warm-cache
+`scripts/dev --no-network scripts/gates` exits 0 in 11 s). Read the `ci` run as
+the last word; still run `scripts/gates` on the final revision before every push
 and report each gate's real result. Never report a gate as passed when it was
 skipped or its output was cut off.
 
