@@ -13,21 +13,27 @@ each with its own exit code:
 6. `scripts/check-fastlane` (the F-Droid store listing in `fastlane/`)
 
 Every gate runs even when an earlier one fails. The script prints one result per
-gate (`passed` or `failed (exit N)`, and `plugin repository` when the failure was
-a repository and not the build) and exits non-zero if any failed. A gate that
-fails because a Gradle plugin does not resolve also prints what each plugin
-repository of `settings.gradle.kts` answered for that plugin
-(`scripts/repository-check`: the HTTP status, or the DNS or connection error),
-once per pass. When nothing but such repository failures failed the run, the
-script runs those gates again, `gates_repository_retries` times
-(`config/dev.toml`, 2 by default): the plugin marker and the artifact behind it
-are pure network reads, and a rate limit (HTTP 429, #382) or a short outage
-outlives the Gradle retry budget of `gradle.properties`. An immediate second pass
-meets the same 429, so each retry waits first — `gates_repository_retry_wait_secs`
-(60 by default), doubling per retry and capped at 600 s. That cannot hide a real
-failure, because a missing artifact or a build error repeats and only gates that
-failed on a repository are retried. A formatting failure is fixed with
-`scripts/dev ./gradlew spotlessApply`.
+gate (`passed` or `failed (exit N)`, plus `plugin repository`, `module repository`
+or `plugin and module repositories` when the failure was a repository and not the
+build) and exits non-zero if any failed. A gate that fails because a Gradle plugin
+or a module dependency does not resolve also prints what each repository of the
+block that resolves it answered for that coordinate (`scripts/repository-check`:
+the HTTP status, or the DNS or connection error), once per pass and after all its
+gates: the plugin repositories of `pluginManagement` for a plugin coordinate, the
+dependency repositories of `dependencyResolutionManagement` for a module one, each
+against its own `google()` group filter. When nothing but such repository failures
+failed the run, the script runs those gates again, `gates_repository_retries`
+times (`config/dev.toml`, 2 by default): a plugin marker, a module's metadata and
+the artifact files behind them are pure network reads, and a rate limit (HTTP 429,
+#382, #386) or a short outage outlives the Gradle retry budget of
+`gradle.properties`. An immediate second pass meets the same 429, so each retry
+waits first — `gates_repository_retry_wait_secs` (60 by default), doubling per
+retry and capped at 600 s. That cannot hide a real failure, because a missing
+module or a build error repeats. A plugin marker is labelled even when no
+repository has it, as Gradle prints the same sentence for a throttled lookup and
+for a plugin that does not exist, so the report above is what tells the two apart
+(#368, #386). A formatting failure is fixed with `scripts/dev ./gradlew
+spotlessApply`.
 
 CI runs the same set in the same container image, so a green local run predicts
 the same gates green in the PR for everything both runs share. `ci` also restores
@@ -46,8 +52,7 @@ cache entry resolves passes alone (measured in #368: a warm-cache
 `scripts/dev --no-network scripts/gates` exits 0 in 11 s). A changed dependency
 misses the exact key and the `gradle-home-` prefix turns that into a partial hit,
 so only the changed artifacts are downloaded; the retry above covers a rate limit
-of the plugin resolution among them, and a rate-limited *module* download is
-covered by the cache alone (a cache key miss is what exposes it, #386). Read the
+among them, whether the artifact belongs to a plugin or to a module dependency. Read the
 `ci` run as the last word; still run `scripts/gates` on the final revision before
 every push and report each gate's real result. Never report a gate as passed when
 it was skipped or its output was cut off.
