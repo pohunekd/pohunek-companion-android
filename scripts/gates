@@ -87,8 +87,8 @@ declare -A gate_exit=()
 
 # What each repository of the block that resolves a failed coordinate answered, once
 # per pass and after all its gates, so the report carries every coordinate the pass
-# failed on -- the lists are cleared at the start of every retry pass.
-declare -A repository_answer=()
+# failed on -- the lists are cleared at the start of every retry pass (the array
+# itself lives in scripts/gates-matchers).
 report_repositories() {
   local -a arguments=()
   [ "${#failed_plugin_coordinates[@]}" -eq 0 ] || arguments+=(--plugins "${failed_plugin_coordinates[@]}")
