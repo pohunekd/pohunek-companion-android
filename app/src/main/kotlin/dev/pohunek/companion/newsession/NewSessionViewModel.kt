@@ -170,20 +170,14 @@ class NewSessionViewModel(
      * Only a lookup that found nothing makes the form editable again; a failed lookup keeps the outcome unknown.
      */
     private suspend fun resolve(route: HostRoute, launchKey: String, refusal: String?) {
-        val lookup = newSessions.lookupLaunch(route, launchKey)
-        when (val resolution = resolveCreate(lookup)) {
-            is CreateResolution.Created -> settle(CreateNotice.ResolvedCreated(resolution.sessionId), unconfirmed = true)
-            CreateResolution.NotCreated -> if (refusal != null) {
-                settle(CreateNotice.Refused(refusal), unconfirmed = false)
-            } else {
-                settle(CreateNotice.NotCreated, unconfirmed = false)
-            }
-            is CreateResolution.Unknown -> if (refusal != null) {
-                settle(CreateNotice.RefusedMaybeCreated(refusal), unconfirmed = true)
-            } else {
-                settle(CreateNotice.ResolutionUnknown(resolution.detail), unconfirmed = true)
-            }
+        val resolution = resolveCreate(newSessions.lookupLaunch(route, launchKey))
+        val editable = resolution.reopensForm
+        val notice = when (resolution) {
+            is CreateResolution.Created -> CreateNotice.ResolvedCreated(resolution.sessionId)
+            CreateResolution.NotCreated -> refusal?.let(CreateNotice::Refused) ?: CreateNotice.NotCreated
+            is CreateResolution.Unknown -> refusal?.let(CreateNotice::RefusedMaybeCreated) ?: CreateNotice.ResolutionUnknown(resolution.detail)
         }
+        settle(notice, unconfirmed = !editable)
     }
 
     private fun created(route: HostRoute, outcome: CreateOutcome.Created) {

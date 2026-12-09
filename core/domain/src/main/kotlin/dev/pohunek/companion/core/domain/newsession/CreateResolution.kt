@@ -27,6 +27,12 @@ sealed interface CreateResolution {
 
     /** The lookup could not answer; the outcome stays unknown and the form must not resend. [detail] is cleaned for display. */
     data class Unknown(val detail: String) : CreateResolution
+
+    /**
+     * Whether the form may be submitted again: only a lookup that found nothing proves the create did not happen. A recorded session
+     * and an unknown outcome both keep Create disabled, so that it is never created twice.
+     */
+    val reopensForm: Boolean get() = this is NotCreated
 }
 
 /**

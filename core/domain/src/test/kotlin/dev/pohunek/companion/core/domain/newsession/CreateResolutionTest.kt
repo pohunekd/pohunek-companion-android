@@ -1,7 +1,9 @@
 package dev.pohunek.companion.core.domain.newsession
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -21,6 +23,13 @@ class CreateResolutionTest {
     @Test
     fun `a failed lookup leaves the outcome unknown with the cleaned text`() {
         assertEquals(CreateResolution.Unknown("the host is unreachable"), resolveCreate(LaunchLookup.Failed("the host is unreachable")))
+    }
+
+    @Test
+    fun `only a lookup that found nothing reopens the form`() {
+        assertTrue(CreateResolution.NotCreated.reopensForm)
+        assertFalse(CreateResolution.Created("s-7").reopensForm)
+        assertFalse(CreateResolution.Unknown("the host is unreachable").reopensForm)
     }
 
     @Test
