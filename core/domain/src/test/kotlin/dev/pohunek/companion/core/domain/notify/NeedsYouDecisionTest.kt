@@ -114,8 +114,41 @@ class NeedsYouDecisionTest {
     }
 
     @Test
+    fun `a dismissed notification survives its host going away`() {
+        val away = needsYouTold(listed = emptyList(), active = emptyList(), told = listOf(first), staleHosts = setOf(first.key.host))
+        assertEquals(listOf(first), away)
+        // The first seed after the reconnect finds the same wait, so the owner is not told again.
+        val back = needsYouTold(listed = listOf(first), active = emptyList(), told = away)
+        assertEquals(listOf(first), back)
+        assertEquals(emptyList<NeedsYouAction>(), needsYouChanges(listed = listOf(first), posted = back))
+        // A later wait of the session alerts again, and a wait that is over is forgotten.
+        val later = notice("one", waiting = "2026-01-01T10:00:00Z")
+        assertEquals(emptyList<NeedsYouNotice>(), needsYouTold(listed = listOf(later), active = emptyList(), told = back))
+        assertEquals(emptyList<NeedsYouNotice>(), needsYouTold(listed = emptyList(), active = emptyList(), told = back))
+    }
+
+    @Test
+    fun `a wait hidden by the open terminal comes back silently and only once`() {
+        // Cancelling for the open terminal remembers the wait, so leaving it restores the notification without an alert.
+        val hidden = needsYouHushed(listOf(first), listOf(NeedsYouAction.Cancel(first.key)), visible = setOf(first.key))
+        assertEquals(setOf(first.key), hidden)
+        assertEquals(listOf(NeedsYouAction.Restore(first)), needsYouChanges(listed = listOf(first), posted = emptyList(), hushed = hidden))
+        assertEquals(emptySet<SessionKey>(), needsYouHushed(listOf(first), listOf(NeedsYouAction.Restore(first)), visible = emptySet(), hushed = hidden))
+        assertEquals(emptyList<NeedsYouAction>(), needsYouChanges(listed = listOf(first), posted = listOf(first), hushed = emptySet()))
+    }
+
+    @Test
+    fun `a hidden wait that stops waiting is forgotten`() {
+        val hidden = needsYouHushed(listOf(first), listOf(NeedsYouAction.Cancel(first.key)), visible = setOf(first.key))
+        assertEquals(emptySet<SessionKey>(), needsYouHushed(emptyList(), emptyList(), visible = emptySet(), hushed = hidden))
+        // A wait cancelled because the session stopped waiting is no hidden notification, so it posts with an alert next time.
+        assertEquals(emptySet<SessionKey>(), needsYouHushed(listOf(first), listOf(NeedsYouAction.Cancel(first.key)), visible = emptySet()))
+    }
+
+    @Test
     fun `what was told about follows the applied actions`() {
         assertEquals(listOf(first), needsYouRemembered(emptyList(), listOf(NeedsYouAction.Post(first))))
+        assertEquals(listOf(first), needsYouRemembered(emptyList(), listOf(NeedsYouAction.Restore(first))))
         assertEquals(listOf(second), needsYouRemembered(listOf(first, second), listOf(NeedsYouAction.Cancel(first.key))))
         val renamed = notice("one", title = "new name")
         assertEquals(listOf(renamed), needsYouRemembered(listOf(first), listOf(NeedsYouAction.Update(renamed))))

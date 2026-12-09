@@ -64,8 +64,9 @@ class NeedsYouNotifier(private val context: Context) {
         try {
             for (action in actions) {
                 when (action) {
-                    is NeedsYouAction.Post -> show(action.notice)
-                    is NeedsYouAction.Update -> show(action.notice)
+                    is NeedsYouAction.Post -> show(action.notice, alert = true)
+                    is NeedsYouAction.Update -> show(action.notice, alert = false)
+                    is NeedsYouAction.Restore -> show(action.notice, alert = false)
                     is NeedsYouAction.Cancel -> NotificationManagerCompat.from(context).cancel(tag(action.key), NOTICE_ID)
                 }
             }
@@ -86,9 +87,12 @@ class NeedsYouNotifier(private val context: Context) {
 
     // The check is [MonitoringNotifier.allowed], which lint does not follow into this method; [apply] catches a SecurityException too.
     @SuppressLint("MissingPermission")
-    private fun show(notice: NeedsYouNotice) {
+    private fun show(notice: NeedsYouNotice, alert: Boolean) {
         if (!MonitoringNotifier.allowed(context)) return
-        NotificationManagerCompat.from(context).notify(tag(notice.key), NOTICE_ID, notification(notice))
+        val manager = NotificationManagerCompat.from(context)
+        // The flag below silences a repost of the same tag, so a wait that must alert drops the standing notification first.
+        if (alert) manager.cancel(tag(notice.key), NOTICE_ID)
+        manager.notify(tag(notice.key), NOTICE_ID, notification(notice, alert))
     }
 
     /** The group summary counts the waiting sessions and stays silent: the per-session notification already alerted. One alone needs no summary. */
@@ -111,11 +115,12 @@ class NeedsYouNotifier(private val context: Context) {
         manager.notify(SUMMARY_TAG, SUMMARY_ID, summary)
     }
 
-    private fun notification(notice: NeedsYouNotice): Notification = base(notice.title)
+    private fun notification(notice: NeedsYouNotice, alert: Boolean): Notification = base(notice.title)
         .setContentText(notice.text)
         .setGroup(GROUP)
         .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
         .setOnlyAlertOnce(true)
+        .setSilent(!alert)
         // The public version is what the lock screen shows and what an app that reads notifications without the permission sees.
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setPublicVersion(base(context.getString(R.string.needs_you_notification_title)).build())

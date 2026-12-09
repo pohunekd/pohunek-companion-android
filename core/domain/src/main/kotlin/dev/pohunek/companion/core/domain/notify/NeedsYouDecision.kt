@@ -34,6 +34,9 @@ sealed interface NeedsYouAction {
     /** The same wait is posted, but its texts changed: replace it silently. */
     data class Update(val notice: NeedsYouNotice) : NeedsYouAction
 
+    /** The owner was told about this wait and hid the notification by opening the terminal: post it again silently. */
+    data class Restore(val notice: NeedsYouNotice) : NeedsYouAction
+
     /** The wait is over, the session or its host is gone, or the owner is looking at the terminal. */
     data class Cancel(val key: SessionKey) : NeedsYouAction
 }
@@ -48,13 +51,15 @@ sealed interface NeedsYouAction {
  *
  * A session that enters the listing posts once. A re-seed, a reconnect, a restarted service or a host that was away never alerts
  * again for a wait the owner was already told about: the posted wait is the same session key and the same [NeedsYouNotice.waitingSince].
- * A later wait of the same session posts, so it alerts again.
+ * A later wait of the same session posts, so it alerts again. A wait the owner hid by opening the terminal ([hushed], see
+ * [needsYouHushed]) comes back silently once the terminal is closed.
  */
 fun needsYouChanges(
     listed: List<NeedsYouNotice>,
     posted: List<NeedsYouNotice>,
     staleHosts: Set<String> = emptySet(),
     visible: Set<SessionKey> = emptySet(),
+    hushed: Set<SessionKey> = emptySet(),
 ): List<NeedsYouAction> {
     val postedByKey = posted.associateBy { it.key }
     val listedKeys = listed.mapTo(HashSet()) { it.key }
@@ -63,7 +68,7 @@ fun needsYouChanges(
         if (notice.key.host in staleHosts || notice.key in visible) continue
         val shown = postedByKey[notice.key]
         when {
-            shown == null -> actions += NeedsYouAction.Post(notice)
+            shown == null -> actions += if (notice.key in hushed) NeedsYouAction.Restore(notice) else NeedsYouAction.Post(notice)
             !shown.sameWaitAs(notice) -> actions += NeedsYouAction.Post(notice)
             !shown.sameContentAs(notice) -> actions += NeedsYouAction.Update(notice)
         }
@@ -78,11 +83,19 @@ fun needsYouChanges(
 /**
  * What the owner was already told about: the notifications the phone shows now ([active]) plus those of [told] the owner dismissed,
  * as long as their session still waits for the same wait. A dismissed notification is on no screen any more, so without this memory
- * every pass would post the same wait again and alert again; a session that waits anew or stops waiting drops out of it.
+ * every pass would post the same wait again and alert again; a session that waits anew or stops waiting drops out of it. A host that
+ * is not connected ([staleHosts]) keeps its dismissed waits, because its listing is out of date, not their wait.
  */
-fun needsYouTold(listed: List<NeedsYouNotice>, active: List<NeedsYouNotice>, told: List<NeedsYouNotice>): List<NeedsYouNotice> {
+fun needsYouTold(
+    listed: List<NeedsYouNotice>,
+    active: List<NeedsYouNotice>,
+    told: List<NeedsYouNotice>,
+    staleHosts: Set<String> = emptySet(),
+): List<NeedsYouNotice> {
     val shown = active.associateBy { it.key }
-    val dismissed = told.filter { old -> old.key !in shown && listed.any { it.key == old.key && it.sameWaitAs(old) } }
+    val dismissed = told.filter { old ->
+        old.key !in shown && (old.key.host in staleHosts || listed.any { it.key == old.key && it.sameWaitAs(old) })
+    }
     return shown.values + dismissed
 }
 
@@ -93,8 +106,34 @@ fun needsYouRemembered(told: List<NeedsYouNotice>, actions: List<NeedsYouAction>
         when (action) {
             is NeedsYouAction.Post -> next[action.notice.key] = action.notice
             is NeedsYouAction.Update -> next[action.notice.key] = action.notice
+            is NeedsYouAction.Restore -> next[action.notice.key] = action.notice
             is NeedsYouAction.Cancel -> next.remove(action.key)
         }
     }
     return next.values.toList()
+}
+
+/**
+ * The waits the owner hid by opening their terminal: a notification cancelled because its session is [visible] comes back silently
+ * once that session's terminal is closed, because the owner was already told about the wait it stands for. A wait that is posted,
+ * restored or no longer listed for another reason leaves the set, so it cannot linger for a session that stopped waiting.
+ */
+fun needsYouHushed(
+    listed: List<NeedsYouNotice>,
+    actions: List<NeedsYouAction>,
+    visible: Set<SessionKey>,
+    hushed: Set<SessionKey> = emptySet(),
+): Set<SessionKey> {
+    val next = hushed.toMutableSet()
+    for (action in actions) {
+        when (action) {
+            is NeedsYouAction.Post -> next.remove(action.notice.key)
+            is NeedsYouAction.Update -> next.remove(action.notice.key)
+            is NeedsYouAction.Restore -> next.remove(action.notice.key)
+            is NeedsYouAction.Cancel -> if (action.key in visible) next.add(action.key) else next.remove(action.key)
+        }
+    }
+    val listedKeys = listed.mapTo(HashSet()) { it.key }
+    next.retainAll(listedKeys)
+    return next
 }

@@ -15,6 +15,7 @@ import dev.pohunek.companion.core.domain.log.debug
 import dev.pohunek.companion.core.domain.notify.NeedsYouAction
 import dev.pohunek.companion.core.domain.notify.NeedsYouNotice
 import dev.pohunek.companion.core.domain.notify.needsYouChanges
+import dev.pohunek.companion.core.domain.notify.needsYouHushed
 import dev.pohunek.companion.core.domain.notify.needsYouRemembered
 import dev.pohunek.companion.core.domain.notify.needsYouTold
 import dev.pohunek.companion.core.domain.sessions.HostLink
@@ -51,11 +52,18 @@ class NeedsYouMonitor(
     /** The waits the owner was already told about, including the ones the owner dismissed; see [needsYouTold]. */
     private var told = emptyList<NeedsYouNotice>()
 
+    /** The waits the owner hid by opening their terminal, which come back silently once it is closed; see [needsYouHushed]. */
+    private var hushed = emptySet<SessionKey>()
+
     /** How many sessions need the owner now, for the notification of the monitoring service itself. */
     val waiting: StateFlow<Int> get() = waitingCount
 
     /** Runs until cancelled: every change of a feed, a host name, the open terminal or the app's visibility is one pass. */
     suspend fun run() {
+        // The service clears the posted notifications when it stops, so a run that starts now remembers none of them.
+        told = emptyList()
+        hushed = emptySet()
+        waitingCount.value = 0
         val appVisible = lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
         combine(registry.state, hosts.state, open.open, appVisible) { feeds, known, openKey, visible ->
             Pass(feeds, (known as? HostsState.Loaded)?.hosts.orEmpty().associate { it.route to it.label }, openKey.takeIf { visible })
@@ -74,10 +82,11 @@ class NeedsYouMonitor(
         val listed = listing.needsYou.map(texts::notice)
         // What the phone shows can be less than what the owner was told, because a notification can be dismissed.
         val active = notifier.posted()
-        val remembered = needsYouTold(listed, active, told)
-        val actions = needsYouChanges(listed, remembered, silent, visible)
+        val remembered = needsYouTold(listed, active, told, silent)
+        val actions = needsYouChanges(listed, remembered, silent, visible, hushed)
         val shown = notifier.apply(actions, waiting = needsYouRemembered(remembered, actions).size)
         told = if (shown) needsYouRemembered(remembered, actions) else active
+        hushed = if (shown) needsYouHushed(listed, actions, visible, hushed) else hushed
         waitingCount.value = listing.needsYou.size
         if (actions.isNotEmpty()) log.debug("needs_you.apply", actions.byType(withShown = shown))
     }
@@ -88,6 +97,7 @@ class NeedsYouMonitor(
     private fun List<NeedsYouAction>.byType(withShown: Boolean): List<LogField> = listOfNotNull(
         LogField.number("posted", count { it is NeedsYouAction.Post }.toLong()),
         LogField.number("updated", count { it is NeedsYouAction.Update }.toLong()),
+        LogField.number("restored", count { it is NeedsYouAction.Restore }.toLong()),
         LogField.number("cancelled", count { it is NeedsYouAction.Cancel }.toLong()),
         // Without the notification permission the decision stands but the phone shows none of it.
         LogField.state("no_permission").takeUnless { withShown },
