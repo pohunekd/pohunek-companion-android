@@ -223,7 +223,14 @@ fun settleSelection(form: NewSessionForm, choices: NewSessionChoices): NewSessio
  * [groupName] is written as the session's `companion.group`, so the session is created in that group. The `agent_options`
  * carry only the picks that differ from the defaults, and only for options [choices] reports (it holds none for a host without support).
  */
-fun sessionNewParams(form: NewSessionForm, cols: Int, rows: Int, launchKey: String, groupName: String? = null, choices: NewSessionChoices? = null): SessionNewParams? {
+fun sessionNewParams(
+    form: NewSessionForm,
+    cols: Int,
+    rows: Int,
+    launchKey: String,
+    groupName: String? = null,
+    choices: NewSessionChoices? = null,
+): SessionNewParams? {
     val project = form.project ?: return null
     val agent = form.agent ?: return null
     val (branch, baseBranch) = branchOverrides(form)
