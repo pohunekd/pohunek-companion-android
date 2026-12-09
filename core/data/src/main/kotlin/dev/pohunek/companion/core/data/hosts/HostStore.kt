@@ -15,7 +15,12 @@ import java.io.IOException
 
 /** Result of reading the hosts file. An [Unreadable] file is reported and never overwritten. */
 sealed interface HostsLoad {
-    data class Loaded(val hosts: List<ConfiguredHost>) : HostsLoad
+    /**
+     * [removed] holds the routes the owner removed, until a route is configured again. It is written by the same file write as the hosts
+     * it lists, so the two can never disagree: a route is either configured or marked removed. A marked route that the list holds anyway
+     * is not one the owner removed any more.
+     */
+    data class Loaded(val hosts: List<ConfiguredHost>, val removed: Set<String> = emptySet()) : HostsLoad
 
     data class Unreadable(val reason: String) : HostsLoad
 }
@@ -23,8 +28,9 @@ sealed interface HostsLoad {
 /** The hosts file could not be written, or it is unreadable and therefore protected from being replaced. */
 class HostStoreException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+/** A file of [FORMAT_VERSION] or of [LEGACY_VERSION], which has no `removed` list. The JSON omits the list while it is empty. */
 @Serializable
-private data class HostsFile(val version: Int, val hosts: List<StoredHost>)
+private data class HostsFile(val version: Int, val hosts: List<StoredHost>, val removed: List<String> = emptyList())
 
 @Serializable
 private data class StoredHost(val route: String, val label: String? = null)
@@ -36,11 +42,11 @@ private data class StoredHost(val route: String, val label: String? = null)
 class HostStore(private val file: AtomicFile, private val ioDispatcher: CoroutineDispatcher) {
     suspend fun load(): HostsLoad = withContext(ioDispatcher) { read() }
 
-    /** Replaces the stored hosts. */
-    suspend fun save(hosts: List<ConfiguredHost>) {
+    /** Replaces the stored hosts and the routes the owner removed, in one write. */
+    suspend fun save(hosts: List<ConfiguredHost>, removed: Set<String> = emptySet()) {
         withContext(ioDispatcher) {
             (read() as? HostsLoad.Unreadable)?.let { throw HostStoreException("the hosts file is unreadable and is kept as it is: ${it.reason}") }
-            write(HostsFile(FORMAT_VERSION, hosts.map { StoredHost(it.route.toString(), it.label) }))
+            write(HostsFile(FORMAT_VERSION, hosts.map { StoredHost(it.route.toString(), it.label) }, removed.sorted()))
         }
     }
 
@@ -59,9 +65,13 @@ class HostStore(private val file: AtomicFile, private val ioDispatcher: Coroutin
     }
 
     private fun decode(stored: HostsFile): HostsLoad {
-        if (stored.version != FORMAT_VERSION) return HostsLoad.Unreadable("unsupported format version ${stored.version}")
+        val removedAllowed = stored.version == FORMAT_VERSION || (stored.version == LEGACY_VERSION && stored.removed.isEmpty())
+        if (!removedAllowed) return HostsLoad.Unreadable("unsupported format version ${stored.version}")
         val hosts = stored.hosts.map { ConfiguredHost(HostRoute.parse(it.route), it.label) }
-        return hostProblem(hosts)?.let { HostsLoad.Unreadable(it.message) } ?: HostsLoad.Loaded(hosts)
+        // A route the file also configures was not removed, whatever the marker says.
+        val configured = hosts.mapTo(HashSet()) { it.route.toString() }
+        val removed = stored.removed.mapTo(HashSet()) { HostRoute.parse(it).toString() }.minus(configured)
+        return hostProblem(hosts)?.let { HostsLoad.Unreadable(it.message) } ?: HostsLoad.Loaded(hosts, removed)
     }
 
     private fun write(content: HostsFile) {
@@ -80,8 +90,11 @@ class HostStore(private val file: AtomicFile, private val ioDispatcher: Coroutin
     }
 
     private companion object {
-        /** Format of the hosts file, not a tunable. */
-        const val FORMAT_VERSION = 1
+        /** Format of the hosts file, not a tunable: it gains the `removed` list, which only a build that knows the key may read. */
+        const val FORMAT_VERSION = 2
+
+        /** Format of a file that lists hosts only; it is read and written as [FORMAT_VERSION] from now on. */
+        const val LEGACY_VERSION = 1
 
         /** Suffix of the backup file android.util.AtomicFile keeps while writing. */
         const val BACKUP_SUFFIX = ".bak"

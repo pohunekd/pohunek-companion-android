@@ -30,7 +30,12 @@ class KnownHosts(
 ) {
     /** The configured hosts followed by the discovered ones; any state other than loaded is the repository's own. */
     val state: Flow<HostsState> = combine(configured.state, discovery.state) { hosts, found ->
-        if (hosts is HostsState.Loaded) HostsState.Loaded(hosts.hosts + found.peers.map { ConfiguredHost(it.host.route, it.host.label) }) else hosts
+        if (hosts is HostsState.Loaded) HostsState.Loaded(
+            hosts.hosts + found.peers.map {
+                ConfiguredHost(it.host.route, it.host.label)
+            },
+            hosts.removed,
+        ) else hosts
     }
 
     /** The followed hosts: the configured ones, then the discovered peers the latest answer still lists; the ones that left are not offered. */

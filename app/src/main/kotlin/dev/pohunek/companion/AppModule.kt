@@ -80,7 +80,7 @@ val appModule = module {
     single<Clock> { Clock.systemUTC() }
     single { HostsRepository(get(), get()) }
     single { LayoutStore(AtomicFile(File(get<Context>().filesDir, LAYOUT_FILE)), get(ioDispatcher)) }
-    single { LayoutRepository(get(), get()) }
+    single { LayoutRepository(get(), get(), get()) }
     single { RecentProjectsStore(AtomicFile(File(get<Context>().filesDir, RECENT_PROJECTS_FILE)), get(ioDispatcher), get()) }
     single { SettingsStore(AtomicFile(File(get<Context>().filesDir, SETTINGS_FILE)), get(ioDispatcher)) }
     single { MonitoringStore(AtomicFile(File(get<Context>().filesDir, MONITORING_FILE)), get(ioDispatcher)) }
