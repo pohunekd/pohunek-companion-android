@@ -166,7 +166,10 @@ remember_coordinate() {
   local kind="$1" coordinate="$2" member
   case "$kind" in
     plugin)
-      for member in ${failed_plugin_coordinates[@]+"${failed_plugin_coordinates[@]}"}; do
+      # A coordinate an earlier gate's module scan already named is asked of the
+      # dependency block, and its answer would overwrite the plugin one.
+      for member in ${failed_plugin_coordinates[@]+"${failed_plugin_coordinates[@]}"} \
+        ${failed_module_coordinates[@]+"${failed_module_coordinates[@]}"}; do
         [ "$member" = "$coordinate" ] && return 0
       done
       failed_plugin_coordinates+=("$coordinate")
@@ -185,9 +188,10 @@ remember_coordinate() {
 
 # What each repository of the block that resolves a failed coordinate answered, once
 # per pass and after all its gates, so the report carries every coordinate the pass
-# failed on: Gradle names the repositories it searched but not what they answered
-# (#368). A module coordinate is asked of the dependency repositories and a plugin
-# coordinate of the plugin repositories, because each block declares its own.
+# failed on -- the lists are cleared at the start of every retry pass: Gradle names
+# the repositories it searched but not what they answered (#368). A module
+# coordinate is asked of the dependency repositories and a plugin coordinate of the
+# plugin repositories, because each block declares its own.
 #
 # The report also carries one `answer` line per coordinate (see
 # scripts/repository-check), and that is what decide_marker_failures reads: the
@@ -313,6 +317,10 @@ while [ "$attempt" -lt "$repository_retries" ] && [ "${#retry_names[@]}" -gt 0 ]
   [ "$wait_secs" -le 600 ] || wait_secs=600
   echo "== retry $attempt of $repository_retries after $wait_secs s: ${retry_names[*]} failed on a repository" >&2
   [ "$wait_secs" -eq 0 ] || sleep "$wait_secs"
+  # The pass reports what it failed on, so coordinates an earlier pass settled
+  # are not asked again.
+  failed_plugin_coordinates=()
+  failed_module_coordinates=()
   for name in "${retry_names[@]}"; do
     run_gate "$name"
   done
