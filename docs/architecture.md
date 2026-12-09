@@ -167,13 +167,12 @@ a Pohunek release changes the protocol version, and the toolchain image and
   and the tapped host's live list then says whether that session still exists. A tapped session opens
   above the session list, replacing an open terminal or form rather than stacking on it, so Back
   returns to the list; a session the connected host no longer lists opens the list with a short note,
-  and extras that name nothing open the list alone. A tap on the summary, and one on the public
-  version of either, opens the list without naming a session. A process that just started reads its
-  hosts and
-  waits for the host's first answer, both bounded, and then opens the terminal, which says by itself
-  what is wrong with a host that does not answer. Settings asks for the notification permission with
-  the reason shown first; a refusal leaves monitoring on and says that notifications are off, with a
-  link to the system settings.
+  and extras that name nothing open the list alone. A tap on the summary opens the list, and the
+  public version of either notification carries the same tap, so the lock screen opens what the private
+  one does. A process that just started reads its hosts and waits for the host's first answer, both
+  bounded, and then opens the terminal, which says by itself what is wrong with a host that does not
+  answer. Settings asks for the notification permission with the reason shown first; a refusal leaves
+  monitoring on and says that notifications are off, with a link to the system settings.
 - Attach: `session.attach` returns a one-shot `stream_id` (10 s TTL). A second
   TCP connection sends `{"attach":"<id>"}\n` and from then on carries raw PTY
   bytes: the snapshot repaint arrives first, and the bytes are never assumed to
