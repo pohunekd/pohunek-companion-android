@@ -23,9 +23,10 @@ repositories of `pluginManagement` for a plugin coordinate, the dependency
 repositories of `dependencyResolutionManagement` for a module one, each against
 its own `google()` group filter. When nothing but such repository failures failed
 the run, the script runs those gates again, `gates_repository_retries` times
-(`config/dev.toml`, 2 by default): the plugin marker, the module metadata and the
-artifact behind it are pure network reads, and a rate limit (HTTP 429, #382,
-#386) or a short outage outlives the Gradle retry budget of `gradle.properties`.
+(`config/dev.toml`, 2 by default): a plugin marker, a module's metadata and the
+artifact files behind them are pure network reads, and a rate limit (HTTP 429,
+#382, #386) or a short outage outlives the Gradle retry budget of
+`gradle.properties`.
 An immediate second pass meets the same 429, so each retry waits first —
 `gates_repository_retry_wait_secs` (60 by default), doubling per retry and capped
 at 600 s. That cannot hide a real failure, because a missing artifact or a build
