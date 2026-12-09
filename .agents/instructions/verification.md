@@ -212,7 +212,9 @@ scripts/ui-agent pohunek ARGS...
   The layout is `files/layout.json` (`scripts/ui-agent app-file cat layout.json`; groups, then one item per session
   by host route and session id, then `collapsed` per group, then `migrated_hosts`, version 2); it changes when a host's list adds or drops a
   session, a session's `companion.group` value changes, the owner collapses a group, edits groups or moves a session, or the migration of a host
-  finishes, and a host that is connecting or down never prunes. A group edit writes `companion.group` to the sessions first (read it back with
+  finishes, and a host that is connecting or down never prunes. Removing a host on the Hosts screen (`HostForm.clear`) drops that route's
+  items and its `migrated_hosts` record from the file (`layout.host_pruned` with the number of dropped items), so the other hosts' items
+  stay and adding the route again starts clean. A group edit writes `companion.group` to the sessions first (read it back with
   `pohunek session list --json`, or set it with `pohunek session metadata ID --set companion.group=NAME`) and changes the layout only once the daemon
   holds it. `app-file put layout.json` with a version-1 file whose items have `"manual":true`, then `restart`, runs the migration after the first list
   (`layout.migration_run` with the counts written and failed, then `layout.migrated`); a second `restart` writes nothing. The isolated daemon keeps

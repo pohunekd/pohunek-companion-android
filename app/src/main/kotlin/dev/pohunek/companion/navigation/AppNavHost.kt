@@ -91,7 +91,7 @@ fun AppNavHost(
         }
         composable<HostsDestination> {
             val koin = remember { KoinPlatform.getKoin() }
-            val factory = viewModelFactory { initializer { HostsViewModel(koin.get(), koin.get(), koin.get(), koin.get()) } }
+            val factory = viewModelFactory { initializer { HostsViewModel(koin.get(), koin.get(), koin.get(), koin.get(), koin.get()) } }
             val viewModel: HostsViewModel = viewModel(factory = factory)
             HostsScreen(viewModel, onBack = { navController.popBackStack() }, onDemoChanged = {
                 navController.navigate(StartDestination) {

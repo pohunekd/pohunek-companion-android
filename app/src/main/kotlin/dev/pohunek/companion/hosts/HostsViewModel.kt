@@ -6,6 +6,7 @@ import dev.pohunek.companion.core.data.hosts.HostEdit
 import dev.pohunek.companion.core.data.hosts.HostStoreException
 import dev.pohunek.companion.core.data.hosts.HostsRepository
 import dev.pohunek.companion.core.data.hosts.HostsState
+import dev.pohunek.companion.core.data.layout.LayoutRepository
 import dev.pohunek.companion.core.data.live.HostRegistry
 import dev.pohunek.companion.core.domain.hosts.ConfiguredHost
 import dev.pohunek.companion.core.domain.hosts.hostDisplayLabel
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
  */
 class HostsViewModel(
     private val hosts: HostsRepository,
+    private val layouts: LayoutRepository,
     registry: HostRegistry,
     discovery: HostDiscovery,
     private val demoMode: DemoMode,
@@ -105,14 +107,24 @@ class HostsViewModel(
         }
         val host = ConfiguredHost(route, form.label.trim().ifEmpty { null })
         val first = currentState.hosts.isEmpty()
-        submit(closeOnSaved = first) { form.editing?.let { hosts.replace(it, host) } ?: hosts.add(host) }
+        submit(closeOnSaved = first) {
+            val result = form.editing?.let { hosts.replace(it, host) } ?: hosts.add(host)
+            // The route is configured again, so it is no longer a removed one and its next list places its sessions anew.
+            if (result is HostEdit.Saved) layouts.forgetRemoval(route)
+            result
+        }
     }
 
     private fun removeHost() {
         val form = currentState.form ?: return
         val route = form.editing ?: return
         if (form.saving) return
-        submit(closeOnSaved = false) { hosts.remove(route) }
+        submit(closeOnSaved = false) {
+            val result = hosts.remove(route)
+            // Only an explicit removal drops the host's placements; a host that is down or gone from discovery keeps them.
+            if (result is HostEdit.Saved) layouts.pruneHost(route)
+            result
+        }
     }
 
     private fun submit(closeOnSaved: Boolean, edit: suspend () -> HostEdit) {
