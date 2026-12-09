@@ -1943,6 +1943,32 @@ notification_create() {
   daemon_request notification.create "$params"
 }
 
+# `pohunek session new` is the manual way to add a session to the slot, and it had
+# no bound of its own: the daemon records the session first and spawns its
+# `pohunek-session` worker afterwards, so a cgroup without room kept a live session
+# whose runtime never started, and enough of them ran the emulator out of tasks too
+# (#404). The creation is refused here, before the daemon is asked, while the slot
+# cannot hold one more session and keep `session_task_headroom` tasks free. The
+# budget is the slot cgroup's pids.max (podman --pids-limit, from pids_limit in
+# config/dev.toml), the cost of a session `session_tasks`; both numbers and the
+# headroom are the ones measured for #371, and the headroom also covers a batch of
+# `session_parallelism` creations.
+refuse_session_new_past_the_task_budget() {
+  local budget current cost headroom
+  budget="$(cat /sys/fs/cgroup/pids.max)" || die "cannot read the slot's pids.max"
+  # A cgroup without a task limit has nothing to refuse; scripts/dev always sets one.
+  [ "$budget" != max ] || return 0
+  [[ "$budget" =~ ^[1-9][0-9]*$ ]] || die "the slot's pids.max is not a positive integer: '$budget'"
+  current="$(cat /sys/fs/cgroup/pids.current)" || die "cannot read the slot's pids.current"
+  [[ "$current" =~ ^[0-9]+$ ]] || die "the slot's pids.current is not a number: '$current'"
+  cost="$(config_value session_tasks)"; positive_int session_tasks "$cost"
+  headroom="$(config_value session_task_headroom)"; positive_int session_task_headroom "$headroom"
+  [ "$headroom" -lt "$budget" ] ||
+    die "$config: session_task_headroom ($headroom) must be smaller than the slot's task budget ($budget)"
+  [ "$((current + cost))" -le "$((budget - headroom))" ] ||
+    die "session new refused: the slot holds $current of its $budget tasks and keeps $headroom free, one session costs $cost (pids_limit, session_tasks and session_task_headroom in config/dev.toml); remove sessions first"
+}
+
 # Runs the Pohunek CLI of the slot against the isolated daemon. `notification
 # create` is sent on the wire; `notification list|watch` is the CLI's
 # `notifications` group. `--host` would leave the slot and is refused.
@@ -1963,6 +1989,9 @@ pohunek_cli() {
       "") die "notification needs create, list or watch" ;;
       *) iso_run "$cli" notifications "$@"; return ;;
     esac
+  fi
+  if [ "$1" = session ] && [ "${2:-}" = new ]; then
+    refuse_session_new_past_the_task_budget
   fi
   iso_run "$cli" "$@"
 }

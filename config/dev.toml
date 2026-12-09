@@ -18,6 +18,19 @@ memory = "10g"
 # explicit: 4096 held 324 live sessions at 3221 tasks, peak 3485 while creating.
 pids_limit = 4096
 
+# Tasks one live synthetic session costs (`session_tasks`) and the tasks a slot
+# keeps free beyond its sessions (`session_task_headroom`): positive integers,
+# counted in tasks, as `pids.current` counts them. Both are the measurements of
+# #371 on a slot with the emulator up: a live synthetic session costs 9 (a
+# `pohunek-session` worker of 8 threads and its `sh` child), and the emulator, the
+# daemon and the tooling hold about 300. `max_live_sessions` is sized against them,
+# and `scripts/ui-agent pohunek session new` refuses a creation that would leave
+# fewer than the headroom free (#404): the daemon records a session before it
+# spawns its worker, so a cgroup without room keeps a session whose runtime never
+# started, and enough of them run the emulator out of tasks with it.
+session_tasks = 9
+session_task_headroom = 300
+
 # Sessions `scripts/ui-agent start --sessions N` accepts: a positive integer.
 # A larger N fails with one line before a slot is claimed, because the creation
 # would run out of tasks and leave a half-populated set. Keep it inside
