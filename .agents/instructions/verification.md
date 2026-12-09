@@ -29,11 +29,16 @@ the artifact files behind them are pure network reads, and a rate limit (HTTP 42
 `gradle.properties`. An immediate second pass meets the same 429, so each retry
 waits first — `gates_repository_retry_wait_secs` (60 by default), doubling per
 retry and capped at 600 s. That cannot hide a real failure, because a missing
-module or a build error repeats. A plugin marker is labelled even when no
-repository has it, as Gradle prints the same sentence for a throttled lookup and
-for a plugin that does not exist, so the report above is what tells the two apart
-(#368, #386). A formatting failure is fixed with `scripts/dev ./gradlew
-spotlessApply`.
+module or a build error repeats. A plugin marker is the one coordinate Gradle's
+sentence cannot classify: it prints the same text for a throttled lookup and for a
+plugin that no repository has (#395). The report above supplies what the sentence
+lacks, so a marker that every repository which could hold it answered HTTP 404 for
+is a plain build failure — no repository label and no retry, since a retry cannot
+help — while a marker any repository answered otherwise (429, a DNS, connection or
+timeout error, or no answer at all) keeps the label and the retry. A plugin
+artifact and a module carry their repository answer in the gate log itself, so they
+keep the rule above (#368, #386). A formatting failure is fixed with `scripts/dev
+./gradlew spotlessApply`.
 
 CI runs the same set in the same container image, so a green local run predicts
 the same gates green in the PR for everything both runs share. `ci` also restores

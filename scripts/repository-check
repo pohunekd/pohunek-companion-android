@@ -18,6 +18,20 @@
 # Gradle never asks it for such an artifact. The script only reads the network and
 # exits 0 whether or not the repositories have the artifact: it reports, the
 # caller decides.
+#
+# After the per-repository lines, each coordinate gets one machine-readable line
+# for the caller:
+#
+#   answer<TAB>plugin<TAB><coordinate><TAB>all-404
+#   answer<TAB>plugin<TAB><coordinate><TAB>other
+#
+# `all-404` means every repository that could have the coordinate -- the block
+# declares it and its group filter admits the coordinate -- answered HTTP 404;
+# `other` means at least one such repository answered anything else (another
+# status, or a DNS, connection or timeout error), none could be asked, or the
+# block declares a repository or a filter this report cannot represent. The line
+# only states what the repositories answered; whether a marker no repository has is
+# a build failure or a repository failure stays the caller's decision (#395).
 set -uo pipefail
 
 if [ "${1:-}" != "--in-container" ]; then
@@ -134,13 +148,16 @@ google_filter_note() {
 report_block() {
   local mode="$1"; shift
   local block_name heading entry name url coordinate group artifact version rest path
-  local error code result answer label
+  local error code result answer label asked all_404 kind representable
   local -a google_regexes=() google_groups=()
 
   case "$mode" in
-    plugins) block_name="pluginManagement"; heading="plugin repositories" ;;
-    modules) block_name="dependencyResolutionManagement"; heading="dependency repositories" ;;
+    plugins) block_name="pluginManagement"; heading="plugin repositories"; kind=plugin ;;
+    modules) block_name="dependencyResolutionManagement"; heading="dependency repositories"; kind=module ;;
   esac
+  # A block the report cannot fully represent gets no `all-404` verdict: it would
+  # claim an absence the report never observed.
+  representable=1
   block="$(sed -n "/^$block_name[[:space:]]*{/,/^}/p" "$settings")"
   [ -n "$block" ] || die "$settings declares no $block_name block"
   declared() { grep -Eq "^[[:space:]]*$1[[:space:]]*(\(|\{)" <<<"$block"; }
@@ -159,6 +176,7 @@ report_block() {
   done
   if grep -Ev '^[[:space:]]*$|google[[:space:]]*\{|^[[:space:]]*content[[:space:]]*\{|^[[:space:]]*includeGroup(ByRegex)?\(".*"\)[[:space:]]*$|^[[:space:]]*\}' <<<"$google_block" >/dev/null; then
     echo "repository-check: google() in $block_name declares a content filter this report cannot represent; extend the script" >&2
+    representable=0
   fi
 
   # A group filter on any other repository would be ignored here, so this report
@@ -169,6 +187,7 @@ report_block() {
     [ "$name" = "google" ] && continue
     if grep -Eq '^[[:space:]]*(include|exclude)Group' <<<"$(repository_block "$name")"; then
       echo "repository-check: $name() in $block_name filters by group, which this report does not apply; extend the script" >&2
+      representable=0
     fi
   done
 
@@ -179,6 +198,7 @@ report_block() {
   done
   if grep -Eq '^[[:space:]]*(maven|ivy|flatDir|mavenLocal)[[:space:]]*(\(|\{)' <<<"$block"; then
     echo "repository-check: $block_name declares a repository the table cannot resolve; extend the table in this script" >&2
+    representable=0
   fi
 
   echo "== $heading (settings.gradle.kts $block_name)"
@@ -189,6 +209,10 @@ report_block() {
     fi
     path="${group//.//}/$artifact/$version/$artifact-$version.pom"
     echo "$coordinate"
+    # Every repository that could hold the coordinate: one the block declares and
+    # its group filter admits. Only their answers decide the line below.
+    asked=0
+    all_404=1
     for entry in "${repositories[@]}"; do
       IFS=';' read -r name url <<<"$entry"
       declared "$name" || continue
@@ -201,14 +225,25 @@ report_block() {
       code="$(curl --silent --show-error --location --output /dev/null \
         --max-time "$timeout_secs" --write-out '%{http_code}' "$url/$path" 2>"$error")"
       result=$?
+      asked=$((asked + 1))
       if [ "$result" -eq 0 ]; then
         printf '  %-22s HTTP %s\n' "$label" "$code"
+        [ "$code" = "404" ] || all_404=0
       else
         answer="$(sed -E 's/^curl: \([0-9]+\) //' "$error")"
         printf '  %-22s %s\n' "$label" "${answer//$'\n'/ }"
+        all_404=0
       fi
       rm -f "$error"
     done
+    # A coordinate no repository could be asked about is not `all-404`: the report
+    # would otherwise claim absence it never observed. Neither is a coordinate of
+    # a block the report cannot fully represent.
+    if [ "$asked" -gt 0 ] && [ "$all_404" -eq 1 ] && [ "$representable" -eq 1 ]; then
+      printf 'answer\t%s\t%s\tall-404\n' "$kind" "$coordinate"
+    else
+      printf 'answer\t%s\t%s\tother\n' "$kind" "$coordinate"
+    fi
   done
 }
 
