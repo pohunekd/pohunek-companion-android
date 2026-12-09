@@ -17,7 +17,6 @@ class NeedsYouDecisionTest {
         waitingSince = waiting?.let(OffsetDateTime::parse),
         title = title,
         text = "$title on $host needs you",
-        publicText = "A session needs you",
     )
 
     private val first = notice("one")

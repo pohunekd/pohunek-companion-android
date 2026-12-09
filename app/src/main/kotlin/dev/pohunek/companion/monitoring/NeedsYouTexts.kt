@@ -10,7 +10,7 @@ import dev.pohunek.companion.core.domain.sessions.sessionDisplayName
 /**
  * The words of a needs-you notification, built from what the session list already shows: the session's display name as the title,
  * the host and the wait as the text. The names come from daemon metadata, so they are sanitized by the list's own rules and cut to
- * [maxChars]; the public version says only that a session needs the owner.
+ * [maxChars].
  */
 class NeedsYouTexts(private val context: Context, private val maxChars: Int) {
     fun notice(session: HostedSession): NeedsYouNotice = NeedsYouNotice(
@@ -21,6 +21,5 @@ class NeedsYouTexts(private val context: Context, private val maxChars: Int) {
             context.getString(R.string.needs_you_notification_text, session.hostLabel, context.getString(R.string.needs_you_notification_wait)),
             maxChars,
         ),
-        publicText = context.getString(R.string.needs_you_notification_title),
     )
 }

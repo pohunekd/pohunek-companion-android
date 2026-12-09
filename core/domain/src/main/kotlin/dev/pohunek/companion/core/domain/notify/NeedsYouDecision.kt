@@ -5,8 +5,8 @@ import java.time.OffsetDateTime
 
 /**
  * One needs-you notification as the phone shows it: the session it stands for, the wait it was posted for, and the texts. [title] is
- * the session's display name; [text] names the host and what the session waits for, so it belongs to the private version only;
- * [publicText] says that a session needs the owner and nothing else, so the lock screen may show it.
+ * the session's display name; [text] names the host and what the session waits for. Both are the notification's only version, so the
+ * lock screen shows them too.
  */
 data class NeedsYouNotice(
     val key: SessionKey,
@@ -14,13 +14,12 @@ data class NeedsYouNotice(
     val waitingSince: OffsetDateTime?,
     val title: String,
     val text: String,
-    val publicText: String,
 ) {
     /** True when both describe the same wait, so the owner was already told about it. */
     fun sameWaitAs(other: NeedsYouNotice): Boolean = key == other.key && sameWait(waitingSince, other.waitingSince)
 
     /** True when the owner would see the same notification, so reposting it would only redraw it. */
-    fun sameContentAs(other: NeedsYouNotice): Boolean = title == other.title && text == other.text && publicText == other.publicText
+    fun sameContentAs(other: NeedsYouNotice): Boolean = title == other.title && text == other.text
 }
 
 /** A wait whose start one side does not know counts as the same wait, so unknown timestamps never alert twice. */

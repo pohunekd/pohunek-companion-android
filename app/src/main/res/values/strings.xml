@@ -223,7 +223,6 @@
     <string name="monitoring_channel_description">Shows that the app keeps the session list\'s live connections open while it is closed.</string>
     <string name="needs_you_channel_name">Sessions that need you</string>
     <string name="needs_you_channel_description">One notification for each session that waits for your answer, removed when the session no longer does.</string>
-    <string name="needs_you_notification_title">A session needs you</string>
     <string name="needs_you_notification_wait">Needs you</string>
     <string name="needs_you_notification_text">%1$s \u00b7 %2$s</string>
     <plurals name="needs_you_notification_summary_title">
