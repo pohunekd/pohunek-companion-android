@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run the gate set in the toolchain container: Spotless, detekt, Android lint,
+# Run the gate set in the toolchain container: the gate-log wordings from
+# tests/gates/fixtures (scripts/test-gates), then Spotless, detekt, Android lint,
 # unit tests, assembleDebug, and the fastlane store listing check. Every gate runs
 # even when an earlier one fails; each result is printed with its own exit code and the script exits non-zero if
 # any gate failed.
@@ -26,6 +27,7 @@ set -uo pipefail
 # Gradle tasks per gate, in report order (the names are in scripts/gates-matchers,
 # which the classification covers).
 declare -A gate_tasks=(
+  [wordings]="scripts/test-gates"
   [spotless]="spotlessCheck"
   [detekt]="detekt"
   [lint]="lintDebug"
@@ -56,6 +58,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # shellcheck source=scripts/gates-matchers
 source "$(dirname "${BASH_SOURCE[0]}")/gates-matchers"
+
+# The gates of a run, in report order: the wording test first (it needs no build and
+# takes under a tenth of a second), then the Gradle gates, whose failed logs the
+# classification covers.
+run_names=(wordings "${gate_names[@]}")
 
 # Retries live in the configuration the other build settings use, so the local run
 # and ci retry alike and a count is not spelled out inside the workflow.
@@ -102,7 +109,7 @@ run_gate() {
   local name="$1" log code
   reset_gate_failure "$name"
   case "$name" in
-    fastlane)
+    fastlane|wordings)
       echo "== gate: $name (${gate_tasks[$name]})" >&2
       "${gate_tasks[$name]}"
       gate_exit[$name]=$?
@@ -119,7 +126,7 @@ run_gate() {
   esac
 }
 
-for name in "${gate_names[@]}"; do
+for name in "${run_names[@]}"; do
   run_gate "$name"
 done
 report_repositories
@@ -132,7 +139,7 @@ decide_marker_failures
 # answered, so a red run stays attributable without reading the gate log.
 failed_names=()
 retry_names=()
-for name in "${gate_names[@]}"; do
+for name in "${run_names[@]}"; do
   [ "${gate_exit[$name]}" -eq 0 ] && continue
   failed_names+=("$name")
   case "${gate_plugin_failure[$name]:-0}${gate_module_failure[$name]:-0}" in
@@ -172,7 +179,7 @@ done
 status=0
 echo
 echo "Gate results:"
-for name in "${gate_names[@]}"; do
+for name in "${run_names[@]}"; do
   code="${gate_exit[$name]}"
   note=""
   if [ "${gate_plugin_failure[$name]:-0}" -eq 1 ] && [ "${gate_module_failure[$name]:-0}" -eq 1 ]; then

@@ -76,6 +76,7 @@ scripts/render-icon                        # re-renders the store icon.png on th
 scripts/check-media                        # docs/media matches its manifest and size budgets (the release workflow runs it)
 scripts/changelog check                    # validates the changelog fragments in changelog.d/
 scripts/test-changelog                     # the changelog tooling against its contract fixtures
+scripts/test-gates                         # the gate-log wordings against tests/gates/fixtures
 ```
 
 The repository is public: published screenshots, logs, and PR or issue text

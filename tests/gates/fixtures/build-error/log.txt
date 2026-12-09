@@ -1,0 +1,7 @@
+* What went wrong:
+Execution failed for task ':compileJava' (registered by plugin class 'org.gradle.api.plugins.JavaBasePlugin').
+> Compilation failed; see the compiler output below.
+  <project>/src/main/java/com/example/Broken.java:4: error: illegal start of expression
+    void run() { int x = }
+                         ^
+  1 error
