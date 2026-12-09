@@ -2,6 +2,10 @@ package dev.pohunek.companion.protocol
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Serializable(with = SessionStateSerializer::class)
 enum class SessionState(override val wire: String, override val isUnknown: Boolean = false) : WireEnum {
@@ -204,18 +208,30 @@ data class SpawnedBy(
     @SerialName("daemon_id") val daemonId: String,
 )
 
-/** Exact-match `session.list` filter; filters combine with AND. */
+/**
+ * One `session.list` filter; filters combine with AND. [key] is one of the documented tags, and [value] is that tag's scalar (the
+ * simple predicates) or its object body (the metadata predicates, whose wire shape is `{"key":..,"value":{"key":..}}`).
+ */
 @Serializable
-data class SessionFilter(val key: String, val value: String) {
+data class SessionFilter(val key: String, val value: JsonElement) {
     companion object {
-        fun state(state: SessionState) = SessionFilter("state", state.requireWire())
+        fun state(state: SessionState) = SessionFilter("state", JsonPrimitive(state.requireWire()))
 
-        fun activity(activity: AgentActivity) = SessionFilter("activity", activity.requireWire())
+        fun activity(activity: AgentActivity) = SessionFilter("activity", JsonPrimitive(activity.requireWire()))
 
-        fun agent(agent: String) = SessionFilter("agent", agent)
+        fun agent(agent: String) = SessionFilter("agent", JsonPrimitive(agent))
 
-        fun id(id: String) = SessionFilter("id", id)
+        fun id(id: String) = SessionFilter("id", JsonPrimitive(id))
 
-        fun project(projectId: String) = SessionFilter("project", projectId)
+        fun project(projectId: String) = SessionFilter("project", JsonPrimitive(projectId))
+
+        /** Matches the sessions whose metadata carries [value] under [key], as `session.set_metadata` stores it. */
+        fun metadataEq(key: String, value: String) = SessionFilter(
+            "metadata_eq",
+            buildJsonObject {
+                put("key", key)
+                put("value", value)
+            },
+        )
     }
 }
