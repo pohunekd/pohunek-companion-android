@@ -13,8 +13,10 @@
 # coordinate, the dependency ones for a module coordinate -- and when nothing but
 # repository failures failed the run it runs those gates once more
 # (`gates_repository_retries` in config/dev.toml). A retry cannot hide a real
-# failure: a missing artifact or a build error repeats it, and only a failure
-# Gradle itself attributed to a repository is labelled and retried.
+# failure: a missing module or a build error repeats it. A plugin marker is
+# labelled even when no repository has it, because Gradle prints the same sentence
+# for a throttled lookup and for a plugin that does not exist, so the report that
+# follows the pass is what tells those two apart.
 #
 # Usage: scripts/gates [--gradle-home DIR]
 set -uo pipefail

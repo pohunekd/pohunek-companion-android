@@ -18,21 +18,22 @@ or `plugin and module repositories` when the failure was a repository and not th
 build) and exits non-zero if any failed. A gate that fails because a Gradle plugin
 or a module dependency does not resolve also prints what each repository of the
 block that resolves it answered for that coordinate (`scripts/repository-check`:
-the HTTP status, or the DNS or connection error), once per pass: the plugin
-repositories of `pluginManagement` for a plugin coordinate, the dependency
-repositories of `dependencyResolutionManagement` for a module one, each against
-its own `google()` group filter. When nothing but such repository failures failed
-the run, the script runs those gates again, `gates_repository_retries` times
-(`config/dev.toml`, 2 by default): a plugin marker, a module's metadata and the
-artifact files behind them are pure network reads, and a rate limit (HTTP 429,
+the HTTP status, or the DNS or connection error), once per pass and after all its
+gates: the plugin repositories of `pluginManagement` for a plugin coordinate, the
+dependency repositories of `dependencyResolutionManagement` for a module one, each
+against its own `google()` group filter. When nothing but such repository failures
+failed the run, the script runs those gates again, `gates_repository_retries`
+times (`config/dev.toml`, 2 by default): a plugin marker, a module's metadata and
+the artifact files behind them are pure network reads, and a rate limit (HTTP 429,
 #382, #386) or a short outage outlives the Gradle retry budget of
-`gradle.properties`.
-An immediate second pass meets the same 429, so each retry waits first —
-`gates_repository_retry_wait_secs` (60 by default), doubling per retry and capped
-at 600 s. That cannot hide a real failure, because a missing artifact or a build
-error repeats, and only a gate whose failure Gradle attributed to a repository is
-labelled and retried (#386). A formatting failure is fixed with
-`scripts/dev ./gradlew spotlessApply`.
+`gradle.properties`. An immediate second pass meets the same 429, so each retry
+waits first — `gates_repository_retry_wait_secs` (60 by default), doubling per
+retry and capped at 600 s. That cannot hide a real failure, because a missing
+module or a build error repeats. A plugin marker is labelled even when no
+repository has it, as Gradle prints the same sentence for a throttled lookup and
+for a plugin that does not exist, so the report above is what tells the two apart
+(#368, #386). A formatting failure is fixed with `scripts/dev ./gradlew
+spotlessApply`.
 
 CI runs the same set in the same container image, so a green local run predicts
 the same gates green in the PR for everything both runs share. `ci` also restores
