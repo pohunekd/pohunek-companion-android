@@ -2,8 +2,18 @@
 # Run the gate set in the toolchain container: Spotless, detekt, Android lint,
 # unit tests, assembleDebug, and the fastlane store listing check. Every gate runs
 # even when an earlier one fails; each result is printed with its own exit code and the script exits non-zero if
-# any gate failed. A gate that failed because a Gradle plugin could not be
-# resolved also prints what the plugin repositories answered (scripts/repository-check).
+# any gate failed.
+#
+# A gate that failed because a Gradle plugin could not be resolved is a repository
+# failure: the plugin marker and the artifact behind it are pure network reads, so a
+# rate limit (HTTP 429) or a short outage of google(), mavenCentral() or
+# gradlePluginPortal() fails the gate although the artifact exists (#368, #382).
+# The script prints what each plugin repository answered, and when nothing but
+# repository failures failed the run it runs those gates once more
+# (`gates_repository_retries` in config/dev.toml). A retry cannot hide a real
+# failure: a missing artifact or a build error repeats it. A gate that failed for
+# any other reason is never retried.
+#
 # Usage: scripts/gates [--gradle-home DIR]
 set -uo pipefail
 
@@ -38,29 +48,44 @@ if [ "${1:-}" != "--in-container" ]; then
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# A plugin resolution that fails names the repositories it searched but not what
-# they answered (#368). Ask them on the first such failure of a run, so a
-# configuration failure that repeats in five gates reports the repositories once.
-repository_failure_reported=0
+# Retries live in the configuration the other build settings use, so the local run
+# and ci retry alike and a count is not spelled out inside the workflow.
+config="config/dev.toml"
+repository_retries="$(sed -n -E 's/^gates_repository_retries[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p' "$config" | head -n 1)"
+case "$repository_retries" in
+  ''|*[!0-9]*)
+    echo "gates: $config: gates_repository_retries must be a non-negative integer" >&2
+    exit 2
+    ;;
+esac
 
-report_repositories() {
-  local log="$1" code="$2"
-  local -a coordinates
-  [ "$code" -ne 0 ] || return 0
-  [ "$repository_failure_reported" -eq 0 ] || return 0
-  mapfile -t coordinates \
-    < <(sed -n -E "s/.*could not resolve plugin artifact '([^']+)'.*/\1/p" "$log" | sort -u)
-  [ "${#coordinates[@]}" -gt 0 ] || return 0
-  repository_failure_reported=1
-  {
-    echo "== plugin repositories (scripts/repository-check)"
-    ./scripts/repository-check --in-container "${coordinates[@]}"
-    echo
-  } >&2
+declare -A gate_exit=()
+declare -A gate_repository_failure=()
+# Plugin coordinates a failed gate could not resolve, in first-seen order.
+failed_coordinates=()
+repository_report_printed=0
+
+# The plugin coordinates a gate log could not resolve.
+log_coordinates() {
+  sed -n -E "s/.*could not resolve plugin artifact '([^']+)'.*/\1/p" "$1" | sort -u
 }
 
-declare -A gate_exit
-for name in "${gate_names[@]}"; do
+# What each plugin repository of settings.gradle.kts answered for the coordinates a
+# gate failed to resolve, once per pass: a plugin resolution failure names the
+# repositories it searched but not what they answered (#368).
+report_repositories() {
+  [ "$repository_report_printed" -eq 0 ] || return 0
+  [ "${#failed_coordinates[@]}" -gt 0 ] || return 0
+  repository_report_printed=1
+  echo "== plugin repositories (scripts/repository-check)" >&2
+  ./scripts/repository-check --in-container "${failed_coordinates[@]}" >&2
+  echo >&2
+}
+
+# Run one gate, record its exit code, and note whether it failed on a plugin
+# repository rather than on the build.
+run_gate() {
+  local name="$1" log code coordinate
   case "$name" in
     fastlane)
       echo "== gate: $name (${gate_tasks[$name]})" >&2
@@ -72,11 +97,59 @@ for name in "${gate_names[@]}"; do
       log="$(mktemp)"
       ./gradlew --console=plain "${gate_tasks[$name]}" 2>&1 | tee "$log"
       code=${PIPESTATUS[0]}
-      report_repositories "$log" "$code"
-      rm -f "$log"
       gate_exit[$name]=$code
+      if [ "$code" -ne 0 ]; then
+        mapfile -t coordinates < <(log_coordinates "$log")
+        if [ "${#coordinates[@]}" -gt 0 ]; then
+          gate_repository_failure[$name]=1
+          for coordinate in "${coordinates[@]}"; do
+            case " ${failed_coordinates[*]-} " in
+              *" $coordinate "*) ;;
+              *) failed_coordinates+=("$coordinate") ;;
+            esac
+          done
+        fi
+      fi
+      report_repositories
+      rm -f "$log"
       ;;
   esac
+}
+
+for name in "${gate_names[@]}"; do
+  run_gate "$name"
+done
+
+# A run where nothing but plugin repositories failed gets one more pass: the
+# Gradle retry budget (`gradle.properties`) covers about 30 s, and a rate limit of
+# the shared runner addresses lasts longer (#382). The report above and the one a
+# repeated failure prints say what the repositories answered, so a red run stays
+# attributable without reading the gate log.
+failed_names=()
+retry_names=()
+for name in "${gate_names[@]}"; do
+  [ "${gate_exit[$name]}" -eq 0 ] && continue
+  failed_names+=("$name")
+  [ "${gate_repository_failure[$name]:-0}" -eq 1 ] && retry_names+=("$name")
+done
+
+attempt=0
+while [ "$attempt" -lt "$repository_retries" ] && [ "${#retry_names[@]}" -gt 0 ] \
+  && [ "${#retry_names[@]}" -eq "${#failed_names[@]}" ]; do
+  attempt=$((attempt + 1))
+  echo "== retry $attempt of $repository_retries: ${retry_names[*]} failed on a plugin repository" >&2
+  repository_report_printed=0
+  for name in "${retry_names[@]}"; do
+    run_gate "$name"
+  done
+  # Only what still failed on a repository is retried again; a gate that now fails
+  # for another reason (or that passed) leaves the loop.
+  still_retrying=()
+  for name in "${retry_names[@]}"; do
+    [ "${gate_exit[$name]}" -eq 0 ] && continue
+    [ "${gate_repository_failure[$name]:-0}" -eq 1 ] && still_retrying+=("$name")
+  done
+  retry_names=("${still_retrying[@]}")
 done
 
 status=0
@@ -86,6 +159,9 @@ for name in "${gate_names[@]}"; do
   code="${gate_exit[$name]}"
   if [ "$code" -eq 0 ]; then
     printf '  %-14s passed\n' "$name"
+  elif [ "${gate_repository_failure[$name]:-0}" -eq 1 ]; then
+    printf '  %-14s failed (exit %s, plugin repository)\n' "$name" "$code"
+    status=1
   else
     printf '  %-14s failed (exit %s)\n' "$name" "$code"
     status=1

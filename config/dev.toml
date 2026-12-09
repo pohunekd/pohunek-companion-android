@@ -66,6 +66,12 @@ health_wait_secs = 1
 # plugin resolution failed, where a hanging repository must not stall the report.
 repository_check_timeout_secs = 15
 
+# Times `scripts/gates` runs a gate again when it failed because a plugin
+# repository did not answer (HTTP 429 or a short outage, #382): a non-negative
+# integer. Only gates that failed on a plugin repository and nothing else are
+# retried; 0 disables the retry.
+gates_repository_retries = 1
+
 # Seconds `scripts/ui-agent stop` waits for the emulator to exit before the
 # container is stopped: a positive integer.
 shutdown_timeout_secs = 60
