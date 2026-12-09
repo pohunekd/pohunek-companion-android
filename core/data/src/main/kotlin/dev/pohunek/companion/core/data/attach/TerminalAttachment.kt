@@ -205,6 +205,11 @@ class TerminalAttachment(
             applied = dimensions
             try {
                 val info = attached.resize(dimensions)
+                // An accepted attributed resize means the daemon treats this stream as the owner: it may have promoted it when the previous
+                // owner's grace window lapsed, so a viewer mark from an earlier refusal is no longer true.
+                if ((mutableState.value as? AttachState.Attached)?.viewer != null) {
+                    log.info("attach.owner", identity + listOf(LogField.method("session.resize")))
+                }
                 mutableState.value = AttachState.Attached(attached.streamId, TerminalSize(info.cols, info.rows))
             } catch (e: ProtocolClientException.NotAttachOwner) {
                 // A refusal is the answer a viewer expects: the PTY keeps the owner's geometry, so say who owns the session instead of
