@@ -60,5 +60,54 @@ jobs:
           fi
           sha256sum vendor/libghostty-vt/*/libghostty-vt.a
 
+      # Every gate resolves the same plugins and dependencies from mavenCentral().
+      # A hosted runner starts with an empty toolchain container, so without this
+      # cache a cold run downloads all of them, and in run 48203528987 that failed
+      # every gate because mavenCentral answered HTTP 429 to the runner's address
+      # (#382). Gradle asks a repository only for an artifact the cache does not
+      # hold, so a restored entry removes the traffic that the 429 rate limit
+      # stands in for, and no retry has to wait it out.
+      #
+      # Cached is what Gradle downloaded: the module cache and the wrapper
+      # distribution. Anything the build generates stays out, as before. The
+      # distribution zip's checksum is pinned in gradle-wrapper.properties, so a
+      # restored distribution is verified rather than trusted.
+      #
+      # Who writes, who reads: every run restores, a pull request and a fork's
+      # pull request included. Only a run that may hand the entry to itself or to
+      # main saves it, and only when the gates passed. GitHub scopes an entry to
+      # the ref that saved it, so a pull request's write is never restored by main
+      # and a fork's only by its own pull request; the save condition keeps a fork
+      # from writing at all. An entry is immutable once written, so a failed run
+      # must not write a partly resolved one under a key that a green run then
+      # cannot replace.
+      #
+      # The key hashes the pins, the build scripts and the image the build runs
+      # in. A changed dependency misses the exact key and the restore key turns
+      # that into a partial hit, so only the changed artifacts are downloaded.
+      - name: Restore the Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/gradle-home/caches/modules-2
+            ${{ runner.temp }}/gradle-home/wrapper
+          key: gradle-home-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts', '**/*.gradle.kts', 'container/Containerfile') }}
+          restore-keys: |
+            gradle-home-
+
+      # The cache action creates the path only when it restores an entry.
+      - name: Create the Gradle home
+        run: mkdir -p "$RUNNER_TEMP/gradle-home"
+
       - name: Gates
-        run: scripts/gates
+        run: scripts/gates --gradle-home "$RUNNER_TEMP/gradle-home"
+
+      - name: Save the Gradle cache
+        if: ${{ success() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/gradle-home/caches/modules-2
+            ${{ runner.temp }}/gradle-home/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
