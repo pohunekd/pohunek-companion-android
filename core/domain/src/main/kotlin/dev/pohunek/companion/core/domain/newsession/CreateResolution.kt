@@ -1,5 +1,7 @@
 package dev.pohunek.companion.core.domain.newsession
 
+import kotlin.time.Duration
+
 /**
  * What looking a launch key up in `session.list` found. A create in progress is listed only once the daemon records it, so a lookup
  * that answered nothing right after the create is [Absent] only within the window the lookup polled.
@@ -25,6 +27,15 @@ sealed interface CreateResolution {
 
     /** The lookup could not answer; the outcome stays unknown and the form must not resend. [detail] is cleaned for display. */
     data class Unknown(val detail: String) : CreateResolution
+}
+
+/**
+ * The wait before the next launch key lookup, or null when the window is spent and the attempt just made was the last. The wait is
+ * capped by what is left of [timeout], so the last attempt lands on the deadline instead of one interval early.
+ */
+fun lookupWait(elapsed: Duration, timeout: Duration, interval: Duration): Duration? {
+    val left = timeout - elapsed
+    return if (left.isPositive()) minOf(interval, left) else null
 }
 
 /** The report of the launch key lookup for an outcome that the `session.new` answer left unknown. */
