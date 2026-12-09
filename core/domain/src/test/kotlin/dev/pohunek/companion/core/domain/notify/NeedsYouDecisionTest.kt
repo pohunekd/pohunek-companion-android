@@ -130,19 +130,50 @@ class NeedsYouDecisionTest {
     @Test
     fun `a wait hidden by the open terminal comes back silently and only once`() {
         // Cancelling for the open terminal remembers the wait, so leaving it restores the notification without an alert.
-        val hidden = needsYouHushed(listOf(first), listOf(NeedsYouAction.Cancel(first.key)), visible = setOf(first.key))
+        val hidden = needsYouHushed(listOf(first), listOf(NeedsYouAction.Cancel(first.key)), visible = setOf(first.key), active = listOf(first))
         assertEquals(setOf(first.key), hidden)
         assertEquals(listOf(NeedsYouAction.Restore(first)), needsYouChanges(listed = listOf(first), posted = emptyList(), hushed = hidden))
-        assertEquals(emptySet<SessionKey>(), needsYouHushed(listOf(first), listOf(NeedsYouAction.Restore(first)), visible = emptySet(), hushed = hidden))
+        assertEquals(
+            emptySet<SessionKey>(),
+            needsYouHushed(listOf(first), listOf(NeedsYouAction.Restore(first)), visible = emptySet(), active = emptyList(), hushed = hidden),
+        )
         assertEquals(emptyList<NeedsYouAction>(), needsYouChanges(listed = listOf(first), posted = listOf(first), hushed = emptySet()))
     }
 
     @Test
+    fun `a dismissed wait stays dismissed when the owner opens its terminal`() {
+        // The notification is gone from the phone, so the cancel of a visible session has nothing to hide and nothing to restore.
+        val remembered = needsYouTold(listed = listOf(first), active = emptyList(), told = listOf(first))
+        val actions = needsYouChanges(listed = listOf(first), posted = remembered, visible = setOf(first.key))
+        val after = needsYouRemembered(remembered, actions, visible = setOf(first.key), active = emptyList())
+        assertEquals(listOf(first), after)
+        assertEquals(emptySet<SessionKey>(), needsYouHushed(listOf(first), actions, visible = setOf(first.key), active = emptyList()))
+        // The terminal closes: the wait is still told, so it is neither posted nor restored.
+        assertEquals(emptyList<NeedsYouAction>(), needsYouChanges(listed = listOf(first), posted = after))
+    }
+
+    @Test
+    fun `a hidden wait survives its host going away and comes back silently`() {
+        val hidden = needsYouHushed(listOf(first), listOf(NeedsYouAction.Cancel(first.key)), visible = setOf(first.key), active = listOf(first))
+        // The overlay drops while the terminal stays open: its facts are out of date, not the wait.
+        val away =
+            needsYouHushed(emptyList(), emptyList(), visible = setOf(first.key), active = emptyList(), staleHosts = setOf(first.key.host), hushed = hidden)
+        assertEquals(setOf(first.key), away)
+        assertEquals(listOf(NeedsYouAction.Restore(first)), needsYouChanges(listed = listOf(first), posted = emptyList(), hushed = away))
+    }
+
+    @Test
     fun `a hidden wait that stops waiting is forgotten`() {
-        val hidden = needsYouHushed(listOf(first), listOf(NeedsYouAction.Cancel(first.key)), visible = setOf(first.key))
-        assertEquals(emptySet<SessionKey>(), needsYouHushed(emptyList(), emptyList(), visible = emptySet(), hushed = hidden))
+        val hidden = needsYouHushed(listOf(first), listOf(NeedsYouAction.Cancel(first.key)), visible = setOf(first.key), active = listOf(first))
+        assertEquals(
+            emptySet<SessionKey>(),
+            needsYouHushed(emptyList(), emptyList(), visible = emptySet(), active = emptyList(), hushed = hidden),
+        )
         // A wait cancelled because the session stopped waiting is no hidden notification, so it posts with an alert next time.
-        assertEquals(emptySet<SessionKey>(), needsYouHushed(listOf(first), listOf(NeedsYouAction.Cancel(first.key)), visible = emptySet()))
+        assertEquals(
+            emptySet<SessionKey>(),
+            needsYouHushed(listOf(first), listOf(NeedsYouAction.Cancel(first.key)), visible = emptySet(), active = listOf(first)),
+        )
     }
 
     @Test

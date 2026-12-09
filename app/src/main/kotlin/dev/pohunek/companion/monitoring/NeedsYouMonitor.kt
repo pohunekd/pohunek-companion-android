@@ -84,9 +84,10 @@ class NeedsYouMonitor(
         val active = notifier.posted()
         val remembered = needsYouTold(listed, active, told, silent)
         val actions = needsYouChanges(listed, remembered, silent, visible, hushed)
-        val shown = notifier.apply(actions, waiting = needsYouRemembered(remembered, actions).size)
-        told = if (shown) needsYouRemembered(remembered, actions) else active
-        hushed = if (shown) needsYouHushed(listed, actions, visible, hushed) else hushed
+        val after = needsYouRemembered(remembered, actions, visible, active)
+        val shown = notifier.apply(actions, waiting = after.size)
+        told = if (shown) after else active
+        hushed = if (shown) needsYouHushed(listed, actions, visible, active, silent, hushed) else hushed
         waitingCount.value = listing.needsYou.size
         if (actions.isNotEmpty()) log.debug("needs_you.apply", actions.byType(withShown = shown))
     }

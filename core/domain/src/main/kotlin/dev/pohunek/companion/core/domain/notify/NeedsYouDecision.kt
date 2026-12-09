@@ -99,41 +99,56 @@ fun needsYouTold(
     return shown.values + dismissed
 }
 
-/** What the owner was told about after [actions] were applied, to pass as [needsYouTold]'s `told` on the next pass. */
-fun needsYouRemembered(told: List<NeedsYouNotice>, actions: List<NeedsYouAction>): List<NeedsYouNotice> {
+/**
+ * What the owner was told about after [actions] were applied, to pass as [needsYouTold]'s `told` on the next pass.
+ * A cancel caused by the open terminal ([visible]) forgets a notification the phone showed, because [needsYouHushed] brings it back
+ * silently, but keeps one the owner had dismissed: their terminal visit says nothing about that wait, which stays dismissed.
+ */
+fun needsYouRemembered(
+    told: List<NeedsYouNotice>,
+    actions: List<NeedsYouAction>,
+    visible: Set<SessionKey> = emptySet(),
+    active: List<NeedsYouNotice> = emptyList(),
+): List<NeedsYouNotice> {
+    val onScreen = active.mapTo(HashSet()) { it.key }
     val next = told.associateBy { it.key }.toMutableMap()
     for (action in actions) {
         when (action) {
             is NeedsYouAction.Post -> next[action.notice.key] = action.notice
             is NeedsYouAction.Update -> next[action.notice.key] = action.notice
             is NeedsYouAction.Restore -> next[action.notice.key] = action.notice
-            is NeedsYouAction.Cancel -> next.remove(action.key)
+            is NeedsYouAction.Cancel -> if (action.key !in visible || action.key in onScreen) next.remove(action.key)
         }
     }
     return next.values.toList()
 }
 
 /**
- * The waits the owner hid by opening their terminal: a notification cancelled because its session is [visible] comes back silently
- * once that session's terminal is closed, because the owner was already told about the wait it stands for. A wait that is posted,
- * restored or no longer listed for another reason leaves the set, so it cannot linger for a session that stopped waiting.
+ * The waits the owner hid by opening their terminal: a notification that was on screen ([active]) and cancelled because its session is
+ * [visible] comes back silently once that session's terminal is closed, because the owner was already told about the wait it stands
+ * for. A dismissed wait is no hidden notification, so it is not recorded here. A wait that is posted, restored or no longer listed
+ * leaves the set, so it cannot linger for a session that stopped waiting; the wait of a host that is not connected ([staleHosts]) is
+ * kept, because its facts are out of date, not the wait.
  */
 fun needsYouHushed(
     listed: List<NeedsYouNotice>,
     actions: List<NeedsYouAction>,
     visible: Set<SessionKey>,
+    active: List<NeedsYouNotice>,
+    staleHosts: Set<String> = emptySet(),
     hushed: Set<SessionKey> = emptySet(),
 ): Set<SessionKey> {
+    val onScreen = active.mapTo(HashSet()) { it.key }
     val next = hushed.toMutableSet()
     for (action in actions) {
         when (action) {
             is NeedsYouAction.Post -> next.remove(action.notice.key)
             is NeedsYouAction.Update -> next.remove(action.notice.key)
             is NeedsYouAction.Restore -> next.remove(action.notice.key)
-            is NeedsYouAction.Cancel -> if (action.key in visible) next.add(action.key) else next.remove(action.key)
+            is NeedsYouAction.Cancel -> if (action.key in visible && action.key in onScreen) next.add(action.key) else next.remove(action.key)
         }
     }
     val listedKeys = listed.mapTo(HashSet()) { it.key }
-    next.retainAll(listedKeys)
+    next.retainAll { it in listedKeys || it.host in staleHosts }
     return next
 }
