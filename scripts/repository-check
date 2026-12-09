@@ -68,9 +68,11 @@ declared() { grep -Eq "^[[:space:]]*$1[[:space:]]*(\(|\{)" <<<"$plugin_managemen
 # group `androidx` and `com.android.*` covers `com.androidx`), or equals one of the
 # includeGroup values. The patterns come from settings.gradle.kts, read here rather
 # than copied, so the report cannot claim a repository is skipped that Gradle asks.
-google_block="$(
-  awk '
-    !inside && $0 ~ /^[[:space:]]*google[[:space:]]*\{/ { inside = 1 }
+# One repository's block in the pluginManagement text, braces counted, so a
+# content block inside it does not end the range.
+repository_block() {
+  awk -v name="$1" '
+    !inside && $0 ~ ("^[[:space:]]*" name "[[:space:]]*\\{") { inside = 1 }
     inside {
       line = $0
       depth += gsub(/\{/, "{", line) - gsub(/\}/, "}", line)
@@ -78,7 +80,9 @@ google_block="$(
       if (depth == 0) inside = 0
     }
   ' <<<"$plugin_management"
-)"
+}
+
+google_block="$(repository_block google)"
 mapfile -t google_regexes < <(sed -n -E 's/.*includeGroupByRegex\("([^"]*)"\).*/\1/p' <<<"$google_block")
 mapfile -t google_groups < <(sed -n -E 's/.*includeGroup\("([^"]*)"\).*/\1/p' <<<"$google_block")
 for index in "${!google_regexes[@]}"; do
@@ -89,9 +93,22 @@ if grep -Ev '^[[:space:]]*$|google[[:space:]]*\{|^[[:space:]]*content[[:space:]]
   echo "repository-check: google() declares a content filter this report cannot represent; extend the script" >&2
 fi
 
+# A group filter on any other repository would be ignored here, so this report
+# would ask a repository Gradle never asks. Say so instead of printing an answer
+# that means nothing.
+for entry in "${repositories[@]}"; do
+  IFS=';' read -r name _ <<<"$entry"
+  [ "$name" = "google" ] && continue
+  if grep -Eq '^[[:space:]]*(include|exclude)Group' <<<"$(repository_block "$name")"; then
+    echo "repository-check: $name() filters by group, which this report does not apply; extend the script" >&2
+  fi
+done
+
 group_offered() {
   local name="$1" group="$2" pattern exact
   [ "$name" = "google" ] || return 0
+  # google() with no content filter is asked for every group, as Gradle does.
+  [ "${#google_regexes[@]}" -eq 0 ] && [ "${#google_groups[@]}" -eq 0 ] && return 0
   for exact in "${google_groups[@]}"; do
     [ "$group" = "$exact" ] && return 0
   done
