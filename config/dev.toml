@@ -62,14 +62,14 @@ start_timeout_secs = 900
 health_wait_secs = 1
 
 # Seconds `scripts/repository-check` waits for one repository to answer a request
-# for a plugin artifact: a positive integer. `scripts/gates` runs it after a
-# plugin resolution failed, where a hanging repository must not stall the report.
+# for a plugin or module coordinate: a positive integer. `scripts/gates` runs it
+# after a resolution failed, where a hanging repository must not stall the report.
 repository_check_timeout_secs = 15
 
-# Times `scripts/gates` runs a gate again when it failed because a plugin
-# repository did not answer (HTTP 429 or a short outage, #382): a non-negative
-# integer. Only gates that failed on a plugin repository and nothing else are
-# retried; 0 disables the retry.
+# Times `scripts/gates` runs a gate again when it failed because a plugin or a
+# module repository did not answer (HTTP 429 or a short outage, #382, #386): a
+# non-negative integer. Only gates that failed on a repository and nothing else
+# are retried; 0 disables the retry.
 gates_repository_retries = 2
 
 # Seconds `scripts/gates` waits before the first of those retries, doubling for
