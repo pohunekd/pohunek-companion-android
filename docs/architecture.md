@@ -145,10 +145,14 @@ a Pohunek release changes the protocol version, and the toolchain image and
   session key and its `waitingSince`, so a re-seed, a reconnect, a restarted process or a host that was
   away never alerts again for a wait the owner was told about, while a later `waitingSince` posts
   again. A session that leaves the listing while its host is connected loses its notification; a host
-  that is not connected keeps its notifications untouched until the first pass after the reconnect.
-  What is posted is read back from the notification manager, so a restarted service reconciles instead
-  of alerting again. The terminal destination marks the session it shows (`OpenTerminal`), so the
-  session the owner is looking at is not posted. The texts come from facts the list shows, never from
+  that is not connected keeps its notifications untouched until the first pass after the reconnect,
+  and a dismissed notification it held is kept as told, so the reconnected host does not alert for it
+  either. What is posted is read back from the notification manager, so a restarted service reconciles
+  instead of alerting again, and a new run of the monitor forgets what the stopped service cleared. The
+  terminal destination marks the session it shows (`OpenTerminal`), so the session the owner is looking
+  at is not posted; when the owner leaves that terminal the notification comes back silently, because
+  the wait was already announced. Only an action that announces a wait drops the standing notification
+  first, since `FLAG_ONLY_ALERT_ONCE` would otherwise silence a later wait of the same session. The texts come from facts the list shows, never from
   the daemon record's `title` or `body`: the display name as the title and the host plus "needs you" as
   the text, sanitized and cut to `notification_text_max_chars`. The notification is private and its
   public version says only that a session needs the owner, with the count in the summary; the

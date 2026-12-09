@@ -354,13 +354,16 @@ scripts/ui-agent pohunek ARGS...
   `dev.pohunek.companion|g:needs_you`, and only "A session needs you" as the public version), plus one group summary
   (`needs_you:summary`, "N sessions need you", no text) while two or more wait; the `monitoring` record's title counts the same
   sessions ("N sessions need you") and its text keeps the host counts. The taps are found by title with `notification-tap`, and
-  `app-file cat logs/app.log` has `needs_you.apply` with `posted`, `updated` and `cancelled` counts whenever a pass changed a record,
-  and `state: no_permission` while the notification permission is off (the counts are then the decision, not what the phone shows).
+  `app-file cat logs/app.log` has `needs_you.apply` with `posted`, `updated`, `restored` and `cancelled` counts whenever a pass changed a
+  record, and `state: no_permission` while the notification permission is off (the counts are then the decision, not what the phone
+  shows).
   A session that leaves Needs you while its host is connected (it works again, ends, or is removed) loses its record: stop it with
   `pohunek session stop ID` and the log has `live.owner_state` `NeedsOwner` to `Ended` and `cancelled 1`. A pass after a re-seed, a
   reconnect, `kill-app` or a restarted service posts nothing for the same wait (`attention_changed 0` and no `needs_you.apply` line),
   and `net-drop` past the grace keeps the records untouched. A worker below an isolating parent (`start --showcase --attention-tree`)
-  has no record while `plain-worker` has one. Without the notification permission nothing is posted and nothing throws.
+  has no record while `plain-worker` has one. Open the session's terminal and press back: the record is cancelled while the terminal
+  is on screen and `needs_you.apply restored 1` brings it back without a sound once the terminal is closed. Without the notification
+  permission nothing is posted and nothing throws.
 - **Drag to reorder.** In My groups a long press on a session row (outside Needs you) or on a group header lifts it: `SessionList.dragGhost`
   follows the finger above the touch point, the source stays dimmed in place and `SessionList.dropIndicator` marks the landing (a line
   between entries, or a tint over a header). `ui-agent drag SessionList.row N --to SessionList.row M [--after]`: the top half of a row
