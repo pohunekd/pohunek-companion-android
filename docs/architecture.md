@@ -202,8 +202,15 @@ a Pohunek release changes the protocol version, and the toolchain image and
   `session.new` over another, whose request timeout is `create_timeout_ms` (the cols and rows are `new_session_cols` and `new_session_rows`).
   `session.new` has no idempotency key, so the request is never resent: only a failure to open the connection proves it did not leave,
   a daemon error whose code the daemon documents as raised before anything is recorded is a refusal and leaves the form editable, any
-  other daemon error (the daemon can fail after it recorded the session) and any other failure after the request left is unconfirmed,
-  which disables Create on that form. A reply whose
+  other daemon error (the daemon can fail after it recorded the session) and any other failure after the request left is unconfirmed.
+  Every `session.new` carries a launch key of its own, `{"launch": "<32 lowercase hex>"}` in the request's `metadata`, so an
+  unconfirmed outcome is resolved instead of guessing: the app asks `session.list` for the key (`metadata_eq launch=<key>`, following
+  the pages) until a session carries it or the lookup window ends, and the form then says whether the session exists — created as
+  `<id>`, which keeps Create disabled — or was not created, which makes the form editable again. The window is bounded because a
+  create in progress is listed only once the daemon records it: `launch_lookup_timeout_ms` is its length and
+  `launch_lookup_interval_ms` the wait between two tries, and the last lookup lands on the deadline. A lookup that cannot answer
+  (the daemon is unreachable, or every try failed) leaves the outcome unknown and keeps Create disabled, so nothing is resent. The key
+  is never logged next to a name or a prompt: the log carries the session id and the error code only. A reply whose
   `applied_input` is not true after a prompt was sent leaves the session and disables Create too. A session started from a row's
   "New session here" is created in that row's group: the form resolves the row's group id to its name from the layout and, for a
   group other than Inbox, sends `{"companion.group": "<name>"}` as the `metadata` of the `session.new`, so every client sees the
