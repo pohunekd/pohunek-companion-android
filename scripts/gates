@@ -112,7 +112,11 @@ log_module_coordinates() {
     }
     {
       line = $0
-      if (line ~ /^ *> Could not resolve all (files|artifacts) for configuration /) {
+      # The configuration summary is a `>`-prefixed cause when Gradle wraps the
+      # failure in a task or a configuration message, and the unprefixed top-level
+      # message when the resolution failure is the failure itself (measured: a
+      # buildscript classpath in a settings script). Both count.
+      if (line ~ /^[ >]*Could not resolve all (files|artifacts) for configuration /) {
         # The line reads `... for configuration <quote><name><quote>.`; the quotes
         # are dropped by position so the program needs no quote character.
         config = line
