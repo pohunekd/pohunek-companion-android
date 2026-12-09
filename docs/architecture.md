@@ -317,8 +317,13 @@ a Pohunek release changes the protocol version, and the toolchain image and
   that host's first full list: each manual item whose session is listed, not external and without any `companion.group` key
   gets its group's name written, an item in Inbox `Inbox` (a present key is never overwritten), so rules on other clients keep
   leaving a manual Inbox item alone. A refused session is marked not shared and not retried; the route goes into `migrated_hosts` only when no write
-  failed, and a failed write is tried again when the host reconnects or its list changes. Each edit is one
-  `LayoutRepository` call that is applied, saved and logged by group and session id, or refused with nothing changed.
+  failed, and a failed write is tried again when the host reconnects or its list changes. That marker is one-shot, so the app
+  accepts a gap instead of passing every route over again: a route that a build without the Inbox write migrated keeps a manual
+  Inbox item of its sessions keyless. Such an item can come only from a build that had groups but no key write yet, it heals once
+  the owner moves that session again (a move writes `Inbox` like any other), and a session that cannot carry the key keeps its
+  placement by design. A second pass would need a marker of its own per route, which is another layout schema version, and it
+  still could not write a session that cannot carry the key. Each edit is one `LayoutRepository` call that is
+  applied, saved and logged by group and session id, or refused with nothing changed.
   A chip row of owner states and a search field in the top app bar narrow the list in every view (ported from desktop
   `filter.rs`): the states are stored per view in the layout file's `filters` (the default, every state but Ended, is stored
   as no entry, and Problem is re-added to a stored selection on load), the query is kept only in memory. A query splits on
