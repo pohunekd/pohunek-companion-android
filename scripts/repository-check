@@ -41,7 +41,6 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --plugins) selector=plugins; shift ;;
     --modules) selector=modules; shift ;;
-    --) shift; break ;;
     -*) die "unknown option '$1'" ;;
     *)
       case "$selector" in
