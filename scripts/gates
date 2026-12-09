@@ -51,13 +51,21 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Retries live in the configuration the other build settings use, so the local run
 # and ci retry alike and a count is not spelled out inside the workflow.
 config="config/dev.toml"
-repository_retries="$(sed -n -E 's/^gates_repository_retries[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p' "$config" | head -n 1)"
-case "$repository_retries" in
-  ''|*[!0-9]*)
-    echo "gates: $config: gates_repository_retries must be a non-negative integer, found '$repository_retries'" >&2
-    exit 2
-    ;;
-esac
+config_integer() {
+  local key="$1" value
+  value="$(sed -n -E "s/^$key[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*\$/\1/p" "$config" | head -n 1)"
+  case "$value" in
+    ''|*[!0-9]*)
+      echo "gates: $config: $key must be a non-negative integer, found '$value'" >&2
+      # A `return`, not an `exit`: the caller reads this in a substitution.
+      return 1
+      ;;
+  esac
+  printf '%s' "$value"
+}
+
+repository_retries="$(config_integer gates_repository_retries)" || exit 2
+repository_retry_wait="$(config_integer gates_repository_retry_wait_secs)" || exit 2
 
 declare -A gate_exit=()
 declare -A gate_repository_failure=()
@@ -123,11 +131,12 @@ for name in "${gate_names[@]}"; do
   run_gate "$name"
 done
 
-# A run where nothing but plugin repositories failed gets one more pass: the
+# A run where nothing but plugin repositories failed gets another pass: the
 # Gradle retry budget (`gradle.properties`) covers about 30 s, and a rate limit of
-# the shared runner addresses lasts longer (#382). The report above and the one a
-# repeated failure prints say what the repositories answered, so a red run stays
-# attributable without reading the gate log.
+# the shared runner addresses lasts minutes (#382), so a pass waits before it
+# repeats. The report above and the one a repeated failure prints say what the
+# repositories answered, so a red run stays attributable without reading the gate
+# log.
 failed_names=()
 retry_names=()
 for name in "${gate_names[@]}"; do
@@ -140,7 +149,10 @@ attempt=0
 while [ "$attempt" -lt "$repository_retries" ] && [ "${#retry_names[@]}" -gt 0 ] \
   && [ "${#retry_names[@]}" -eq "${#failed_names[@]}" ]; do
   attempt=$((attempt + 1))
-  echo "== retry $attempt of $repository_retries: ${retry_names[*]} failed on a plugin repository" >&2
+  wait_secs=$((repository_retry_wait << (attempt - 1)))
+  [ "$wait_secs" -le 600 ] || wait_secs=600
+  echo "== retry $attempt of $repository_retries after $wait_secs s: ${retry_names[*]} failed on a plugin repository" >&2
+  [ "$wait_secs" -eq 0 ] || sleep "$wait_secs"
   repository_report_printed=0
   for name in "${retry_names[@]}"; do
     run_gate "$name"

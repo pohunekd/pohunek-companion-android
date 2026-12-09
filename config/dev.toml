@@ -70,7 +70,13 @@ repository_check_timeout_secs = 15
 # repository did not answer (HTTP 429 or a short outage, #382): a non-negative
 # integer. Only gates that failed on a plugin repository and nothing else are
 # retried; 0 disables the retry.
-gates_repository_retries = 1
+gates_repository_retries = 2
+
+# Seconds `scripts/gates` waits before the first of those retries, doubling for
+# each further one and capped at 600: a non-negative integer. A rate limit of the
+# shared runner addresses outlasts the Gradle retry budget, so an immediate second
+# pass meets the same 429; 0 retries without waiting.
+gates_repository_retry_wait_secs = 60
 
 # Seconds `scripts/ui-agent stop` waits for the emulator to exit before the
 # container is stopped: a positive integer.

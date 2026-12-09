@@ -20,9 +20,11 @@ repository of `settings.gradle.kts` answered for that plugin
 (`scripts/repository-check`: the HTTP status, or the DNS or connection error),
 once per pass. When nothing but such repository failures failed the run, the
 script runs those gates again, `gates_repository_retries` times
-(`config/dev.toml`, 1 by default): the plugin marker and the artifact behind it
+(`config/dev.toml`, 2 by default): the plugin marker and the artifact behind it
 are pure network reads, and a rate limit (HTTP 429, #382) or a short outage
-outlives the Gradle retry budget of `gradle.properties`. That cannot hide a real
+outlives the Gradle retry budget of `gradle.properties`. An immediate second pass
+meets the same 429, so each retry waits first — `gates_repository_retry_wait_secs`
+(60 by default), doubling per retry and capped at 600 s. That cannot hide a real
 failure, because a missing artifact or a build error repeats and only gates that
 failed on a repository are retried. A formatting failure is fixed with
 `scripts/dev ./gradlew spotlessApply`.
@@ -43,12 +45,12 @@ The local run reuses the warm shared Gradle cache (the podman volume
 cache entry resolves passes alone (measured in #368: a warm-cache
 `scripts/dev --no-network scripts/gates` exits 0 in 11 s). A changed dependency
 misses the exact key and the `gradle-home-` prefix turns that into a partial hit,
-so only the changed artifacts are downloaded; `gates_repository_retries` covers a
-rate limit of the plugin resolution among them, and a rate-limited *module*
-download is covered by the cache alone (a cache key miss is what exposes it). Read the `ci` run as
-the last word; still run `scripts/gates` on the final revision before every push
-and report each gate's real result. Never report a gate as passed when it was
-skipped or its output was cut off.
+so only the changed artifacts are downloaded; the retry above covers a rate limit
+of the plugin resolution among them, and a rate-limited *module* download is
+covered by the cache alone (a cache key miss is what exposes it, #386). Read the
+`ci` run as the last word; still run `scripts/gates` on the final revision before
+every push and report each gate's real result. Never report a gate as passed when
+it was skipped or its output was cut off.
 
 ## Testing policy
 
