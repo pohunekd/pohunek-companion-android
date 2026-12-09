@@ -15,8 +15,10 @@ import dev.pohunek.companion.core.mvi.BaseViewModel
 import dev.pohunek.companion.demo.DemoMode
 import dev.pohunek.companion.protocol.HostRoute
 import dev.pohunek.companion.protocol.ProtocolClientException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Lists, adds, edits and removes the configured hosts and lists what [discovery] found; the connection of each host comes from the
@@ -111,7 +113,7 @@ class HostsViewModel(
             val result = form.editing?.let { hosts.replace(it, host) } ?: hosts.add(host)
             // The route is configured again, so it is no longer a removed one and its next list places its sessions anew; the hosts
             // write that configures it already dropped its removal marker.
-            if (result is HostEdit.Saved) layouts.forgetRemoval(route)
+            if (result is HostEdit.Saved) durably { layouts.forgetRemoval(route) }
             result
         }
     }
@@ -124,7 +126,7 @@ class HostsViewModel(
             val result = hosts.remove(route)
             // Only an explicit removal drops the host's placements; a host that is down or gone from discovery keeps them. The hosts
             // write marks the route removed, so a prune this process does not get to run is done by the next layout load.
-            if (result is HostEdit.Saved) layouts.pruneHost(route)
+            if (result is HostEdit.Saved) durably { layouts.pruneHost(route) }
             result
         }
     }
@@ -151,6 +153,13 @@ class HostsViewModel(
             }
         }
     }
+
+    /**
+     * Runs [step] even when the screen leaves meanwhile. The hosts file already holds the change, so a follow-up step must not be dropped
+     * half way: a skipped prune leaves the placements of a removed route, and a skipped [LayoutRepository.forgetRemoval] keeps a
+     * configured route's next list out of the layout for as long as this process lives.
+     */
+    private suspend fun durably(step: suspend () -> Unit) = withContext(NonCancellable) { step() }
 
     private fun updateForm(transform: (HostForm) -> HostForm) = updateState { state -> state.copy(form = state.form?.let(transform)) }
 }

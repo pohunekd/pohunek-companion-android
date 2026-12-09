@@ -11,7 +11,8 @@ import kotlinx.serialization.json.Json
 /**
  * The JSON form of the hosts file: the configured hosts and, since [FORMAT_VERSION], the routes the owner removed. The removal list is
  * written by the same file write as the hosts, so a crash can never leave a removed route configured and unmarked, or a configured one
- * marked; it is omitted while it is empty, so a file of a list without removals keeps the shape of [LEGACY_VERSION].
+ * marked; it is omitted while it is empty, so a file that lists hosts without removals carries only the keys a reader of any version knows
+ * (the version stays [FORMAT_VERSION]).
  */
 internal object HostsCodec {
     /** The format this build writes. */
@@ -39,10 +40,12 @@ internal object HostsCodec {
         } catch (e: SerializationException) {
             return HostsLoad.Unreadable("invalid content: ${e.message.orEmpty().lineSequence().first()}")
         }
-        // Only a version 1 file that carries no removal list is a file this build can read as it is.
-        val hostsOnly = file.version == LEGACY_VERSION && file.removed.isEmpty()
-        if (file.version != FORMAT_VERSION && !hostsOnly) return HostsLoad.Unreadable("unsupported format version ${file.version}")
-        return parsed(file)
+        return when (file.version) {
+            // A version 1 file has no removal list, so one that carries a list is not a file any writer produced.
+            LEGACY_VERSION -> if (file.removed.isEmpty()) parsed(file) else HostsLoad.Unreadable("a version $LEGACY_VERSION file cannot carry a removal list")
+            FORMAT_VERSION -> parsed(file)
+            else -> HostsLoad.Unreadable("unsupported format version ${file.version}")
+        }
     }
 
     private fun parsed(file: HostsFile): HostsLoad {

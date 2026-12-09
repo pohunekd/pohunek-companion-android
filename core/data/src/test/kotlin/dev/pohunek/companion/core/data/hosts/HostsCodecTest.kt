@@ -47,6 +47,13 @@ class HostsCodecTest {
         assertTrue(HostsCodec.decode("""{"version":1,"hosts":[],"removed":["127.0.0.1:1"]}""") is HostsLoad.Unreadable)
     }
 
+    /** The list is a set, so a repeated entry cannot mark two things or confuse a later write. */
+    @Test
+    fun `a repeated removal marker is one removed route`() {
+        val text = """{"version":2,"hosts":[],"removed":["127.0.0.1:1","127.0.0.1:1"]}"""
+        assertEquals(setOf("127.0.0.1:1"), loaded(text).removed)
+    }
+
     @Test
     fun `a file of another version is unreadable`() {
         assertTrue(HostsCodec.decode("""{"version":3,"hosts":[]}""") is HostsLoad.Unreadable)

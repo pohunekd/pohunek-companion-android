@@ -352,8 +352,8 @@ a Pohunek release changes the protocol version, and the toolchain image and
   `N sub-sessions` and, while folding, that line expands or collapses its workers in place, indented by depth; the expanded set is in
   memory only. The `Sub-sessions` chip of the filter bar (present while some session has a parent) turns folding off and on per
   view; it is stored as `unfolded` in the view's `filters` entry, folding is the default, and Clear filters keeps it.
-- **Hosts** are a list of `(route, optional label)` in `hosts.json`, together with the routes the owner removed from that list (see
-  Layout below); a route is
+- **Hosts** (`hosts.json`, schema version 2: the host list plus the routes the owner removed from it; a version-1 file loads, and
+  an older build shows a version-2 file as invalid and keeps it) are a list of `(route, optional label)`; a route is
   listed once, so the same daemon under two spellings of its address (such as
   `127.0.0.1:PORT` and `localhost:PORT`) counts as two hosts. One live loop
   per host runs in a process-wide registry (`HostRegistry`); a loop never

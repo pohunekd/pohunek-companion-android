@@ -30,7 +30,7 @@ class HostStore(private val file: AtomicFile, private val ioDispatcher: Coroutin
     suspend fun load(): HostsLoad = withContext(ioDispatcher) { read() }
 
     /** Replaces the stored hosts and the routes the owner removed, in one write. */
-    suspend fun save(hosts: List<ConfiguredHost>, removed: Set<String> = emptySet()) {
+    suspend fun save(hosts: List<ConfiguredHost>, removed: Set<String>) {
         withContext(ioDispatcher) {
             (read() as? HostsLoad.Unreadable)?.let { throw HostStoreException("the hosts file is unreadable and is kept as it is: ${it.reason}") }
             write(HostsCodec.encode(hosts, removed).encodeToByteArray())
