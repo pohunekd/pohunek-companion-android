@@ -134,6 +134,30 @@ class ResponseDecoderTest {
     }
 
     @Test
+    fun `a resize refused with not_attach_owner is the typed refusal from the v0_46_0 contract`() {
+        // docs/public-api.md at v0.46.0: session.resize carrying a viewer's attach stream id fails with class daemon, code
+        // not_attach_owner, and the hint to take ownership first or let the current owner size the session.
+        val line = """{"v":5,"id":"r1","err":{"class":"daemon","code":"not_attach_owner","msg":"attach stream st-7 does not own session s-1","recover":"take ownership first, or let the current owner size the session"}}"""
+        val decoder = ResponseDecoder()
+        val failure = failure<ProtocolClientException.NotAttachOwner>(line, decoder, "r1")
+        assertEquals(ErrorClass.Daemon, failure.error.errorClass)
+        assertEquals("not_attach_owner", failure.error.code)
+        assertEquals("attach stream st-7 does not own session s-1", failure.error.msg)
+        assertEquals("take ownership first, or let the current owner size the session", failure.error.recover)
+        assertTrue(failure.error.isNotAttachOwner)
+        // A refusal is a daemon answer, so the connection stays usable.
+        assertEquals(5, decoder.selectedVersion)
+    }
+
+    @Test
+    fun `every other code stays a plain daemon error`() {
+        val line = """{"v":5,"id":"r1","err":{"class":"daemon","code":"not_attach_owner_later","msg":"m"}}"""
+        val failure = assertThrows(ProtocolClientException.Daemon::class.java) { ResponseDecoder().decode(line, "r1") }
+        assertEquals("not_attach_owner_later", failure.error.code)
+        assertTrue(failure !is ProtocolClientException.NotAttachOwner)
+    }
+
+    @Test
     fun `a placeholder for an unmodelled value is never sent`() {
         assertThrows(IllegalArgumentException::class.java) { SessionFilter.state(SessionState.Unknown) }
         assertThrows(SerializationException::class.java) {

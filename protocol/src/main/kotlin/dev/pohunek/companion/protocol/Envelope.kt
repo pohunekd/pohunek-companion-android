@@ -171,7 +171,7 @@ class ResponseDecoder(private val offered: ProtocolVersionRange = Wire.CLIENT_RA
     }
 
     private fun payload(ok: JsonElement?, error: ProtocolError?): JsonElement = when {
-        error != null && ok == null -> throw ProtocolClientException.Daemon(error)
+        error != null && ok == null -> throw error.asClientException()
         ok != null && error == null -> ok
         else -> throw malformed("exactly one of ok and err is required")
     }
