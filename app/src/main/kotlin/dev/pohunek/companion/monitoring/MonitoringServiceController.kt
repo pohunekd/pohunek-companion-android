@@ -52,11 +52,11 @@ class MonitoringServiceController(
             combine(monitoring.on, demo.active, visible, accepted) { on, inDemo, appVisible, configAccepted ->
                 Start(on && !inDemo && configAccepted, appVisible)
             }.collect { (want, appVisible) ->
-                    when {
-                        !want -> stopService()
-                        appVisible -> startService()
-                    }
+                when {
+                    !want -> stopService()
+                    appVisible -> startService()
                 }
+            }
         }
     }
 

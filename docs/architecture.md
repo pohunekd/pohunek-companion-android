@@ -113,8 +113,9 @@ a Pohunek release changes the protocol version, and the toolchain image and
   with `NET_CAPABILITY_INTERNET` and without `NOT_VPN`, so a physical network and a VPN network such as NetBird's both match) reports a
   network that becomes `VALIDATED`. Every loop that is waiting out a backoff then attempts at once, one attempt per event; a connected
   loop or one mid-attempt ignores it, no re-seed runs, and the failure count is kept. The callback is unregistered with the loops.
-- Lifecycle: the live loops have one owner for the process, and they run while the app is visible
-  (`ProcessLifecycleOwner` started) or background monitoring is on (a Settings switch, off by default,
+- Lifecycle: the live loops have one owner for the process, and they run once a configuration was
+  accepted (`RuntimeConfig`) and while the app is visible (`ProcessLifecycleOwner` started) or
+  background monitoring is on (a Settings switch, off by default,
   shown only outside demo mode and disabled until a host is configured while it is off; a switch that is
   already on stays usable, so monitoring can be turned off). When they stop, their sockets
   close; a new start reconnects and re-seeds at once, and the hosts keep looking connected for
@@ -124,8 +125,10 @@ a Pohunek release changes the protocol version, and the toolchain image and
   foreground with type `dataSync` (declared in the manifest with its permission; the service is not
   exported and never runs on the demo graph), so the loops keep running with the app closed. The
   service runs no loop and owns no protocol client: it reads the same `HostRegistry` the list reads.
-  It is started only while the app is visible, which needs no background-start exemption, and it is
-  `START_STICKY`. Its one notification is on a low-importance channel without sound and says how many
+  It is started only while the app is visible and a configuration was accepted, which needs no
+  background-start exemption, and it is `START_STICKY`. A sticky start in a process whose settings
+  cannot be read stops the service again, so it never runs a consumer of that configuration. Its one
+  notification is on a low-importance channel without sound and says how many
   hosts are monitored and how many are reachable, or that no host is reachable while the overlay is
   down; its Stop action turns the switch off. Android 14 and later let the owner swipe the
   notification away, and the service keeps running. A start the system refuses is logged, turns the
@@ -257,7 +260,10 @@ a Pohunek release changes the protocol version, and the toolchain image and
   set, writes it and restarts the live loops, so a change applies at once to the
   connections; attach settings apply to the next terminal opened. Overrides that
   stop validating, or an unreadable file, show the configuration error screen
-  with an action that discards them.
+  with an action that discards them. Nothing that reads the values in force runs
+  before a configuration was accepted: the live loops and the monitoring service
+  wait for it, so an unreadable file shows that screen instead of ending the
+  process in a loop.
 - **App data** (hosts, layout, settings and recent projects) is JSON written with
   kotlinx-serialization through `AtomicFile` in the app's files directory. An
   unreadable file is shown as an error and never overwritten.
