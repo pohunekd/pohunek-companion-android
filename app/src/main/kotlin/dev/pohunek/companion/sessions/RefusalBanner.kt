@@ -40,6 +40,29 @@ private fun refusalMessage(refusal: AttachRefusal): Int = when (refusal) {
     AttachRefusal.HostUnreachable -> R.string.attach_refusal_host_unreachable
 }
 
+/** The note that the tapped session is gone; null while the list shows no such note. */
+data class GoneSessionNote(val onDismiss: () -> Unit)
+
+/** The tap opened a session the host no longer lists; the list says so and nothing attaches. */
+@Composable
+internal fun GoneSessionBanner(onDismiss: () -> Unit) {
+    val spacing = PohunekTheme.spacing
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = spacing.gutter),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.session_list_session_gone),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f).testTag("SessionList.sessionGone"),
+        )
+        TextButton(onClick = onDismiss, modifier = Modifier.testTag("SessionList.sessionGoneDismiss")) {
+            Text(stringResource(R.string.session_list_refusal_dismiss))
+        }
+    }
+}
+
 /** The outcome of the last resume: a failure or refusal in the error colour, a started session as plain information. */
 @Composable
 internal fun ResumeNoteBanner(note: ResumeNote, onDismiss: () -> Unit) {

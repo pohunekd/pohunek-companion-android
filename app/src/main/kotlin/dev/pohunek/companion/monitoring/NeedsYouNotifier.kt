@@ -6,14 +6,11 @@ import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import dev.pohunek.companion.MainActivity
 import dev.pohunek.companion.R
 import dev.pohunek.companion.core.domain.notify.NeedsYouAction
 import dev.pohunek.companion.core.domain.notify.NeedsYouNotice
@@ -23,7 +20,8 @@ import java.time.OffsetDateTime
 /**
  * Posts the needs-you notifications: one notification per session that waits for the owner, in one group whose summary counts them.
  * Each notification shows the session's name and host on the private version only; the public version, which the lock screen shows,
- * says only that a session needs the owner. Tapping any of them opens the app.
+ * says only that a session needs the owner. Tapping a session's notification opens its terminal, tapping the summary the list
+ * (see [NotificationTap]).
  *
  * What is posted is read back from the notification manager, so a restarted service knows which waits the owner was already told
  * about and never alerts for them again.
@@ -105,25 +103,30 @@ class NeedsYouNotifier(private val context: Context) {
         }
         val title = context.resources.getQuantityString(R.plurals.needs_you_notification_summary_title, waiting, waiting)
         val summary = base(title)
+            .setContentIntent(NotificationTap.list(context))
             .setGroup(GROUP)
             .setGroupSummary(true)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(base(title).build())
+            // The public version carries the same tap: the lock screen does not say which session, but the tap still opens it.
+            .setPublicVersion(base(title).setContentIntent(NotificationTap.list(context)).build())
             .build()
         manager.notify(SUMMARY_TAG, SUMMARY_ID, summary)
     }
 
     private fun notification(notice: NeedsYouNotice, alert: Boolean): Notification = base(notice.title)
         .setContentText(notice.text)
+        // One tap opens this session's terminal; the intent carries its host and id only.
+        .setContentIntent(NotificationTap.session(context, notice.key))
         .setGroup(GROUP)
         .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
         .setOnlyAlertOnce(true)
         .setSilent(!alert)
-        // The public version is what the lock screen shows and what an app that reads notifications without the permission sees.
+        // The public version is what the lock screen shows and what an app that reads notifications without the permission sees; it
+        // carries the same tap, so the lock screen opens the session without naming it.
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-        .setPublicVersion(base(context.getString(R.string.needs_you_notification_title)).build())
+        .setPublicVersion(base(context.getString(R.string.needs_you_notification_title)).setContentIntent(NotificationTap.session(context, notice.key)).build())
         .setWhen(notice.waitingSince?.toInstant()?.toEpochMilli() ?: System.currentTimeMillis())
         .setShowWhen(true)
         .setExtras(
@@ -135,18 +138,13 @@ class NeedsYouNotifier(private val context: Context) {
         )
         .build()
 
-    /** What every notification of this app shares: the icon, the tap that opens the list, and the channel. */
+    /** What every notification of this kind shares: the icon and the channel; every one sets its own content intent. */
     private fun base(title: String): NotificationCompat.Builder = NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.ic_monitoring)
         .setContentTitle(title)
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setAutoCancel(true)
-        .setContentIntent(open())
-
-    /** Tapping the notification opens the app; the session list shows the waiting session. */
-    private fun open(): PendingIntent =
-        PendingIntent.getActivity(context, REQUEST_OPEN, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
     private fun tag(key: SessionKey): String = "$TAG_PREFIX${key.host}/${key.sessionId}"
 
@@ -161,7 +159,8 @@ class NeedsYouNotifier(private val context: Context) {
         private const val SUMMARY_TAG = "needs_you:summary"
         private const val NOTICE_ID = 2
         private const val SUMMARY_ID = 3
-        private const val REQUEST_OPEN = 2
+
+        /** The notification's own extras, which [posted] reads back; the tap's intent carries the same two values under these names. */
         private const val EXTRA_HOST = "pohunek.needs_you.host"
         private const val EXTRA_SESSION_ID = "pohunek.needs_you.session"
         private const val EXTRA_WAITING_SINCE = "pohunek.needs_you.since"

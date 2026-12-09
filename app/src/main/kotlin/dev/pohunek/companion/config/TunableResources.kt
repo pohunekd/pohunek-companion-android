@@ -37,6 +37,7 @@ private val RESOURCES: Map<Tunable, TunableResources> = mapOf(
     Tunable.DETAIL_VALUE_MAX_CHARS to TunableResources(R.integer.detail_value_max_chars, R.string.detail_value_max_chars_help),
     Tunable.NOTIFICATION_TEXT_MAX_CHARS to TunableResources(R.integer.notification_text_max_chars, R.string.notification_text_max_chars_help),
     Tunable.NOTIFICATION_PAGE_SIZE to TunableResources(R.integer.notification_page_size, R.string.notification_page_size_help),
+    Tunable.NOTIFICATION_TAP_WAIT_MS to TunableResources(R.integer.notification_tap_wait_ms, R.string.notification_tap_wait_ms_help),
     Tunable.LIST_PAGE_SIZE to TunableResources(R.integer.list_page_size, R.string.list_page_size_help),
     Tunable.LIST_WALK_MAX_ITEMS to TunableResources(R.integer.list_walk_max_items, R.string.list_walk_max_items_help),
     Tunable.LIST_WALK_MAX_BYTES to TunableResources(R.integer.list_walk_max_bytes, R.string.list_walk_max_bytes_help),
