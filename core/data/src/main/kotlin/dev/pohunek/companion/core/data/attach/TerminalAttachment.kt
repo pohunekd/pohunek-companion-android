@@ -232,8 +232,9 @@ class TerminalAttachment(
                 }
                 mutableState.value = AttachState.Attached(attached.streamId, TerminalSize(info.cols, info.rows))
             } catch (e: ProtocolClientException.NotAttachOwner) {
-                // Only a changed geometry updates the named owner; a refusal of a repeat leaves the mark standing.
-                if (!probe) showViewer(attached, e)
+                // A repeat refused while the mark stands is the answer a viewer expects and leaves it standing. Any other refusal, including a
+                // repeat that superseded a changed geometry while this stream was not marked, names the owner.
+                if (!viewer || !probe) showViewer(attached, e)
             }
         }
     }
