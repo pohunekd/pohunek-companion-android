@@ -156,9 +156,19 @@ a Pohunek release changes the protocol version, and the toolchain image and
   the daemon record's `title` or `body`: the display name as the title and the host plus "needs you" as
   the text, sanitized and cut to `notification_text_max_chars`. The notification is private and its
   public version says only that a session needs the owner, with the count in the summary; the
-  lock-screen decision is #347, per-kind channels are #355, and a tap opens the app (#354 opens the
-  terminal). Settings asks for the notification permission with the reason shown first; a refusal
-  leaves monitoring on and says that notifications are off, with a link to the system settings.
+  lock-screen decision is #347, and per-kind channels are #355. A tap on one of them opens that
+  session's terminal (#354): the content intent is explicit and immutable and carries only the host
+  route and the session id, never a name or a text. `MainActivity` (`singleTop`) reads the extras on a
+  fresh start and on every new intent, and takes them as untrusted input: `NotificationTarget`
+  (`:core:domain`) accepts them only for a route the app knows and an id that could be a session id,
+  and the tapped host's live list then says whether that session still exists. A tapped session opens
+  above the session list, replacing an open terminal or form rather than stacking on it, so Back
+  returns to the list; a session the connected host no longer lists opens the list with a short note,
+  and extras that name nothing open the list alone. A process that just started reads its hosts and
+  waits for the host's first answer, both bounded, and then opens the terminal, which says by itself
+  what is wrong with a host that does not answer. Settings asks for the notification permission with
+  the reason shown first; a refusal leaves monitoring on and says that notifications are off, with a
+  link to the system settings.
 - Attach: `session.attach` returns a one-shot `stream_id` (10 s TTL). A second
   TCP connection sends `{"attach":"<id>"}\n` and from then on carries raw PTY
   bytes: the snapshot repaint arrives first, and the bytes are never assumed to
