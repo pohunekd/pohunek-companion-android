@@ -154,10 +154,12 @@ a Pohunek release changes the protocol version, and the toolchain image and
   the wait was already announced. Only an action that announces a wait drops the standing notification
   first, since `FLAG_ONLY_ALERT_ONCE` would otherwise silence a later wait of the same session. The texts come from facts the list shows, never from
   the daemon record's `title` or `body`: the display name as the title and the host plus "needs you" as
-  the text, sanitized and cut to `notification_text_max_chars`. The notification is private and its
-  public version says only that a session needs the owner, with the count in the summary; the
-  lock-screen decision is #347, and per-kind channels are #355. A tap on one of them opens that
-  session's terminal (#354): the content intent is explicit and immutable and carries only the host
+  the text, sanitized and cut to `notification_text_max_chars`. The notification and its group summary
+  are public, so the lock screen shows the same content as the shade; Android shows a public notification in full even where the
+  device hides sensitive content, so that setting does not redact these, while the system's other lock-screen controls (hiding
+  notifications on the lock screen) still apply. The app adds no setting of its own. Per-kind channels
+  are #355. A tap on one of them opens that session's terminal (#354): the content intent is explicit
+  and immutable and carries only the host
   route and the session id, never a name or a text; the summary's tap, which stands for several
   sessions, says only that it opens the list. `MainActivity` (`singleTop`) reads the extras of the
   intent it starts or resumes with, and takes them out of it once read, so a recreation of the same
@@ -167,10 +169,9 @@ a Pohunek release changes the protocol version, and the toolchain image and
   and the tapped host's live list then says whether that session still exists. A tapped session opens
   above the session list, replacing an open terminal or form rather than stacking on it, so Back
   returns to the list; a session the connected host no longer lists opens the list with a short note,
-  and extras that name nothing open the list alone. A tap on the summary opens the list, and the
-  public version of either notification carries the same tap, so the lock screen opens what the private
-  one does. A process that just started reads its hosts and waits for the host's first answer, both
-  bounded, and then opens the terminal, which says by itself what is wrong with a host that does not
+  and extras that name nothing open the list alone. A tap on the summary opens the list. A process
+  that just started reads its hosts and waits for the host's first answer, both bounded, and then
+  opens the terminal, which says by itself what is wrong with a host that does not
   answer. Settings asks for the notification permission with the reason shown first; a refusal leaves
   monitoring on and says that notifications are off, with a link to the system settings.
 - Attach: `session.attach` returns a one-shot `stream_id` (10 s TTL). A second

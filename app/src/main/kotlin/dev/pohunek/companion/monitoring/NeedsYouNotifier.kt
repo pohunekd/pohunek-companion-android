@@ -1,4 +1,4 @@
-// The per-session notification, its channel, its tag and the private/public split are adapted from opencode-mobile's
+// The per-session notification, its channel and its tag are adapted from opencode-mobile's
 // AndroidMonitorNotifier (MIT), see THIRD_PARTY_NOTICES.md.
 package dev.pohunek.companion.monitoring
 
@@ -19,9 +19,9 @@ import java.time.OffsetDateTime
 
 /**
  * Posts the needs-you notifications: one notification per session that waits for the owner, in one group whose summary counts them.
- * Each notification shows the session's name and host on the private version only; the public version, which the lock screen shows,
- * says only that a session needs the owner. Tapping a session's notification opens its terminal, tapping the summary the list
- * (see [NotificationTap]).
+ * Each notification is public, so the lock screen shows the session's name, its host and what it waits for; Android shows a public
+ * notification in full even where the device hides sensitive content, while its other lock-screen controls still apply.
+ * Tapping a session's notification opens its terminal, tapping the summary the list (see [NotificationTap]).
  *
  * What is posted is read back from the notification manager, so a restarted service knows which waits the owner was already told
  * about and never alerts for them again.
@@ -48,7 +48,6 @@ class NeedsYouNotifier(private val context: Context) {
             waitingSince = extras.getString(EXTRA_WAITING_SINCE)?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() },
             title = shown.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
             text = shown.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
-            publicText = shown.notification.publicVersion?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
         )
     }
 
@@ -108,9 +107,7 @@ class NeedsYouNotifier(private val context: Context) {
             .setGroupSummary(true)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setOnlyAlertOnce(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            // The public version carries the same tap: the lock screen does not say which session, but the tap still opens it.
-            .setPublicVersion(base(title).setContentIntent(NotificationTap.list(context)).build())
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
         manager.notify(SUMMARY_TAG, SUMMARY_ID, summary)
     }
@@ -123,10 +120,7 @@ class NeedsYouNotifier(private val context: Context) {
         .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
         .setOnlyAlertOnce(true)
         .setSilent(!alert)
-        // The public version is what the lock screen shows and what an app that reads notifications without the permission sees; it
-        // carries the same tap, so the lock screen opens the session without naming it.
-        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-        .setPublicVersion(base(context.getString(R.string.needs_you_notification_title)).setContentIntent(NotificationTap.session(context, notice.key)).build())
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setWhen(notice.waitingSince?.toInstant()?.toEpochMilli() ?: System.currentTimeMillis())
         .setShowWhen(true)
         .setExtras(
