@@ -101,12 +101,6 @@ class NewSessionViewModel(
         }
     }
 
-    private fun parseRoute(text: String): HostRoute? = try {
-        HostRoute.parse(text)
-    } catch (_: ProtocolClientException.InvalidRoute) {
-        null
-    }
-
     private fun selectHost(route: HostRoute) {
         loadJob?.cancel()
         templates.hostChanged()
@@ -210,6 +204,13 @@ class NewSessionViewModel(
     private fun settle(notice: CreateNotice, unconfirmed: Boolean) {
         updateState { it.copy(activity = it.activity.copy(inFlight = false, unconfirmed = it.activity.unconfirmed || unconfirmed), notice = notice) }
     }
+}
+
+/** The route a deep link asked for, or none when it does not parse. */
+private fun parseRoute(text: String): HostRoute? = try {
+    HostRoute.parse(text)
+} catch (_: ProtocolClientException.InvalidRoute) {
+    null
 }
 
 /**
