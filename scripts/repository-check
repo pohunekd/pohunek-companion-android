@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
-# Asks every plugin repository of settings.gradle.kts for one Maven artifact and
+# Asks every repository settings.gradle.kts declares for one Maven artifact and
 # prints what each answered: the HTTP status, or the DNS or connection error curl
-# met. A plugin that Gradle cannot resolve names the repositories it searched but
-# not what they answered (#368), which left the intermittent `ci` failure without a
-# cause; `scripts/gates` runs this for each plugin coordinate that failed.
+# met. A plugin or a module that Gradle cannot acquire names the repositories it
+# searched but not what they answered (#368, #386), which left the intermittent
+# `ci` failure without a cause; `scripts/gates` runs this for every coordinate that
+# failed.
 #
-#   scripts/repository-check <group:artifact:version> [...]
+#   scripts/repository-check <group:artifact:version> [...]                 # plugins
+#   scripts/repository-check --plugins <c> [...] [--modules <c> [...]]
 #
-# A repository that settings.gradle.kts restricts by group is reported as
-# skipped, because Gradle never asks it for such an artifact. The script only
-# reads the network and exits 0 whether or not the repositories have the
-# artifact: it reports, the caller decides.
+# A coordinate belongs to the block that resolves it: a plugin comes from
+# pluginManagement, a module dependency from dependencyResolutionManagement, and
+# each block declares its own repositories and its own group filter, so the two
+# are reported against their own block and never against the other's.
+#
+# A repository that its block restricts by group is reported as skipped, because
+# Gradle never asks it for such an artifact. The script only reads the network and
+# exits 0 whether or not the repositories have the artifact: it reports, the
+# caller decides.
 set -uo pipefail
 
 if [ "${1:-}" != "--in-container" ]; then
@@ -25,7 +32,28 @@ config="$root/config/dev.toml"
 
 die() { echo "repository-check: $*" >&2; exit 1; }
 
-[ $# -ge 1 ] || die "usage: scripts/repository-check <group:artifact:version> [...]"
+# Bare coordinates are plugins: that was the script's only mode before modules
+# were reported here too.
+plugin_coordinates=()
+module_coordinates=()
+selector=plugins
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --plugins) selector=plugins; shift ;;
+    --modules) selector=modules; shift ;;
+    --) shift; break ;;
+    -*) die "unknown option '$1'" ;;
+    *)
+      case "$selector" in
+        plugins) plugin_coordinates+=("$1") ;;
+        modules) module_coordinates+=("$1") ;;
+      esac
+      shift
+      ;;
+  esac
+done
+[ "${#plugin_coordinates[@]}" -gt 0 ] || [ "${#module_coordinates[@]}" -gt 0 ] \
+  || die "usage: scripts/repository-check [--plugins|--modules] <group:artifact:version> [...]"
 
 config_value() {
   local key="$1" value
@@ -38,38 +66,27 @@ config_value() {
 timeout_secs="$(config_value repository_check_timeout_secs)"
 
 [ -f "$settings" ] || die "$settings is missing"
-for tool in curl mktemp sed; do
+for tool in curl mktemp sed awk; do
   command -v "$tool" >/dev/null || die "$tool is not installed"
 done
 
 # One entry per repository shorthand in settings.gradle.kts: the shorthand and the
-# base URL Gradle resolves it to. A group filter applies only where the block
-# declares one, and its patterns are read from settings.gradle.kts itself
-# (group_offered), because a copy of them in this file drifts from the build (#380).
-# The table must cover every repository the pluginManagement block declares: an
-# entry the block does not declare, and a repository it declares by URL or as a
-# shorthand the table lacks, both mean this report would miss a repository, so the
-# two checks below say so instead of passing silently.
+# base URL Gradle resolves it to. Both blocks draw from this table, so a
+# repository is resolved the same way whichever block declares it, and a group
+# filter applies only where the block under report declares one. Its patterns are
+# read from settings.gradle.kts itself (group_offered), because a copy of them in
+# this file drifts from the build (#380). The table must cover every repository the
+# block declares: an entry the block does not declare, and a repository it declares
+# by URL or as a shorthand the table lacks, both mean this report would miss a
+# repository, so the checks in report_block say so instead of passing silently.
 repositories=(
   "google;https://dl.google.com/dl/android/maven2"
   "mavenCentral;https://repo.maven.apache.org/maven2"
   "gradlePluginPortal;https://plugins.gradle.org/m2"
 )
 
-# Both checks read the block, not the whole file: settings.gradle.kts declares
-# google and mavenCentral again in dependencyResolutionManagement, which would
-# hide a plugin repository dropped from pluginManagement.
-plugin_management="$(sed -n '/^pluginManagement[[:space:]]*{/,/^}/p' "$settings")"
-[ -n "$plugin_management" ] || die "$settings declares no pluginManagement block"
-declared() { grep -Eq "^[[:space:]]*$1[[:space:]]*(\(|\{)" <<<"$plugin_management"; }
-
-# google()'s group filters, as Gradle applies them: the whole group id matches one of
-# the includeGroupByRegex patterns (Gradle matches the id, so `androidx.*` covers the
-# group `androidx` and `com.android.*` covers `com.androidx`), or equals one of the
-# includeGroup values. The patterns come from settings.gradle.kts, read here rather
-# than copied, so the report cannot claim a repository is skipped that Gradle asks.
-# One repository's block in the pluginManagement text, braces counted, so a
-# content block inside it does not end the range.
+# One repository's block in the text of the block under report, braces counted, so
+# a content block inside it does not end the range.
 repository_block() {
   awk -v name="$1" '
     !inside && $0 ~ ("^[[:space:]]*" name "[[:space:]]*\\{") { inside = 1 }
@@ -79,30 +96,8 @@ repository_block() {
       print
       if (depth == 0) inside = 0
     }
-  ' <<<"$plugin_management"
+  ' <<<"$block"
 }
-
-google_block="$(repository_block google)"
-mapfile -t google_regexes < <(sed -n -E 's/.*includeGroupByRegex\("([^"]*)"\).*/\1/p' <<<"$google_block")
-mapfile -t google_groups < <(sed -n -E 's/.*includeGroup\("([^"]*)"\).*/\1/p' <<<"$google_block")
-for index in "${!google_regexes[@]}"; do
-  # A Kotlin string literal escapes a regex backslash, so `\\.` in the file is `\.`.
-  google_regexes[index]="${google_regexes[index]//\\\\/\\}"
-done
-if grep -Ev '^[[:space:]]*$|google[[:space:]]*\{|^[[:space:]]*content[[:space:]]*\{|^[[:space:]]*includeGroup(ByRegex)?\(".*"\)[[:space:]]*$|^[[:space:]]*\}' <<<"$google_block" >/dev/null; then
-  echo "repository-check: google() declares a content filter this report cannot represent; extend the script" >&2
-fi
-
-# A group filter on any other repository would be ignored here, so this report
-# would ask a repository Gradle never asks. Say so instead of printing an answer
-# that means nothing.
-for entry in "${repositories[@]}"; do
-  IFS=';' read -r name _ <<<"$entry"
-  [ "$name" = "google" ] && continue
-  if grep -Eq '^[[:space:]]*(include|exclude)Group' <<<"$(repository_block "$name")"; then
-    echo "repository-check: $name() filters by group, which this report does not apply; extend the script" >&2
-  fi
-done
 
 group_offered() {
   local name="$1" group="$2" pattern exact
@@ -135,40 +130,92 @@ google_filter_note() {
   printf '%s' "$out"
 }
 
-for entry in "${repositories[@]}"; do
-  IFS=';' read -r name _ <<<"$entry"
-  declared "$name" \
-    || echo "repository-check: pluginManagement does not declare $name(); skipped" >&2
-done
-if grep -Eq '^[[:space:]]*(maven|ivy|flatDir|mavenLocal)[[:space:]]*(\(|\{)' <<<"$plugin_management"; then
-  echo "repository-check: pluginManagement declares a repository the table cannot resolve; extend the table in this script" >&2
-fi
+# Reports one block's answer for its coordinates. Runs in a subshell per block, so
+# the group filter read here is never the other block's.
+report_block() {
+  local mode="$1"; shift
+  local block_name heading entry name url coordinate group artifact version rest path
+  local error code result answer label
+  local -a google_regexes=() google_groups=()
 
-for coordinate in "$@"; do
-  IFS=: read -r group artifact version rest <<<"$coordinate"
-  if [ -z "$group" ] || [ -z "$artifact" ] || [ -z "$version" ] || [ -n "${rest:-}" ]; then
-    die "'$coordinate' is not <group:artifact:version>"
-  fi
-  path="${group//.//}/$artifact/$version/$artifact-$version.pom"
-  echo "$coordinate"
-  for entry in "${repositories[@]}"; do
-    IFS=';' read -r name url <<<"$entry"
-    declared "$name" || continue
-    label="$name()"
-    if ! group_offered "$name" "$group"; then
-      printf '  %-22s skipped, settings.gradle.kts asks it for %s\n' "$label" "$(google_filter_note)"
-      continue
-    fi
-    error="$(mktemp)"
-    code="$(curl --silent --show-error --location --output /dev/null \
-      --max-time "$timeout_secs" --write-out '%{http_code}' "$url/$path" 2>"$error")"
-    result=$?
-    if [ "$result" -eq 0 ]; then
-      printf '  %-22s HTTP %s\n' "$label" "$code"
-    else
-      answer="$(sed -E 's/^curl: \([0-9]+\) //' "$error")"
-      printf '  %-22s %s\n' "$label" "${answer//$'\n'/ }"
-    fi
-    rm -f "$error"
+  case "$mode" in
+    plugins) block_name="pluginManagement"; heading="plugin repositories" ;;
+    modules) block_name="dependencyResolutionManagement"; heading="dependency repositories" ;;
+  esac
+  block="$(sed -n "/^$block_name[[:space:]]*{/,/^}/p" "$settings")"
+  [ -n "$block" ] || die "$settings declares no $block_name block"
+  declared() { grep -Eq "^[[:space:]]*$1[[:space:]]*(\(|\{)" <<<"$block"; }
+
+  # google()'s group filters, as Gradle applies them: the whole group id matches one
+  # of the includeGroupByRegex patterns (Gradle matches the id, so `androidx.*`
+  # covers the group `androidx` and `com.android.*` covers `com.androidx`), or equals
+  # one of the includeGroup values.
+  local google_block
+  google_block="$(repository_block google)"
+  mapfile -t google_regexes < <(sed -n -E 's/.*includeGroupByRegex\("([^"]*)"\).*/\1/p' <<<"$google_block")
+  mapfile -t google_groups < <(sed -n -E 's/.*includeGroup\("([^"]*)"\).*/\1/p' <<<"$google_block")
+  for name in "${!google_regexes[@]}"; do
+    # A Kotlin string literal escapes a regex backslash, so `\\.` in the file is `\.`.
+    google_regexes[name]="${google_regexes[name]//\\\\/\\}"
   done
-done
+  if grep -Ev '^[[:space:]]*$|google[[:space:]]*\{|^[[:space:]]*content[[:space:]]*\{|^[[:space:]]*includeGroup(ByRegex)?\(".*"\)[[:space:]]*$|^[[:space:]]*\}' <<<"$google_block" >/dev/null; then
+    echo "repository-check: google() in $block_name declares a content filter this report cannot represent; extend the script" >&2
+  fi
+
+  # A group filter on any other repository would be ignored here, so this report
+  # would ask a repository Gradle never asks. Say so instead of printing an answer
+  # that means nothing.
+  for entry in "${repositories[@]}"; do
+    IFS=';' read -r name _ <<<"$entry"
+    [ "$name" = "google" ] && continue
+    if grep -Eq '^[[:space:]]*(include|exclude)Group' <<<"$(repository_block "$name")"; then
+      echo "repository-check: $name() in $block_name filters by group, which this report does not apply; extend the script" >&2
+    fi
+  done
+
+  for entry in "${repositories[@]}"; do
+    IFS=';' read -r name _ <<<"$entry"
+    declared "$name" \
+      || echo "repository-check: $block_name does not declare $name(); skipped" >&2
+  done
+  if grep -Eq '^[[:space:]]*(maven|ivy|flatDir|mavenLocal)[[:space:]]*(\(|\{)' <<<"$block"; then
+    echo "repository-check: $block_name declares a repository the table cannot resolve; extend the table in this script" >&2
+  fi
+
+  echo "== $heading (settings.gradle.kts $block_name)"
+  for coordinate in "$@"; do
+    IFS=: read -r group artifact version rest <<<"$coordinate"
+    if [ -z "$group" ] || [ -z "$artifact" ] || [ -z "$version" ] || [ -n "${rest:-}" ]; then
+      die "'$coordinate' is not <group:artifact:version>"
+    fi
+    path="${group//.//}/$artifact/$version/$artifact-$version.pom"
+    echo "$coordinate"
+    for entry in "${repositories[@]}"; do
+      IFS=';' read -r name url <<<"$entry"
+      declared "$name" || continue
+      label="$name()"
+      if ! group_offered "$name" "$group"; then
+        printf '  %-22s skipped, settings.gradle.kts asks it for %s\n' "$label" "$(google_filter_note)"
+        continue
+      fi
+      error="$(mktemp)"
+      code="$(curl --silent --show-error --location --output /dev/null \
+        --max-time "$timeout_secs" --write-out '%{http_code}' "$url/$path" 2>"$error")"
+      result=$?
+      if [ "$result" -eq 0 ]; then
+        printf '  %-22s HTTP %s\n' "$label" "$code"
+      else
+        answer="$(sed -E 's/^curl: \([0-9]+\) //' "$error")"
+        printf '  %-22s %s\n' "$label" "${answer//$'\n'/ }"
+      fi
+      rm -f "$error"
+    done
+  done
+}
+
+if [ "${#plugin_coordinates[@]}" -gt 0 ]; then
+  ( report_block plugins "${plugin_coordinates[@]}" )
+fi
+if [ "${#module_coordinates[@]}" -gt 0 ]; then
+  ( report_block modules "${module_coordinates[@]}" )
+fi
