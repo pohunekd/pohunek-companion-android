@@ -57,7 +57,8 @@ security, error handling, and DoD coverage findings with `path:line`. For each
 finding: fix it, file it (out of scope), or reject it with evidence. Re-run the
 gates when code changed, and name the reviewed head SHA in the PR's self-review
 section: a commit that changes the change after the review needs the review
-repeated, while a rebase in sections 5 and 6 re-applies the reviewed commits.
+repeated, while a rebase that re-applies the reviewed commits without a new
+resolution keeps it valid.
 
 ## 5. PR and CI
 
@@ -76,16 +77,18 @@ repeated, while a rebase in sections 5 and 6 re-applies the reviewed commits.
 
 1. Right before the merge, as merge bar item 4 in
    `.agents/instructions/workflow.md` requires, rebase onto the current
-   `origin/main` and run `scripts/gates` on the rebased tree. Merge only with a
-   command that refuses when `main` moved since that check:
+   `origin/main` and run `scripts/gates` on the rebased tree. If the rebase
+   moved the head, push it and wait for `ci` green at the new head (merge bar
+   item 1). Merge only with a command that refuses when `main` moved since
+   that check:
 
    ```bash
    git fetch origin main && git merge-base --is-ancestor origin/main HEAD &&
      gh pr merge <pr> --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)"
    ```
 
-   If it is refused, `main` moved: rebase, gate, push, wait for `ci` green at
-   the new head, and run the command again.
+   If it is refused, `main` moved or HEAD is not the pushed PR head: rebase,
+   gate, push, wait for `ci` green at the new head, and run the command again.
 2. `git fetch` and confirm the squash commit is on `origin/main`; watch the
    `main` CI run for it. If it is red, fix `main` before anything else.
 3. Confirm the issue closed and its project status is `Done`; add a final
