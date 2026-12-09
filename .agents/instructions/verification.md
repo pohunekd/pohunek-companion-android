@@ -381,7 +381,8 @@ scripts/ui-agent pohunek ARGS...
   loops reconnect and re-seed with only the launcher on screen.
 - **Needs-you notifications.** With the switch on, each session of the Needs-you section has one record on the `needs_you` channel
   (importance 4, the session's display name as the title, `<host> · Needs you` as the text, the group
-  `dev.pohunek.companion|g:needs_you`, and no public version, so the lock screen shows the same content as the shade), plus one group summary
+  `dev.pohunek.companion|g:needs_you`, and no public version, so the lock screen shows the same content as the shade),
+  plus one group summary
   (`needs_you:summary`, "N sessions need you", no text) while two or more wait; the `monitoring` record's title counts the same
   sessions ("N sessions need you") and its text keeps the host counts. The taps are found by title with `notification-tap`, and
   `app-file cat logs/app.log` has `needs_you.apply` with `posted`, `updated`, `restored` and `cancelled` counts whenever a pass changed a
@@ -394,8 +395,12 @@ scripts/ui-agent pohunek ARGS...
   has no record while `plain-worker` has one. Open the session's terminal and press back: the record is cancelled while the terminal
   is on screen and `needs_you.apply restored 1` brings it back without a sound once the terminal is closed. Without the notification
   permission nothing is posted and nothing throws.
-  The notifications are public, so a locked device shows the same title and text as the shade; `ui-agent` cannot lock the screen,
-  so the visibility is read from the record (`public_title` and `public_text` are absent) and the lock screen itself stays unverified.
+  The notifications are public, so a locked device shows the same title and text as the shade. The emulator's lock screen is
+  reached with `podman exec pohunek-ui-agent-slot-N adb -s SERIAL shell locksettings set-disabled false` followed by
+  `input keyevent KEYCODE_SLEEP` and `input keyevent KEYCODE_WAKEUP`: `dumpsys window` then has `mDreamingLockscreen=true` and the
+  keyguard is showing, and `tree` (which dumps the lock screen's own `com.android.systemui` window) has the session's display
+  name as `android:id/title` and `<host> · Needs you` as `android:id/text`. The record stays public in `notifications`
+  (`public_title` and `public_text` are absent) and `dumpsys notification` shows `vis=PUBLIC`.
 - **Drag to reorder.** In My groups a long press on a session row (outside Needs you) or on a group header lifts it: `SessionList.dragGhost`
   follows the finger above the touch point, the source stays dimmed in place and `SessionList.dropIndicator` marks the landing (a line
   between entries, or a tint over a header). `ui-agent drag SessionList.row N --to SessionList.row M [--after]`: the top half of a row
