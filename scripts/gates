@@ -54,7 +54,7 @@ config="config/dev.toml"
 repository_retries="$(sed -n -E 's/^gates_repository_retries[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p' "$config" | head -n 1)"
 case "$repository_retries" in
   ''|*[!0-9]*)
-    echo "gates: $config: gates_repository_retries must be a non-negative integer" >&2
+    echo "gates: $config: gates_repository_retries must be a non-negative integer, found '$repository_retries'" >&2
     exit 2
     ;;
 esac
@@ -86,6 +86,9 @@ report_repositories() {
 # repository rather than on the build.
 run_gate() {
   local name="$1" log code coordinate
+  # Each pass derives the label again, so a gate that failed on a repository and
+  # then on the build is not still reported as a repository failure.
+  gate_repository_failure[$name]=0
   case "$name" in
     fastlane)
       echo "== gate: $name (${gate_tasks[$name]})" >&2

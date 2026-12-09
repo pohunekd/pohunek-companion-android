@@ -41,9 +41,11 @@ and the toolchain image, and the wrapper zip checksum stays pinned in
 The local run reuses the warm shared Gradle cache (the podman volume
 `pohunek-companion-android-gradle`), where a plugin or dependency that only a
 cache entry resolves passes alone (measured in #368: a warm-cache
-`scripts/dev --no-network scripts/gates` exits 0 in 11 s). A cache key miss (a
-dependency bump) is the remaining cold resolution, and `gates_repository_retries`
-covers a rate limit there. Read the `ci` run as
+`scripts/dev --no-network scripts/gates` exits 0 in 11 s). A changed dependency
+misses the exact key and the `gradle-home-` prefix turns that into a partial hit,
+so only the changed artifacts are downloaded; `gates_repository_retries` covers a
+rate limit of the plugin resolution among them, and a rate-limited *module*
+download is covered by the cache alone (a cache key miss is what exposes it). Read the `ci` run as
 the last word; still run `scripts/gates` on the final revision before every push
 and report each gate's real result. Never report a gate as passed when it was
 skipped or its output was cut off.
