@@ -143,6 +143,7 @@ class NewSessionViewModel(
         val settings = config()
         val cols = settings.newSession.cols
         val rows = settings.newSession.rows
+        // The key is drawn once per submit and travels with the request, so an unknown outcome can be looked up.
         val launchKey = launches.next()
         val params = sessionNewParams(state.form, cols, rows, launchKey, choices = state.choices)
         if (state.blocker != null || route == null || params == null) return
