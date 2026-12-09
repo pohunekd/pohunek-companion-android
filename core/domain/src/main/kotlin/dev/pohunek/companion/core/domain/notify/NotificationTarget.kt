@@ -23,13 +23,13 @@ sealed interface NotificationTarget {
          * session id. The route is compared as parsed, so the extras must spell it the way [HostRoute.toString] does.
          */
         fun parse(route: String?, sessionId: String?, knownHosts: Collection<HostRoute>): NotificationTarget {
-            val parsed = route?.let(::parseRoute) ?: return SessionList
-            if (parsed !in knownHosts) return SessionList
-            val id = sessionId?.takeIf(::isSessionId) ?: return SessionList
-            return Session(parsed, id)
+            val parsed = route?.let(::parseRoute)
+            val id = sessionId?.takeIf(::isSessionId)
+            return if (parsed != null && parsed in knownHosts && id != null) Session(parsed, id) else SessionList
         }
 
         /** The extras are untrusted, so a route that does not parse is as unknown as one that names no host. */
+        @Suppress("SwallowedException") // An untrusted route that does not parse is the answer this asks for.
         private fun parseRoute(route: String): HostRoute? = try {
             HostRoute.parse(route)
         } catch (invalid: ProtocolClientException.InvalidRoute) {

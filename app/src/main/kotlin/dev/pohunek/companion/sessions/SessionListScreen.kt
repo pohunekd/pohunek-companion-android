@@ -67,8 +67,7 @@ import kotlin.math.roundToInt
 fun SessionListScreen(
     viewModel: SessionListViewModel,
     detailValueMaxChars: Int,
-    sessionGone: Boolean,
-    onDismissSessionGone: () -> Unit,
+    sessionGone: GoneSessionNote?,
     onOpenTerminal: (HostRoute, String) -> Unit,
     onOpenHosts: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -109,7 +108,6 @@ fun SessionListScreen(
             state,
             viewModel::onEvent,
             sessionGone,
-            onDismissSessionGone,
             onOpenHosts,
             onOpenSettings,
             {
@@ -129,11 +127,11 @@ fun SessionListScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Suppress("LongParameterList") // Between the screen and the body: it takes what it forwards, no more.
 private fun SessionListContent(
     state: SessionListState,
     onEvent: (SessionListEvent) -> Unit,
-    sessionGone: Boolean,
-    onDismissSessionGone: () -> Unit,
+    sessionGone: GoneSessionNote?,
     onOpenHosts: () -> Unit,
     onOpenSettings: () -> Unit,
     onNewSession: () -> Unit,
@@ -155,7 +153,7 @@ private fun SessionListContent(
         SideEffect { bar.navInsetPx = navInset }
         val body = Modifier.padding(padding).fillMaxSize().traversalGroup(LIST_ORDER)
         Box(Modifier.fillMaxSize()) {
-            SessionListBody(state, onEvent, sessionGone, onDismissSessionGone, onOpenHosts, listState, bar, body)
+            SessionListBody(state, onEvent, sessionGone, onOpenHosts, listState, bar, body)
             if (listShown) {
                 SessionFilterBar(
                     state.query,
@@ -175,8 +173,7 @@ private fun SessionListContent(
 private fun SessionListBody(
     state: SessionListState,
     onEvent: (SessionListEvent) -> Unit,
-    sessionGone: Boolean,
-    onDismissSessionGone: () -> Unit,
+    sessionGone: GoneSessionNote?,
     onOpenHosts: () -> Unit,
     listState: LazyListState,
     bar: FilterBarVisibility,
@@ -198,7 +195,7 @@ private fun SessionListBody(
         else -> Column(body) {
             if (state.demo) DemoBanner(onOpenHosts)
             state.layoutIssue?.let { LayoutIssueBanner(it) }
-            if (sessionGone) GoneSessionBanner(onDismissSessionGone)
+            sessionGone?.let { GoneSessionBanner(it.onDismiss) }
             state.refusal?.let { RefusalBanner(it) { onEvent(SessionListEvent.DismissRefusal) } }
             state.resumeNote?.let { ResumeNoteBanner(it) { onEvent(SessionListEvent.DismissResumeNote) } }
             state.groupNote?.let { GroupNoteBanner(it) { onEvent(SessionListEvent.DismissGroupNote) } }

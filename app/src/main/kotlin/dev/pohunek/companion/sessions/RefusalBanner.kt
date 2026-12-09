@@ -40,6 +40,9 @@ private fun refusalMessage(refusal: AttachRefusal): Int = when (refusal) {
     AttachRefusal.HostUnreachable -> R.string.attach_refusal_host_unreachable
 }
 
+/** The note that the tapped session is gone; null while the list shows no such note. */
+data class GoneSessionNote(val onDismiss: () -> Unit)
+
 /** The tap opened a session the host no longer lists; the list says so and nothing attaches. */
 @Composable
 internal fun GoneSessionBanner(onDismiss: () -> Unit) {

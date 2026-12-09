@@ -20,6 +20,9 @@ import androidx.navigation.toRoute
 import dev.pohunek.companion.config.RuntimeConfig
 import dev.pohunek.companion.core.data.hosts.KnownHosts
 import dev.pohunek.companion.core.data.live.HostRegistry
+import dev.pohunek.companion.core.domain.log.AppLog
+import dev.pohunek.companion.core.domain.log.LogField
+import dev.pohunek.companion.core.domain.log.debug
 import dev.pohunek.companion.demo.DemoMode
 import dev.pohunek.companion.demo.demoGraph
 import dev.pohunek.companion.hosts.HostsScreen
@@ -27,6 +30,7 @@ import dev.pohunek.companion.hosts.HostsViewModel
 import dev.pohunek.companion.monitoring.NotificationTapRequest
 import dev.pohunek.companion.newsession.NewSessionScreen
 import dev.pohunek.companion.newsession.NewSessionViewModel
+import dev.pohunek.companion.sessions.GoneSessionNote
 import dev.pohunek.companion.sessions.SessionListScreen
 import dev.pohunek.companion.sessions.SessionListViewModel
 import dev.pohunek.companion.sessions.TerminalScreen
@@ -68,17 +72,14 @@ fun AppNavHost(
             SessionListScreen(
                 viewModel,
                 detailValueMaxChars,
-                sessionGone,
-                onDismissSessionGone = { sessionGone = false },
+                sessionGone = if (sessionGone) GoneSessionNote(onDismiss = { sessionGone = false }) else null,
                 onOpenTerminal = { route, sessionId ->
                     // Single-top: a double tap on a row must not stack two terminals.
                     navController.navigate(TerminalDestination(route.toString(), sessionId)) { launchSingleTop = true }
                 },
                 onOpenHosts = { navController.navigate(HostsDestination) { launchSingleTop = true } },
                 onOpenSettings = { navController.navigate(SettingsDestination) { launchSingleTop = true } },
-                onOpenNewSession = { host, project, group ->
-                    navController.navigate(NewSessionDestination(host, project, group)) { launchSingleTop = true }
-                },
+                onOpenNewSession = { host, project, group -> navController.openNewSession(host, project, group) },
             )
         }
         composable<NewSessionDestination> { entry ->
@@ -158,7 +159,9 @@ private fun NotificationTapEffect(
         val graph = if (koin.get<DemoMode>().active.value) demoGraph else null
         val known: KnownHosts = koin.get(graph)
         val registry: HostRegistry = koin.get(graph)
-        when (val outcome = resolveTap(request, known, registry)) {
+        val outcome = resolveTap(request, known, registry)
+        koin.get<AppLog>().debug("notify.tap", listOf(LogField.state(outcome.logState())))
+        when (outcome) {
             is TapOutcome.OpenSession -> navController.navigate(TerminalDestination(outcome.route.toString(), outcome.sessionId)) {
                 popUpTo<StartDestination> { inclusive = false }
                 launchSingleTop = true
@@ -178,4 +181,16 @@ private fun NotificationTapEffect(
 /** Pops everything above the session list, which the tap's outcome leaves as the screen the app shows. */
 private fun NavHostController.backToList() {
     popBackStack<StartDestination>(inclusive = false)
+}
+
+/** Opens the new-session form on top of the list. */
+private fun NavHostController.openNewSession(host: String?, project: String?, group: String?) {
+    navigate(NewSessionDestination(host, project, group)) { launchSingleTop = true }
+}
+
+/** The closed name of [TapOutcome] for the `state` field of the `notify.tap` log line. */
+private fun TapOutcome.logState(): String = when (this) {
+    is TapOutcome.OpenSession -> "open_session"
+    TapOutcome.SessionGone -> "session_gone"
+    TapOutcome.OpenList -> "open_list"
 }
