@@ -109,7 +109,8 @@ class HostsViewModel(
         val first = currentState.hosts.isEmpty()
         submit(closeOnSaved = first) {
             val result = form.editing?.let { hosts.replace(it, host) } ?: hosts.add(host)
-            // The route is configured again, so it is no longer a removed one and its next list places its sessions anew.
+            // The route is configured again, so it is no longer a removed one and its next list places its sessions anew; the hosts
+            // write that configures it already dropped its removal marker.
             if (result is HostEdit.Saved) layouts.forgetRemoval(route)
             result
         }
@@ -121,7 +122,8 @@ class HostsViewModel(
         if (form.saving) return
         submit(closeOnSaved = false) {
             val result = hosts.remove(route)
-            // Only an explicit removal drops the host's placements; a host that is down or gone from discovery keeps them.
+            // Only an explicit removal drops the host's placements; a host that is down or gone from discovery keeps them. The hosts
+            // write marks the route removed, so a prune this process does not get to run is done by the next layout load.
             if (result is HostEdit.Saved) layouts.pruneHost(route)
             result
         }

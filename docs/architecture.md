@@ -289,8 +289,11 @@ a Pohunek release changes the protocol version, and the toolchain image and
   only (new sessions join the end of Inbox, that host's missing ones leave), and it is saved only when its content
   changed. A host that is connecting or down never prunes, and neither does one that discovery no longer lists: only removing a
   configured host on the Hosts screen drops that route's placements and its `migrated_hosts` record, so a route added again
-  starts clean. While the app runs, the removal holds until the route is configured again: a list or a migration of the route
-  that was on its way changes nothing, so nothing the owner dropped comes back. A file that cannot be read or is invalid is shown
+  starts clean. The removal is one file write: `hosts.json` loses the host and lists the route as removed in the same atomic write,
+  so a process that stops before the layout is pruned cannot leave the removal half done. The next layout load seeds its set of
+  removed routes from that list, drops what they left in the file and saves it. The removal holds until the route is configured
+  again, whose write drops the marker: meanwhile a list or a migration of the route that was on its way changes nothing, so nothing
+  the owner dropped comes back. A file that cannot be read or is invalid is shown
   as an error above the list and kept as it is; the app then runs with an unsaved Inbox-only layout. A chip row selects the
   view the list shows, stored in the file: My groups (the owner's groups, editable), By state, By project and By Work item. The
   last three
@@ -349,7 +352,8 @@ a Pohunek release changes the protocol version, and the toolchain image and
   `N sub-sessions` and, while folding, that line expands or collapses its workers in place, indented by depth; the expanded set is in
   memory only. The `Sub-sessions` chip of the filter bar (present while some session has a parent) turns folding off and on per
   view; it is stored as `unfolded` in the view's `filters` entry, folding is the default, and Clear filters keeps it.
-- **Hosts** are a list of `(route, optional label)` in `hosts.json`; a route is
+- **Hosts** are a list of `(route, optional label)` in `hosts.json`, together with the routes the owner removed from that list (see
+  Layout below); a route is
   listed once, so the same daemon under two spellings of its address (such as
   `127.0.0.1:PORT` and `localhost:PORT`) counts as two hosts. One live loop
   per host runs in a process-wide registry (`HostRegistry`); a loop never
