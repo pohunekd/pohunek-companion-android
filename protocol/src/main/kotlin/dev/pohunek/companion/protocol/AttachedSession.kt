@@ -19,6 +19,8 @@ class AttachPolicy(val maxAttempts: Int, val retryDelay: Duration) {
 class AttachedSession private constructor(
     val sessionId: String,
     val streamId: String,
+    /** Whether this attach owns the session's geometry and input; null on a daemon that predates attach ownership (#2533). */
+    val isOwner: Boolean?,
     private val control: PohunekConnection,
     private val raw: RawAttachStream,
 ) : AutoCloseable {
@@ -30,8 +32,19 @@ class AttachedSession private constructor(
     /** One liveness probe on the control connection; see [PohunekConnection.checkAlive]. */
     suspend fun checkAlive(timeout: Duration) = control.checkAlive(timeout)
 
-    /** Resizes the session's PTY; returns the session summary the daemon reports afterwards. */
-    suspend fun resize(dimensions: TerminalDimensions): SessionInfo = control.resize(sessionId, dimensions)
+    /**
+     * Resizes the session's PTY; returns the session summary the daemon reports afterwards. The resize is attributed to [streamId] once the
+     * daemon reports a role, so a viewer's resize is refused with [ProtocolClientException.NotAttachOwner] instead of silently moving the
+     * owner's geometry; against a daemon that predates attach ownership it stays the unattributed control-plane resize.
+     */
+    suspend fun resize(dimensions: TerminalDimensions): SessionInfo =
+        control.resize(sessionId, dimensions, attach = if (isOwner != null) streamId else null)
+
+    /**
+     * The live summary of the session; `attachOwnership` names the current owner while any client is attached (#2533), and is null on a
+     * daemon that predates the field or answers with no client attached.
+     */
+    suspend fun inspect(): SessionInfo = control.inspectSession(sessionId)
 
     /**
      * Asks the daemon to end the attach. After the raw stream ended with a typed worker failure, the first call returns it in
@@ -83,10 +96,10 @@ class AttachedSession private constructor(
             val control = PohunekConnection.open(route, config, ioDispatcher)
             var attached = false
             try {
-                val streamId = control.attach(sessionId, dimensions).streamId
-                val raw = RawAttachStream.redeem(route, streamId, config, ioDispatcher)
+                val opened = control.attach(sessionId, dimensions)
+                val raw = RawAttachStream.redeem(route, opened.streamId, config, ioDispatcher)
                 attached = true
-                return AttachedSession(sessionId, streamId, control, raw)
+                return AttachedSession(sessionId, opened.streamId, opened.isOwner, control, raw)
             } finally {
                 if (!attached) control.close()
             }

@@ -181,7 +181,14 @@ a Pohunek release changes the protocol version, and the toolchain image and
   TCP connection sends `{"attach":"<id>"}\n` and from then on carries raw PTY
   bytes: the snapshot repaint arrives first, and the bytes are never assumed to
   be UTF-8. `session.resize` and `session.detach` go over the control
-  connection, not the attach connection. The attach is idle most of the time, so
+  connection, not the attach connection. A resize carries the attach stream id,
+  so a stream the daemon does not consider the owner is refused with
+  `not_attach_owner` and leaves the PTY at the owner's size; the terminal shows
+  that as a view-only banner naming the owner (`attach_ownership` from
+  `session.inspect`), not as a failure. The role comes from `session.attach`'s
+  `is_owner`; an owner that disconnects keeps it for `attach_owner_grace` (30 s)
+  and the daemon then promotes the next client, which the terminal learns from
+  an accepted resize. The attach is idle most of the time, so
   a connection that died without FIN or RST would show a frozen screen: while
   attached, a `daemon.health` probe on the control connection runs every
   `attach_liveness_interval_ms` and must answer within `attach_liveness_timeout_ms`, else the

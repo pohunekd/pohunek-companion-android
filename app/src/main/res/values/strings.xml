@@ -164,6 +164,8 @@
     <string name="terminal_failed">Cannot attach: %1$s</string>
     <string name="terminal_detached">Detached</string>
     <string name="terminal_detach_unconfirmed">Detached, the daemon did not confirm: %1$s</string>
+    <string name="terminal_viewing_only">Viewing only: another client owns this session</string>
+    <string name="terminal_viewing_owned_by">Viewing only: %1$s owns this session</string>
     <string name="terminal_back">Back</string>
 
     <string name="host_form_title">Pohunek host</string>

@@ -99,14 +99,19 @@ object Requests {
         return Request(Wire.CLIENT_RANGE, id, "session.attach", params)
     }
 
-    fun sessionResize(id: String, sessionId: String, dimensions: TerminalDimensions): Request {
+    /** `attach` attributes the resize to that attach stream (#2533); without it the resize is control-plane and always applies. */
+    fun sessionResize(id: String, sessionId: String, dimensions: TerminalDimensions, attach: String? = null): Request {
         val params = buildJsonObject {
             put("session_id", sessionId)
             put("cols", dimensions.cols)
             put("rows", dimensions.rows)
+            if (attach != null) put("attach", attach)
         }
         return Request(Wire.CLIENT_RANGE, id, "session.resize", params)
     }
+
+    /** The live summary of one session; unlike `session.list` it carries `attach_ownership` while a client is attached (#2533). */
+    fun sessionInspect(id: String, sessionId: String): Request = Request(Wire.CLIENT_RANGE, id, "session.inspect", JsonPrimitive(sessionId))
 
     /** `name` is omitted to clear the owner name, so that the session shows its id again. */
     fun sessionRename(id: String, sessionId: String, name: String?): Request {
@@ -171,7 +176,7 @@ class ResponseDecoder(private val offered: ProtocolVersionRange = Wire.CLIENT_RA
     }
 
     private fun payload(ok: JsonElement?, error: ProtocolError?): JsonElement = when {
-        error != null && ok == null -> throw ProtocolClientException.Daemon(error)
+        error != null && ok == null -> throw error.asClientException()
         ok != null && error == null -> ok
         else -> throw malformed("exactly one of ok and err is required")
     }

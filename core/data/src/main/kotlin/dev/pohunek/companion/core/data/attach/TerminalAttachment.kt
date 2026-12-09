@@ -35,12 +35,19 @@ import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.TimeSource
 
+/** Who owns a session this attach only views; [label] is the owner's `client_label`, null when the daemon reports none. */
+data class AttachViewer(val label: String?)
+
 /** Where one [TerminalAttachment] stands. */
 sealed interface AttachState {
     data object Connecting : AttachState
 
-    /** [reportedSize] is the PTY size the daemon last confirmed for a resize, null before the first one. */
-    data class Attached(val streamId: String, val reportedSize: TerminalSize?) : AttachState
+    /**
+     * [reportedSize] is the PTY size the daemon last confirmed for a resize, null before the first one. [viewer] is set while another
+     * client owns the session, so this attach only views it: the daemon drops its input and refuses its resize, leaving the PTY at the
+     * owner's geometry.
+     */
+    data class Attached(val streamId: String, val reportedSize: TerminalSize?, val viewer: AttachViewer? = null) : AttachState
 
     /** The attachment is down and attach number [attempt] since it was lost starts in [retryIn]; input is discarded meanwhile. */
     data class Reconnecting(val attempt: Int, val cause: ProtocolClientException, val retryIn: Duration) : AttachState
@@ -153,12 +160,13 @@ class TerminalAttachment(
             // The daemon repaints from its snapshot, which lands on a blank screen only after the old content is cleared.
             if (repaint) withContext(mainDispatcher) { if (controller.isAttached) controller.write(RESET_TERMINAL) }
             discard.cancelAndJoin()
-            mutableState.value = AttachState.Attached(opened.streamId, null)
+            mutableState.value = AttachState.Attached(opened.streamId, null, viewer = if (opened.isOwner == false) AttachViewer(null) else null)
             coroutineScope {
                 launch { pumpOutput(opened) }
                 launch { controller.input.collect { opened.write(it) } }
                 launch { pumpResizes(opened, TerminalDimensions(initial.cols, initial.rows)) }
                 launch { watchLiveness(settings.liveness) { opened.checkAlive(it) } }
+                if (opened.isOwner == false) launch { showViewer(opened) }
             }
             error("the attach pumps never return normally")
         } catch (e: ProtocolClientException) {
@@ -194,10 +202,40 @@ class TerminalAttachment(
         controller.size.filterNotNull().distinctUntilChanged().conflate().collect { size ->
             val dimensions = TerminalDimensions(size.cols, size.rows)
             if (dimensions == applied) return@collect
-            val info = attached.resize(dimensions)
             applied = dimensions
-            mutableState.value = AttachState.Attached(attached.streamId, TerminalSize(info.cols, info.rows))
+            try {
+                val info = attached.resize(dimensions)
+                // An accepted attributed resize means the daemon treats this stream as the owner: it may have promoted it when the previous
+                // owner's grace window lapsed, so a viewer mark from an earlier refusal is no longer true.
+                if ((mutableState.value as? AttachState.Attached)?.viewer != null) {
+                    log.info("attach.owner", identity + listOf(LogField.method("session.resize")))
+                }
+                mutableState.value = AttachState.Attached(attached.streamId, TerminalSize(info.cols, info.rows))
+            } catch (e: ProtocolClientException.NotAttachOwner) {
+                // A refusal is the answer a viewer expects: the PTY keeps the owner's geometry, so say who owns the session instead of
+                // retrying, failing the attach, or moving the geometry under the owner.
+                showViewer(attached, e)
+            }
         }
+    }
+
+    /**
+     * Marks this attach as a viewer of a session [refusal] keeps another client owning, and names that owner from `session.inspect` (#2533).
+     * Keeps the last confirmed PTY size.
+     */
+    @Suppress("SwallowedException") // A daemon error on the inspect only leaves the owner unnamed; the viewer mark still stands.
+    private suspend fun showViewer(attached: AttachedSession, refusal: ProtocolClientException.NotAttachOwner? = null) {
+        if (refusal != null) {
+            log.info("attach.viewer", identity + listOf(LogField.method("session.resize"), LogField.errorCode(refusal.error.code)))
+        }
+        val label = try {
+            attached.inspect().attachOwnership?.owner?.clientLabel
+        } catch (e: ProtocolClientException.Daemon) {
+            null
+        }
+        val current = mutableState.value as? AttachState.Attached ?: return
+        if (current.streamId != attached.streamId) return
+        mutableState.value = current.copy(viewer = AttachViewer(label))
     }
 
     private suspend fun teardown() {

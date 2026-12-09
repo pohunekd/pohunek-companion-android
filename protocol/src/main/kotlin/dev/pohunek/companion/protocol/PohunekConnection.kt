@@ -131,8 +131,16 @@ class PohunekConnection private constructor(
     suspend fun attach(sessionId: String, dimensions: TerminalDimensions?): SessionAttachResult =
         call { Requests.sessionAttach(it, sessionId, dimensions) }.decodeResult(SessionAttachResult.serializer())
 
-    suspend fun resize(sessionId: String, dimensions: TerminalDimensions): SessionInfo =
-        call { Requests.sessionResize(it, sessionId, dimensions) }.decodeResult(SessionResizeResult.serializer()).session
+    /**
+     * Resizes the session's PTY. With an [attach] stream id the daemon refuses a resize that stream does not own with
+     * [ProtocolClientException.NotAttachOwner] and leaves the PTY untouched.
+     */
+    suspend fun resize(sessionId: String, dimensions: TerminalDimensions, attach: String? = null): SessionInfo =
+        call { Requests.sessionResize(it, sessionId, dimensions, attach) }.decodeResult(SessionResizeResult.serializer()).session
+
+    /** `session.inspect`; unlike [listSessions] its summary carries `attachOwnership` while a client is attached (#2533). */
+    suspend fun inspectSession(sessionId: String): SessionInfo =
+        call { Requests.sessionInspect(it, sessionId) }.decodeResult(SessionInfo.serializer())
 
     /** Sets the owner name of [sessionId]; a null [name] clears it. The daemon trims and validates the name. */
     suspend fun rename(sessionId: String, name: String?): SessionInfo =

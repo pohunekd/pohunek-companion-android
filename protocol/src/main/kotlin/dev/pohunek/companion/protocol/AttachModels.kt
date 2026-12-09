@@ -16,9 +16,13 @@ data class TerminalDimensions(val cols: Int, val rows: Int) {
     }
 }
 
-/** Result of `session.attach`: the one-shot id the attach connection redeems. */
+/** Result of `session.attach`: the one-shot id the attach connection redeems, and the role the daemon resolved (#2533). */
 @Serializable
-data class SessionAttachResult(@SerialName("stream_id") val streamId: String)
+data class SessionAttachResult(
+    @SerialName("stream_id") val streamId: String,
+    /** Whether this attach owns the session's geometry and input; null on a daemon that predates attach ownership (#2533). */
+    @SerialName("is_owner") val isOwner: Boolean? = null,
+)
 
 /** Result of `session.detach`; [error] is the stream failure the worker recorded before the raw connection closed. */
 @Serializable

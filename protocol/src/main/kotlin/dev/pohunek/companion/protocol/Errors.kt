@@ -27,15 +27,36 @@ data class ProtocolError(
 ) {
     val isVersionMismatch: Boolean get() = errorClass == ErrorClass.Daemon && code == VERSION_MISMATCH_CODE
 
+    /**
+     * A `session.resize` attributed to an attach stream that is not the session's owner; the daemon refuses it and leaves the PTY
+     * untouched. Absent `attach`, a resize is a control-plane resize and always applies, so it is never refused this way.
+     */
+    val isNotAttachOwner: Boolean get() = errorClass == ErrorClass.Daemon && code == NOT_ATTACH_OWNER_CODE
+
     companion object {
         const val VERSION_MISMATCH_CODE: String = "version_mismatch"
+        const val NOT_ATTACH_OWNER_CODE: String = "not_attach_owner"
     }
 }
+
+/** The typed failure of a daemon [ProtocolError]; every code without a type of its own stays [ProtocolClientException.Daemon]. */
+fun ProtocolError.asClientException(): ProtocolClientException =
+    if (isNotAttachOwner) ProtocolClientException.NotAttachOwner(this) else ProtocolClientException.Daemon(this)
 
 /** Every failure of a request or of opening a connection. */
 sealed class ProtocolClientException(message: String, cause: Throwable? = null) : Exception(message, cause) {
     /** The daemon answered with an `err` body. */
-    class Daemon(val error: ProtocolError) : ProtocolClientException("daemon error ${error.errorClass.name.lowercase()}/${error.code}: ${error.msg}")
+    open class Daemon(val error: ProtocolError, message: String = describe(error)) : ProtocolClientException(message) {
+        companion object {
+            fun describe(error: ProtocolError): String = "daemon error ${error.errorClass.name.lowercase()}/${error.code}: ${error.msg}"
+        }
+    }
+
+    /**
+     * A `session.resize` attributed to an attach stream that is not the session's owner: the daemon refused it and left the PTY
+     * untouched. It is a [Daemon] refusal, so the connection stays usable and every handler of a daemon refusal still sees it.
+     */
+    class NotAttachOwner(error: ProtocolError) : Daemon(error, "session.resize refused, the attach stream is not the owner: ${error.msg}")
 
     /**
      * No common protocol version: the daemon answered `daemon/version_mismatch` ([error] is set), or its response selected a version

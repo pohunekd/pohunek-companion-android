@@ -103,7 +103,22 @@ private fun BoxScope.AttachedTerminal(config: AppConfig, route: HostRoute, sessi
     val state by session.attachment.state.collectAsStateWithLifecycle()
     TerminalView(session.controller, "Terminal.view", Modifier.fillMaxSize())
     when (val current = state) {
-        is AttachState.Attached -> Unit
+        is AttachState.Attached -> {
+            val viewer = current.viewer
+            if (viewer != null) {
+                val label = viewer.label
+                StatusPanel(Modifier.align(Alignment.TopCenter), onBack, showBack = false) {
+                    Text(
+                        if (label == null) {
+                            stringResource(R.string.terminal_viewing_only)
+                        } else {
+                            stringResource(R.string.terminal_viewing_owned_by, label)
+                        },
+                        modifier = Modifier.testTag("Terminal.viewer"),
+                    )
+                }
+            }
+        }
         AttachState.Connecting -> StatusPanel(Modifier.align(Alignment.TopCenter), onBack, showBack = false) {
             Text(stringResource(R.string.terminal_connecting), modifier = Modifier.testTag("Terminal.status"))
         }
