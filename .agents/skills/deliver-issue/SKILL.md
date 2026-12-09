@@ -48,13 +48,15 @@ background watch so its completion resumes the work.
 
 ## 4. Self-review
 
-Give the issue and the full diff of the current head
-(`git diff origin/main...$(git rev-parse HEAD)`) to an independent reviewer
-that did not write the code (a fresh subagent, or Codex through the
-second-opinion or copilot-review route). Ask for correctness, security, error
-handling, and DoD coverage findings with `path:line`. For each finding: fix it,
-file it (out of scope), or reject it with evidence. Re-run the gates when code
-changed.
+Review the current head, the one merge bar item 2 in
+`.agents/instructions/workflow.md` checks: give the issue and the full diff
+(`git rev-parse HEAD`, `git diff origin/main...$(git rev-parse HEAD)`) to an
+independent reviewer that did not write the code (a fresh subagent, or Codex
+through the second-opinion or copilot-review route). Ask for correctness,
+security, error handling, and DoD coverage findings with `path:line`. For each
+finding: fix it, file it (out of scope), or reject it with evidence. Re-run the
+gates when code changed, and name the reviewed head SHA in the PR's self-review
+section: a commit pushed after the review needs the review repeated.
 
 ## 5. PR and CI
 
@@ -75,8 +77,12 @@ changed.
    `.agents/instructions/workflow.md` requires, rebase onto the current
    `origin/main` and run `scripts/gates` on the rebased tree. Merge only with a
    command that refuses when `main` moved since that check:
-   `git fetch origin main && git merge-base --is-ancestor origin/main HEAD &&
-   gh pr merge <pr> --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)"`.
+
+   ```bash
+   git fetch origin main && git merge-base --is-ancestor origin/main HEAD &&
+     gh pr merge <pr> --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)"
+   ```
+
    If it is refused, `main` moved: rebase, gate, push, wait for `ci` green at
    the new head, and run the command again.
 2. `git fetch` and confirm the squash commit is on `origin/main`; watch the
