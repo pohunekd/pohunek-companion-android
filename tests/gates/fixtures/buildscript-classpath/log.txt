@@ -1,0 +1,9 @@
+* What went wrong:
+Could not resolve all artifacts for configuration 'classpath'.
+> Could not resolve com.example:bslib:1.0.
+  Required by:
+      settings file 'settings.gradle.kts'
+   > Could not resolve com.example:bslib:1.0.
+      > Could not get resource 'http://127.0.0.1:38911/com/example/bslib/1.0/bslib-1.0.pom'.
+         > Could not GET 'http://127.0.0.1:38911/com/example/bslib/1.0/bslib-1.0.pom'.
+            > Received status code 429 from server: Too Many Requests

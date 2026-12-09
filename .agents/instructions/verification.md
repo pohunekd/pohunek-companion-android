@@ -5,12 +5,27 @@
 `scripts/gates` runs through `scripts/dev` (the toolchain container), in order,
 each with its own exit code:
 
-1. Spotless (ktlint) check (`spotlessCheck`)
-2. detekt (`detekt`, rules in `config/detekt.yml`)
-3. Android lint (`lintDebug`)
-4. unit tests (`unitTest`, `maxParallelForks` = `test_forks` in `config/dev.toml`)
-5. `assembleDebug`
-6. `scripts/check-fastlane` (the F-Droid store listing in `fastlane/`)
+1. the gate-log wordings (`scripts/test-gates`, no build: it runs the matching
+   functions of `scripts/gates-matchers` against `tests/gates/fixtures`)
+2. Spotless (ktlint) check (`spotlessCheck`)
+3. detekt (`detekt`, rules in `config/detekt.yml`)
+4. Android lint (`lintDebug`)
+5. unit tests (`unitTest`, `maxParallelForks` = `test_forks` in `config/dev.toml`)
+6. `assembleDebug`
+7. `scripts/check-fastlane` (the F-Droid store listing in `fastlane/`)
+
+The first gate reads no build and no repository: each case is one measured failure
+block of a gate log (`tests/gates/fixtures/<case>/log.txt`, trimmed to the block)
+with the classification it must get (`expected`, `coordinates`), and a Gradle
+upgrade that rewords one of the sentences the classification matches fails there,
+naming the case (#396; 76 ms measured locally, no build, no repository). The cases are the shapes of failure it has measured: a
+metadata or an artifact request answered HTTP 429 or 503, a refused connection, a
+host that does not resolve, a read timeout (each a repository failure), a module or
+an artifact no repository has and a build error (each a plain build failure), a
+buildscript classpath in `pluginManagement` (a plugin repository failure), and a
+plugin marker under a rate limit next to a plugin marker no repository has — the
+pair Gradle's sentence cannot tell apart, so both carry `report.txt`, the `answer`
+line of `scripts/repository-check` that decides them.
 
 Every gate runs even when an earlier one fails. The script prints one result per
 gate (`passed` or `failed (exit N)`, plus `plugin repository`, `module repository`

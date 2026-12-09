@@ -1,0 +1,1 @@
+answer	plugin	com.example.thing:com.example.thing.gradle.plugin:1.0	other

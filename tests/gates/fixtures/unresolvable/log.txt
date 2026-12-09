@@ -1,0 +1,10 @@
+* What went wrong:
+Execution failed for task ':resolve' (registered in build file 'build.gradle.kts').
+> Could not resolve all files for configuration ':probe'.
+   > Could not resolve com.example:widget:1.0.
+     Required by:
+         root project 'probe'
+      > Could not resolve com.example:widget:1.0.
+         > Could not get resource 'http://fi396-does-not-resolve.invalid/com/example/widget/1.0/widget-1.0.pom'.
+            > Could not HEAD 'http://fi396-does-not-resolve.invalid/com/example/widget/1.0/widget-1.0.pom'.
+               > fi396-does-not-resolve.invalid: Name or service not known
