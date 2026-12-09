@@ -47,6 +47,21 @@ check_fixture_shape() {
   return 0
 }
 
+# The cases the issue names, so a fixture that goes missing fails loudly instead
+# of quietly shrinking the set.
+expected_cases=(
+  build-error buildscript-classpath missing-artifact missing-module
+  module-artifact-429 module-metadata-429 module-metadata-503
+  plugin-marker-missing plugin-marker-throttled read-timeout refused unresolvable
+)
+for name in "${expected_cases[@]}"; do
+  if [ -d "$fixtures/$name" ]; then
+    pass
+  else
+    fail "$name: the fixture is missing"
+  fi
+done
+
 # The gate a fixture is read as. Any gate name of the classification works; the
 # marker decision needs one of gate_names.
 gate=test
