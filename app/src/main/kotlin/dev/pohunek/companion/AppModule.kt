@@ -113,9 +113,9 @@ val appModule = module {
     // The process lifecycle: the live loops run while the app is visible or background monitoring is on.
     single<Lifecycle> { ProcessLifecycleOwner.get().lifecycle }
     // One owner of the live loops for the process: the session list and the monitoring service read the registry it runs.
-    single { LiveLoops(get(), get<MonitoringSetting>().on, get(), get(), get()) }
+    single { LiveLoops(get(), get<MonitoringSetting>().on, get(), get(), get(), get()) }
     // The monitoring service runs while the switch is on: started while the app is visible, kept in the foreground after that.
-    single { MonitoringServiceController(get(), get(), get(), get(), get()) }
+    single { MonitoringServiceController(get(), get(), get(), get(), get(), get()) }
     single { MonitoringRestart(get(), get()) }
     // The notifications of the sessions that need the owner: one watcher for the process, so the service and its summary agree.
     single { OpenTerminal() }

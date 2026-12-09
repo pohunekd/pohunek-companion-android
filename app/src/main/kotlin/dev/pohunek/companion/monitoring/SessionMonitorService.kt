@@ -8,6 +8,8 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.ServiceCompat
+import dev.pohunek.companion.config.ConfigState
+import dev.pohunek.companion.config.RuntimeConfig
 import dev.pohunek.companion.core.data.live.HostRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +39,12 @@ class SessionMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // A sticky start of a process whose settings cannot be read: the loops wait for an accepted configuration, so the service holds
+        // nothing in the foreground until the owner discarded the overrides and the controller starts it again.
+        if (koin.get<RuntimeConfig>().state.value !is ConfigState.Valid) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         notifier.createChannel()
         needsYouNotifier.createChannel()
         val registry = koin.get<HostRegistry>()
