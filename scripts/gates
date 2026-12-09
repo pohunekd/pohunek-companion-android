@@ -15,21 +15,16 @@
 # (`gates_repository_retries` in config/dev.toml). A retry cannot hide a real
 # failure: a missing module or a build error repeats it.
 #
-# A plugin marker needs the report before it can be labelled. Gradle prints the
-# same sentence for a throttled lookup and for a plugin that no repository has, so
-# the sentence alone cannot say which happened (#395). The report can: it answers
-# the marker against every repository of pluginManagement that could hold it, and
-# when all of them answer `404` the plugin does not exist, which is a plain build
-# failure -- no label and no retry, because a retry cannot help. Any other answer
-# (another status, a DNS, connection or timeout error) leaves a repository that
-# really failed, so the label and the retry stay. A plugin artifact, or a module,
-# carries its repository answer in the gate log itself and is decided there.
+# Which of Gradle's sentences mean a repository failed, and which plugin marker is
+# a plain build failure because every repository answered `404` for it (#395),
+# lives in scripts/gates-matchers: this script sources it to run the gates and
+# scripts/test-gates sources it to pin every wording against tests/gates/fixtures.
 #
 # Usage: scripts/gates [--gradle-home DIR]
 set -uo pipefail
 
-# Gradle tasks per gate, in report order.
-gate_names=(spotless detekt lint test assembleDebug fastlane)
+# Gradle tasks per gate, in report order (the names are in scripts/gates-matchers,
+# which the classification covers).
 declare -A gate_tasks=(
   [spotless]="spotlessCheck"
   [detekt]="detekt"
@@ -59,6 +54,9 @@ if [ "${1:-}" != "--in-container" ]; then
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# shellcheck source=scripts/gates-matchers
+source "$(dirname "${BASH_SOURCE[0]}")/gates-matchers"
+
 # Retries live in the configuration the other build settings use, so the local run
 # and ci retry alike and a count is not spelled out inside the workflow.
 config="config/dev.toml"
@@ -79,174 +77,30 @@ repository_retries="$(config_integer gates_repository_retries)" || exit 2
 repository_retry_wait="$(config_integer gates_repository_retry_wait_secs)" || exit 2
 
 declare -A gate_exit=()
-declare -A gate_plugin_failure=()
-declare -A gate_module_failure=()
-# Gates whose log carried a plugin marker: whether the marker really failed on a
-# repository is decided from the report, see decide_marker_failures.
-declare -A gate_marker_failure=()
-declare -A gate_marker_coordinates=()
-# Coordinates a failed gate could not acquire from the block that resolves them, in
-# first-seen order: a plugin and the buildscript classpath of a plugin come from
-# pluginManagement, a module dependency from dependencyResolutionManagement.
-failed_plugin_coordinates=()
-failed_module_coordinates=()
-
-# The plugin coordinates a gate log could not resolve.
-log_plugin_coordinates() {
-  sed -n -E "s/.*could not resolve plugin artifact '([^']+)'.*/\1/p" "$1" | sort -u
-}
-
-# The coordinates a gate log could not acquire from a repository, with the block
-# that resolves them: `plugin` for the buildscript classpath of a plugin, `module`
-# for everything else. Gradle talks about its own resolution tree, so the program
-# reads the configuration the coordinate sits under, the coordinate line, and a
-# repository's answer below it.
-#
-# A transient acquisition failure has two shapes on the pinned Gradle (measured
-# against a repository that answers 429): metadata fails as
-# `Could not resolve <group:artifact:version>`, an artifact file as
-# `Could not download <file> (<group:artifact:version>)`, and both are followed by
-# the repository's answer. A genuinely missing artifact reads `Could not find`, and
-# a build-side cause carries no repository answer, so neither is a repository
-# failure. The answer is a cause Gradle itself retries inside one build: an HTTP
-# 429 or 5xx, a refused or unresolvable connection, or a read timeout. Each pattern
-# below is a wording the pinned Gradle printed for one of those cases (see the PR
-# for the injected repository that produced it).
-log_module_coordinates() {
-  awk '
-    function evidence(line) {
-      return line ~ /Received status code (429|5[0-9][0-9]) from server/ \
-        || line ~ /Got socket exception/ \
-        || line ~ /Connect to .* failed/ \
-        || line ~ /(Read|Connect) timed out/ \
-        || line ~ /Name or service not known/ \
-        || line ~ /Temporary failure in name resolution/
-    }
-    {
-      line = $0
-      # The configuration summary is a `>`-prefixed cause when Gradle wraps the
-      # failure in a task or a configuration message, and the unprefixed top-level
-      # message when the resolution failure is the failure itself (measured: a
-      # buildscript classpath in a settings script). Both count.
-      if (line ~ /^[ >]*Could not resolve all (files|artifacts) for configuration /) {
-        # The line reads `... for configuration <quote><name><quote>.`; the quotes
-        # are dropped by position so the program needs no quote character.
-        config = line
-        sub(/^.*for configuration /, "", config)
-        config = substr(config, 2, length(config) - 3)
-        kind = (config == "classpath" || config == ":classpath") ? "plugin" : "module"
-        coordinate = ""
-        next
-      }
-      indent = match(line, /[^ ]/) - 1
-      if (line ~ /^ *> Could not resolve [^ :]+:[^ :]+:[^ :]+\.$/) {
-        coordinate = line
-        sub(/^ *> Could not resolve /, "", coordinate)
-        sub(/\.$/, "", coordinate)
-        coordinate_indent = indent
-        next
-      }
-      if (line ~ /^ *> Could not download .* \([^ :]+:[^ :]+:[^ :]+\)$/) {
-        coordinate = line
-        sub(/^ *> Could not download .* \(/, "", coordinate)
-        sub(/\)$/, "", coordinate)
-        coordinate_indent = indent
-        next
-      }
-      if (coordinate != "" && indent > coordinate_indent && evidence(line)) {
-        print kind "\t" coordinate
-        coordinate = ""
-      }
-    }
-  ' "$1" | sort -u
-}
-
-# Adds a coordinate to the list of the block that resolves it, once.
-remember_coordinate() {
-  local kind="$1" coordinate="$2" member
-  case "$kind" in
-    plugin)
-      # A coordinate an earlier gate's module scan already named is asked of the
-      # dependency block, and its answer would overwrite the plugin one.
-      for member in ${failed_plugin_coordinates[@]+"${failed_plugin_coordinates[@]}"} \
-        ${failed_module_coordinates[@]+"${failed_module_coordinates[@]}"}; do
-        [ "$member" = "$coordinate" ] && return 0
-      done
-      failed_plugin_coordinates+=("$coordinate")
-      ;;
-    module)
-      # A coordinate a plugin failure already named is a plugin coordinate, even
-      # when the module scan met it too.
-      for member in ${failed_plugin_coordinates[@]+"${failed_plugin_coordinates[@]}"} \
-        ${failed_module_coordinates[@]+"${failed_module_coordinates[@]}"}; do
-        [ "$member" = "$coordinate" ] && return 0
-      done
-      failed_module_coordinates+=("$coordinate")
-      ;;
-  esac
-}
 
 # What each repository of the block that resolves a failed coordinate answered, once
 # per pass and after all its gates, so the report carries every coordinate the pass
-# failed on -- the lists are cleared at the start of every retry pass: Gradle names
-# the repositories it searched but not what they answered (#368). A module
-# coordinate is asked of the dependency repositories and a plugin coordinate of the
-# plugin repositories, because each block declares its own.
-#
-# The report also carries one `answer` line per coordinate (see
-# scripts/repository-check), and that is what decide_marker_failures reads: the
-# printed report says what a human needs, the line says what the label needs.
+# failed on -- the lists are cleared at the start of every retry pass.
 declare -A repository_answer=()
 report_repositories() {
   local -a arguments=()
   [ "${#failed_plugin_coordinates[@]}" -eq 0 ] || arguments+=(--plugins "${failed_plugin_coordinates[@]}")
   [ "${#failed_module_coordinates[@]}" -eq 0 ] || arguments+=(--modules "${failed_module_coordinates[@]}")
   [ "${#arguments[@]}" -gt 0 ] || return 0
-  local report kind coordinate verdict
-  # Every answer is read again: a coordinate that stops being `all-404` must label
-  # its gate in the same pass it stops, not keep the previous pass's answer.
-  repository_answer=()
+  local report
   report="$(mktemp)"
   ./scripts/repository-check --in-container "${arguments[@]}" 2>&1 | tee "$report" >&2
   # A report that died before answering leaves every coordinate `other`, so the
   # gate keeps its label and its retry: silence is not a `404`.
-  while IFS=$'\t' read -r marker kind coordinate verdict; do
-    [ "$marker" = "answer" ] || continue
-    repository_answer[$coordinate]="$verdict"
-  done <"$report"
+  read_repository_answers "$report"
   rm -f "$report"
-}
-
-# Labels the plugin markers whose repositories really failed. A marker every
-# repository that could hold it answered `404` for does not exist, so the gate holds
-# a plain build failure: Gradle's sentence cannot say that itself, the report can,
-# and a retry cannot help so there is none (#395). Every other answer -- another
-# status, a DNS, connection or timeout error, or no report at all -- keeps the label
-# and therefore the retry. A gate that also carried a plugin artifact or a module
-# answer stays labelled from that evidence whatever the marker says.
-decide_marker_failures() {
-  local name coordinate
-  for name in "${gate_names[@]}"; do
-    [ "${gate_marker_failure[$name]:-0}" -eq 1 ] || continue
-    for coordinate in ${gate_marker_coordinates[$name]:-}; do
-      if [ "${repository_answer[$coordinate]:-other}" != "all-404" ]; then
-        gate_plugin_failure[$name]=1
-        continue 2
-      fi
-    done
-  done
 }
 
 # Run one gate, record its exit code, and note whether it failed on a plugin or a
 # module repository rather than on the build.
 run_gate() {
-  local name="$1" log code coordinate kind
-  # Each pass derives the labels again, so a gate that failed on a repository and
-  # then on the build is not still reported as a repository failure.
-  gate_plugin_failure[$name]=0
-  gate_module_failure[$name]=0
-  gate_marker_failure[$name]=0
-  gate_marker_coordinates[$name]=""
+  local name="$1" log code
+  reset_gate_failure "$name"
   case "$name" in
     fastlane)
       echo "== gate: $name (${gate_tasks[$name]})" >&2
@@ -259,30 +113,7 @@ run_gate() {
       ./gradlew --console=plain "${gate_tasks[$name]}" 2>&1 | tee "$log"
       code=${PIPESTATUS[0]}
       gate_exit[$name]=$code
-      if [ "$code" -ne 0 ]; then
-        local -a coordinates=()
-        mapfile -t coordinates < <(log_plugin_coordinates "$log")
-        if [ "${#coordinates[@]}" -gt 0 ]; then
-          # A marker is not labelled here: its sentence cannot say whether a
-          # repository failed or the plugin does not exist. The report decides.
-          gate_marker_failure[$name]=1
-          for coordinate in "${coordinates[@]}"; do
-            case " ${gate_marker_coordinates[$name]:-} " in
-              *" $coordinate "*) ;;
-              *) gate_marker_coordinates[$name]="${gate_marker_coordinates[$name]:+${gate_marker_coordinates[$name]} }$coordinate" ;;
-            esac
-            remember_coordinate plugin "$coordinate"
-          done
-        fi
-        while IFS=$'\t' read -r kind coordinate; do
-          [ -n "$kind" ] || continue
-          case "$kind" in
-            plugin) gate_plugin_failure[$name]=1 ;;
-            module) gate_module_failure[$name]=1 ;;
-          esac
-          remember_coordinate "$kind" "$coordinate"
-        done < <(log_module_coordinates "$log")
-      fi
+      [ "$code" -eq 0 ] || classify_gate_log "$name" "$log"
       rm -f "$log"
       ;;
   esac
