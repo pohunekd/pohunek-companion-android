@@ -2,8 +2,11 @@
 package dev.pohunek.companion.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -15,10 +18,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dev.pohunek.companion.config.RuntimeConfig
+import dev.pohunek.companion.core.data.hosts.KnownHosts
+import dev.pohunek.companion.core.data.live.HostRegistry
 import dev.pohunek.companion.demo.DemoMode
 import dev.pohunek.companion.demo.demoGraph
 import dev.pohunek.companion.hosts.HostsScreen
 import dev.pohunek.companion.hosts.HostsViewModel
+import dev.pohunek.companion.monitoring.NotificationTapRequest
 import dev.pohunek.companion.newsession.NewSessionScreen
 import dev.pohunek.companion.newsession.NewSessionViewModel
 import dev.pohunek.companion.sessions.SessionListScreen
@@ -34,9 +40,13 @@ import org.koin.mp.KoinPlatform
 @Composable
 fun AppNavHost(
     runtime: RuntimeConfig,
+    tap: NotificationTapRequest?,
+    onTapHandled: () -> Unit,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
 ) {
+    var sessionGone by remember { mutableStateOf(false) }
+    NotificationTapEffect(tap, onTapHandled, navController) { sessionGone = true }
     NavHost(navController = navController, startDestination = StartDestination, modifier = modifier) {
         composable<StartDestination> {
             val koin = remember { KoinPlatform.getKoin() }
@@ -58,6 +68,8 @@ fun AppNavHost(
             SessionListScreen(
                 viewModel,
                 detailValueMaxChars,
+                sessionGone,
+                onDismissSessionGone = { sessionGone = false },
                 onOpenTerminal = { route, sessionId ->
                     // Single-top: a double tap on a row must not stack two terminals.
                     navController.navigate(TerminalDestination(route.toString(), sessionId)) { launchSingleTop = true }
@@ -126,4 +138,44 @@ private fun settingsViewModel(runtime: RuntimeConfig): SettingsViewModel {
             initializer { SettingsViewModel(runtime, koin.get(), koin.get(), koin.get(), koin.get(), koin.get(), koin.get()) }
         },
     )
+}
+
+/**
+ * Acts on the tap the activity handed in. It opens the tapped session's terminal, or the list when that session is gone or the extras
+ * name nothing. The list is the root of the back stack in every case: Back returns to it from the terminal, and a tap replaces an open
+ * terminal or a form instead of stacking on top of them.
+ */
+@Composable
+private fun NotificationTapEffect(
+    tap: NotificationTapRequest?,
+    onHandled: () -> Unit,
+    navController: NavHostController,
+    onSessionGone: () -> Unit,
+) {
+    val koin = remember { KoinPlatform.getKoin() }
+    LaunchedEffect(tap) {
+        val request = tap ?: return@LaunchedEffect
+        val graph = if (koin.get<DemoMode>().active.value) demoGraph else null
+        val known: KnownHosts = koin.get(graph)
+        val registry: HostRegistry = koin.get(graph)
+        when (val outcome = resolveTap(request, known, registry)) {
+            is TapOutcome.OpenSession -> navController.navigate(TerminalDestination(outcome.route.toString(), outcome.sessionId)) {
+                popUpTo<StartDestination> { inclusive = false }
+                launchSingleTop = true
+            }
+
+            TapOutcome.SessionGone -> {
+                onSessionGone()
+                navController.backToList()
+            }
+
+            TapOutcome.OpenList -> navController.backToList()
+        }
+        onHandled()
+    }
+}
+
+/** Pops everything above the session list, which the tap's outcome leaves as the screen the app shows. */
+private fun NavHostController.backToList() {
+    popBackStack<StartDestination>(inclusive = false)
 }

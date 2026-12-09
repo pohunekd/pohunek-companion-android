@@ -67,6 +67,8 @@ import kotlin.math.roundToInt
 fun SessionListScreen(
     viewModel: SessionListViewModel,
     detailValueMaxChars: Int,
+    sessionGone: Boolean,
+    onDismissSessionGone: () -> Unit,
     onOpenTerminal: (HostRoute, String) -> Unit,
     onOpenHosts: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -106,6 +108,8 @@ fun SessionListScreen(
         SessionListContent(
             state,
             viewModel::onEvent,
+            sessionGone,
+            onDismissSessionGone,
             onOpenHosts,
             onOpenSettings,
             {
@@ -128,6 +132,8 @@ fun SessionListScreen(
 private fun SessionListContent(
     state: SessionListState,
     onEvent: (SessionListEvent) -> Unit,
+    sessionGone: Boolean,
+    onDismissSessionGone: () -> Unit,
     onOpenHosts: () -> Unit,
     onOpenSettings: () -> Unit,
     onNewSession: () -> Unit,
@@ -149,7 +155,7 @@ private fun SessionListContent(
         SideEffect { bar.navInsetPx = navInset }
         val body = Modifier.padding(padding).fillMaxSize().traversalGroup(LIST_ORDER)
         Box(Modifier.fillMaxSize()) {
-            SessionListBody(state, onEvent, onOpenHosts, listState, bar, body)
+            SessionListBody(state, onEvent, sessionGone, onDismissSessionGone, onOpenHosts, listState, bar, body)
             if (listShown) {
                 SessionFilterBar(
                     state.query,
@@ -169,6 +175,8 @@ private fun SessionListContent(
 private fun SessionListBody(
     state: SessionListState,
     onEvent: (SessionListEvent) -> Unit,
+    sessionGone: Boolean,
+    onDismissSessionGone: () -> Unit,
     onOpenHosts: () -> Unit,
     listState: LazyListState,
     bar: FilterBarVisibility,
@@ -190,6 +198,7 @@ private fun SessionListBody(
         else -> Column(body) {
             if (state.demo) DemoBanner(onOpenHosts)
             state.layoutIssue?.let { LayoutIssueBanner(it) }
+            if (sessionGone) GoneSessionBanner(onDismissSessionGone)
             state.refusal?.let { RefusalBanner(it) { onEvent(SessionListEvent.DismissRefusal) } }
             state.resumeNote?.let { ResumeNoteBanner(it) { onEvent(SessionListEvent.DismissResumeNote) } }
             state.groupNote?.let { GroupNoteBanner(it) { onEvent(SessionListEvent.DismissGroupNote) } }

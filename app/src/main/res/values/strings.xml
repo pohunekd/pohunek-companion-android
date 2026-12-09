@@ -145,6 +145,7 @@
     <string name="group_write_failed">%1$d of %2$d sessions were not updated. First failure on %3$s: %4$s</string>
     <string name="group_write_not_connected">the host is not connected</string>
     <string name="session_list_refusal_dismiss">Dismiss</string>
+    <string name="session_list_session_gone">The session the notification opened is gone: the host no longer lists it</string>
     <string name="attach_refusal_external">External sessions are read-only in Pohunek and have no terminal to attach to</string>
     <string name="attach_refusal_starting">The session is still starting; attach once it is running</string>
     <string name="attach_refusal_ended">The session has ended and has no live terminal to attach to</string>
