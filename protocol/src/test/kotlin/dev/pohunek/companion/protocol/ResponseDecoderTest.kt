@@ -137,7 +137,9 @@ class ResponseDecoderTest {
     fun `a resize refused with not_attach_owner is the typed refusal from the v0_46_0 contract`() {
         // docs/public-api.md at v0.46.0: session.resize carrying a viewer's attach stream id fails with class daemon, code
         // not_attach_owner, and the hint to take ownership first or let the current owner size the session.
-        val line = """{"v":5,"id":"r1","err":{"class":"daemon","code":"not_attach_owner","msg":"attach stream st-7 does not own session s-1","recover":"take ownership first, or let the current owner size the session"}}"""
+        val line =
+            """{"v":5,"id":"r1","err":{"class":"daemon","code":"not_attach_owner","msg":"attach stream st-7 does not own """ +
+                """session s-1","recover":"take ownership first, or let the current owner size the session"}}"""
         val decoder = ResponseDecoder()
         val failure = failure<ProtocolClientException.NotAttachOwner>(line, decoder, "r1")
         assertEquals(ErrorClass.Daemon, failure.error.errorClass)

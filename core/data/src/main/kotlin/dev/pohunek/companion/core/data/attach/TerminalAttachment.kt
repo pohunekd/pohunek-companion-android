@@ -166,7 +166,7 @@ class TerminalAttachment(
                 launch { controller.input.collect { opened.write(it) } }
                 launch { pumpResizes(opened, TerminalDimensions(initial.cols, initial.rows)) }
                 launch { watchLiveness(settings.liveness) { opened.checkAlive(it) } }
-                if (opened.isOwner == false) launch { nameViewer(opened) }
+                if (opened.isOwner == false) launch { showViewer(opened) }
             }
             error("the attach pumps never return normally")
         } catch (e: ProtocolClientException) {
@@ -214,32 +214,28 @@ class TerminalAttachment(
             } catch (e: ProtocolClientException.NotAttachOwner) {
                 // A refusal is the answer a viewer expects: the PTY keeps the owner's geometry, so say who owns the session instead of
                 // retrying, failing the attach, or moving the geometry under the owner.
-                markViewer(attached, e)
+                showViewer(attached, e)
             }
         }
     }
 
-    /** Marks this attach as a viewer after the daemon refused its resize. */
-    private suspend fun markViewer(attached: AttachedSession, refusal: ProtocolClientException.NotAttachOwner) {
-        log.info("attach.viewer", identity + listOf(LogField.method("session.resize"), LogField.errorCode(refusal.error.code)))
-        showViewer(attached, ownerLabel(attached))
-    }
-
-    /** Names the owner of a session this attach only views, from `session.inspect` (#2533). */
-    private suspend fun nameViewer(attached: AttachedSession) = showViewer(attached, ownerLabel(attached))
-
-    /** Publishes [label] as the owner of a session this attach only views, keeping the last confirmed PTY size. */
-    private fun showViewer(attached: AttachedSession, label: String?) {
+    /**
+     * Marks this attach as a viewer of a session [refusal] keeps another client owning, and names that owner from `session.inspect` (#2533).
+     * Keeps the last confirmed PTY size.
+     */
+    @Suppress("SwallowedException") // A daemon error on the inspect only leaves the owner unnamed; the viewer mark still stands.
+    private suspend fun showViewer(attached: AttachedSession, refusal: ProtocolClientException.NotAttachOwner? = null) {
+        if (refusal != null) {
+            log.info("attach.viewer", identity + listOf(LogField.method("session.resize"), LogField.errorCode(refusal.error.code)))
+        }
+        val label = try {
+            attached.inspect().attachOwnership?.owner?.clientLabel
+        } catch (e: ProtocolClientException.Daemon) {
+            null
+        }
         val current = mutableState.value as? AttachState.Attached ?: return
         if (current.streamId != attached.streamId) return
         mutableState.value = current.copy(viewer = AttachViewer(label))
-    }
-
-    /** The owner's `client_label`, or null when the daemon reports no owner, predates the field, or answers an error. */
-    private suspend fun ownerLabel(attached: AttachedSession): String? = try {
-        attached.inspect().attachOwnership?.owner?.clientLabel
-    } catch (e: ProtocolClientException.Daemon) {
-        null
     }
 
     private suspend fun teardown() {
