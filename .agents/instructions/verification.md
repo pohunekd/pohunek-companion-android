@@ -259,7 +259,7 @@ scripts/ui-agent pohunek ARGS...
   text is not the default; `Settings.resetAll`, `Settings.save` (enabled when an entry differs from the value in force),
   `Settings.refusal` (nothing saved; one line per broken rule), `Settings.saved`, `Settings.storageError`, `Settings.about`, `Settings.back`,
   and the Background monitoring switch `Settings.monitoring` with `Settings.monitoringUnavailable` (no host configured, see the
-  background-monitoring bullet), `Settings.monitoringPermission` (the notification permission was refused) and `Settings.monitoringError`
+  background-monitoring bullet), `Settings.monitoringPermission` (the notification permission is off while monitoring is on) and `Settings.monitoringError`
   (the switch could not be stored) beside it.
   Edits are drafts until Save; Save stores the overrides in `files/settings.json` (`app-file cat settings.json`), restarts the live
   loops and logs `settings.changed` per key. A field cannot be cleared by `ui-agent`: tap it, then send `KEYCODE_MOVE_END` and
@@ -343,10 +343,27 @@ scripts/ui-agent pohunek ARGS...
   one within the liveness bound. The notification's action row (`android:id/action0`, "Stop"; tap its centre from `tree` with
   `podman exec pohunek-ui-agent-slot-N adb -s SERIAL shell input tap X Y`, since `notification-tap` taps the row itself) ends the
   service, the connection and the switch (`monitoring.json` off). With the switch off, `background` closes the connections as before.
-  Revoking the notification permission (`permission revoke notifications`) and turning the switch off and on leaves it off with
-  `Settings.monitoringPermission`. A process killed with `run-as dev.pohunek.companion kill -9 PID` is restarted by the system for the
+  Revoking the notification permission (`permission revoke notifications`) removes the app's notifications and keeps the service, the
+  connections and the switch (`monitoring.json` still on); Settings shows `Settings.monitoringPermission` with the button
+  `settings_monitoring_permission_open`, which opens this app's notification settings, and granting it again posts the waiting
+  sessions at the next pass. A process killed with `run-as dev.pohunek.companion kill -9 PID` is restarted by the system for the
   sticky service: the log has `monitoring.exit_reason` with a state (`signaled`, `anr`, `low_memory`, `package_updated`, ...) and the
   loops reconnect and re-seed with only the launcher on screen.
+- **Needs-you notifications.** With the switch on, each session of the Needs-you section has one record on the `needs_you` channel
+  (importance 4, the session's display name as the title, `<host> · Needs you` as the text, the group
+  `dev.pohunek.companion|g:needs_you`, and only "A session needs you" as the public version), plus one group summary
+  (`needs_you:summary`, "N sessions need you", no text) while two or more wait; the `monitoring` record's title counts the same
+  sessions ("N sessions need you") and its text keeps the host counts. The taps are found by title with `notification-tap`, and
+  `app-file cat logs/app.log` has `needs_you.apply` with `posted`, `updated`, `restored` and `cancelled` counts whenever a pass changed a
+  record, and `state: no_permission` while the notification permission is off (the counts are then the decision, not what the phone
+  shows).
+  A session that leaves Needs you while its host is connected (it works again, ends, or is removed) loses its record: stop it with
+  `pohunek session stop ID` and the log has `live.owner_state` `NeedsOwner` to `Ended` and `cancelled 1`. A pass after a re-seed, a
+  reconnect, `kill-app` or a restarted service posts nothing for the same wait (`attention_changed 0` and no `needs_you.apply` line),
+  and `net-drop` past the grace keeps the records untouched. A worker below an isolating parent (`start --showcase --attention-tree`)
+  has no record while `plain-worker` has one. Open the session's terminal and press back: the record is cancelled while the terminal
+  is on screen and `needs_you.apply restored 1` brings it back without a sound once the terminal is closed. Without the notification
+  permission nothing is posted and nothing throws.
 - **Drag to reorder.** In My groups a long press on a session row (outside Needs you) or on a group header lifts it: `SessionList.dragGhost`
   follows the finger above the touch point, the source stays dimmed in place and `SessionList.dropIndicator` marks the landing (a line
   between entries, or a tint over a header). `ui-agent drag SessionList.row N --to SessionList.row M [--after]`: the top half of a row

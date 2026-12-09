@@ -208,7 +208,8 @@
     <string name="settings_monitoring_title">Background monitoring</string>
     <string name="settings_monitoring_description">Keeps the session list\'s live connections open while the app is closed, shown by a permanent notification. Needs NetBird connected.</string>
     <string name="settings_monitoring_no_hosts">Add a host first.</string>
-    <string name="settings_monitoring_permission">Notifications are off for this app, so monitoring could not show that it runs. Turn them on in the system settings.</string>
+    <string name="settings_monitoring_permission">Notifications are off for this app, so nothing tells you that monitoring runs or that a session needs you. Turn them on in the system settings.</string>
+    <string name="settings_monitoring_permission_open">Open settings</string>
     <plurals name="monitoring_notification_title">
         <item quantity="one">Monitoring %1$d host</item>
         <item quantity="other">Monitoring %1$d hosts</item>
@@ -219,6 +220,15 @@
     <string name="monitoring_notification_stop">Stop</string>
     <string name="monitoring_channel_name">Background monitoring</string>
     <string name="monitoring_channel_description">Shows that the app keeps the session list\'s live connections open while it is closed.</string>
+    <string name="needs_you_channel_name">Sessions that need you</string>
+    <string name="needs_you_channel_description">One notification for each session that waits for your answer, removed when the session no longer does.</string>
+    <string name="needs_you_notification_title">A session needs you</string>
+    <string name="needs_you_notification_wait">Needs you</string>
+    <string name="needs_you_notification_text">%1$s \u00b7 %2$s</string>
+    <plurals name="needs_you_notification_summary_title">
+        <item quantity="one">%1$d session needs you</item>
+        <item quantity="other">%1$d sessions need you</item>
+    </plurals>
     <string name="settings_logs_title">Logs</string>
     <string name="settings_logs_content">The app\'s log is one JSON object per line. It contains the time, an event name, host keys (a short code that tells hosts apart; it is derived with a secret that stays on this phone and does not reveal an address), session ids, group ids, method names, error codes, setting names and numbers such as counts and sizes. It does not contain host addresses, session names, working directories, prompts, terminal content or the daemons\' error messages.</string>
     <string name="settings_logs_export">Export logs</string>

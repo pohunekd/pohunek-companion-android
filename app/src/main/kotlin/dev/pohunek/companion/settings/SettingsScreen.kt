@@ -2,8 +2,10 @@ package dev.pohunek.companion.settings
 
 import android.Manifest
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -38,6 +40,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pohunek.companion.R
 import dev.pohunek.companion.config.resources
@@ -123,11 +127,13 @@ private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> 
     if (!state.monitoring.shown) return
     val spacing = PohunekTheme.spacing
     val context = LocalContext.current
-    var refused by remember { mutableStateOf(false) }
-    // Monitoring is only visible through its notification, so the switch asks for the notification permission before it turns on.
-    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        refused = !granted
-        if (granted) onEvent(SettingsEvent.SetMonitoring(true))
+    // Re-read on every return, so a permission turned off in the system settings shows here at once.
+    var allowed by remember { mutableStateOf(MonitoringNotifier.allowed(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = MonitoringNotifier.allowed(context) }
+    // Monitoring is only visible through its notifications, so the switch asks for the permission before it turns on. A refusal still
+    // turns monitoring on: the service notification then cannot show, which the line below says.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        onEvent(SettingsEvent.SetMonitoring(true))
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.sm), modifier = Modifier.fillMaxWidth()) {
@@ -142,7 +148,6 @@ private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> 
             Switch(
                 checked = state.monitoring.on,
                 onCheckedChange = { on ->
-                    refused = false
                     when {
                         !on -> onEvent(SettingsEvent.SetMonitoring(false))
                         MonitoringNotifier.allowed(context) -> onEvent(SettingsEvent.SetMonitoring(true))
@@ -161,13 +166,18 @@ private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> 
                 modifier = Modifier.testTag("Settings.monitoringUnavailable"),
             )
         }
-        if (refused) {
-            Text(
-                stringResource(R.string.settings_monitoring_permission),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.testTag("Settings.monitoringPermission"),
-            )
+        if (state.monitoring.on && !allowed) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.settings_monitoring_permission),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f).testTag("Settings.monitoringPermission"),
+                )
+                TextButton(onClick = { context.startActivity(notificationSettings(context)) }) {
+                    Text(stringResource(R.string.settings_monitoring_permission_open))
+                }
+            }
         }
         state.monitoring.problem?.let {
             Text(
@@ -218,6 +228,10 @@ private fun shareLogsIntent(uri: Uri, content: String, subject: String, title: S
     }
     return Intent.createChooser(send, title)
 }
+
+/** The system screen of this app's notifications, where a refused permission is granted. */
+private fun notificationSettings(context: Context): Intent =
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
 
 @Composable
 private fun Outcome(outcome: SaveOutcome?) {

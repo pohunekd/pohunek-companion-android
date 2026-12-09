@@ -36,6 +36,9 @@ import dev.pohunek.companion.live.LiveLoops
 import dev.pohunek.companion.monitoring.MonitoringRestart
 import dev.pohunek.companion.monitoring.MonitoringServiceController
 import dev.pohunek.companion.monitoring.MonitoringSetting
+import dev.pohunek.companion.monitoring.NeedsYouMonitor
+import dev.pohunek.companion.monitoring.NeedsYouNotifier
+import dev.pohunek.companion.monitoring.OpenTerminal
 import dev.pohunek.companion.settings.LogExporter
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +115,10 @@ val appModule = module {
     // The monitoring service runs while the switch is on: started while the app is visible, kept in the foreground after that.
     single { MonitoringServiceController(get(), get(), get(), get(), get()) }
     single { MonitoringRestart(get(), get()) }
+    // The notifications of the sessions that need the owner: one watcher for the process, so the service and its summary agree.
+    single { OpenTerminal() }
+    single { NeedsYouNotifier(get()) }
+    single { NeedsYouMonitor(get(), get(), get(), get(), get(), get(), get(), get()) }
     // One registry for the process: the session list and the hosts screen read the same loops.
     single {
         val runtime = get<RuntimeConfig>()

@@ -20,6 +20,8 @@ data class DisplayLimits(
     val rowBadgeMaxChars: Int,
     val sectionTitleMaxChars: Int,
     val detailValueMaxChars: Int,
+    /** The longest text a needs-you notification shows before it is cut. */
+    val notificationTextMaxChars: Int,
     val groupNameMaxBytes: Int,
     /** How many recent projects the project picker lists per view. */
     val recentProjectsSize: Int,
@@ -116,6 +118,7 @@ class AppConfig private constructor(
                     value(Tunable.ROW_BADGE_MAX_CHARS).toInt(),
                     value(Tunable.SECTION_TITLE_MAX_CHARS).toInt(),
                     value(Tunable.DETAIL_VALUE_MAX_CHARS).toInt(),
+                    value(Tunable.NOTIFICATION_TEXT_MAX_CHARS).toInt(),
                     value(Tunable.GROUP_NAME_MAX_BYTES).toInt(),
                     value(Tunable.RECENT_PROJECTS_SIZE).toInt(),
                     value(Tunable.UNREACHABLE_GRACE_MS).milliseconds,

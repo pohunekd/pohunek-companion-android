@@ -1,0 +1,170 @@
+// The per-session notification, its channel, its tag and the private/public split are adapted from opencode-mobile's
+// AndroidMonitorNotifier (MIT), see THIRD_PARTY_NOTICES.md.
+package dev.pohunek.companion.monitoring
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import dev.pohunek.companion.MainActivity
+import dev.pohunek.companion.R
+import dev.pohunek.companion.core.domain.notify.NeedsYouAction
+import dev.pohunek.companion.core.domain.notify.NeedsYouNotice
+import dev.pohunek.companion.core.domain.sessions.SessionKey
+import java.time.OffsetDateTime
+
+/**
+ * Posts the needs-you notifications: one notification per session that waits for the owner, in one group whose summary counts them.
+ * Each notification shows the session's name and host on the private version only; the public version, which the lock screen shows,
+ * says only that a session needs the owner. Tapping any of them opens the app.
+ *
+ * What is posted is read back from the notification manager, so a restarted service knows which waits the owner was already told
+ * about and never alerts for them again.
+ */
+class NeedsYouNotifier(private val context: Context) {
+    private val manager: NotificationManager = context.getSystemService(NotificationManager::class.java)
+
+    /** Creates the channel. A channel lives as long as the install, so only the first call has an effect. */
+    fun createChannel() {
+        val channel = NotificationChannel(CHANNEL, context.getString(R.string.needs_you_channel_name), NotificationManager.IMPORTANCE_HIGH)
+        channel.description = context.getString(R.string.needs_you_channel_description)
+        manager.createNotificationChannel(channel)
+    }
+
+    /** The needs-you notifications that are on screen now, newest last; what the owner dismissed is not among them. */
+    fun posted(): List<NeedsYouNotice> = manager.activeNotifications.orEmpty().mapNotNull { shown ->
+        val tag = shown.tag ?: return@mapNotNull null
+        if (!tag.startsWith(TAG_PREFIX)) return@mapNotNull null
+        val extras = shown.notification.extras
+        val host = extras.getString(EXTRA_HOST) ?: return@mapNotNull null
+        val sessionId = extras.getString(EXTRA_SESSION_ID) ?: return@mapNotNull null
+        NeedsYouNotice(
+            key = SessionKey(host, sessionId),
+            waitingSince = extras.getString(EXTRA_WAITING_SINCE)?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() },
+            title = shown.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
+            text = shown.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+            publicText = shown.notification.publicVersion?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
+        )
+    }
+
+    /**
+     * Applies what the decision returned and keeps the summary in step with it, [waiting] being how many sessions need the owner now.
+     * Without the notification permission nothing is shown and nothing throws, and the next pass after it is granted posts the waits:
+     * [false] tells the caller that nothing was shown, so nothing counts as told.
+     */
+    fun apply(actions: List<NeedsYouAction>, waiting: Int): Boolean {
+        if (!MonitoringNotifier.allowed(context)) return false
+        try {
+            for (action in actions) {
+                when (action) {
+                    is NeedsYouAction.Post -> show(action.notice, alert = true)
+                    is NeedsYouAction.Update -> show(action.notice, alert = false)
+                    is NeedsYouAction.Restore -> show(action.notice, alert = false)
+                    is NeedsYouAction.Cancel -> NotificationManagerCompat.from(context).cancel(tag(action.key), NOTICE_ID)
+                }
+            }
+            showSummary(waiting)
+        } catch (denied: SecurityException) {
+            Log.w(TAG, "cannot show the needs-you notifications: ${denied.message}")
+            return false
+        }
+        return true
+    }
+
+    /** Removes every needs-you notification and the summary, so nothing is left when monitoring stops. */
+    fun clear() {
+        val manager = NotificationManagerCompat.from(context)
+        posted().forEach { manager.cancel(tag(it.key), NOTICE_ID) }
+        manager.cancel(SUMMARY_TAG, SUMMARY_ID)
+    }
+
+    // The check is [MonitoringNotifier.allowed], which lint does not follow into this method; [apply] catches a SecurityException too.
+    @SuppressLint("MissingPermission")
+    private fun show(notice: NeedsYouNotice, alert: Boolean) {
+        if (!MonitoringNotifier.allowed(context)) return
+        val manager = NotificationManagerCompat.from(context)
+        // The flag below silences a repost of the same tag, so a wait that must alert drops the standing notification first.
+        if (alert) manager.cancel(tag(notice.key), NOTICE_ID)
+        manager.notify(tag(notice.key), NOTICE_ID, notification(notice, alert))
+    }
+
+    /** The group summary counts the waiting sessions and stays silent: the per-session notification already alerted. One alone needs no summary. */
+    @SuppressLint("MissingPermission")
+    private fun showSummary(waiting: Int) {
+        val manager = NotificationManagerCompat.from(context)
+        if (waiting < 2 || !MonitoringNotifier.allowed(context)) {
+            manager.cancel(SUMMARY_TAG, SUMMARY_ID)
+            return
+        }
+        val title = context.resources.getQuantityString(R.plurals.needs_you_notification_summary_title, waiting, waiting)
+        val summary = base(title)
+            .setGroup(GROUP)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(base(title).build())
+            .build()
+        manager.notify(SUMMARY_TAG, SUMMARY_ID, summary)
+    }
+
+    private fun notification(notice: NeedsYouNotice, alert: Boolean): Notification = base(notice.title)
+        .setContentText(notice.text)
+        .setGroup(GROUP)
+        .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+        .setOnlyAlertOnce(true)
+        .setSilent(!alert)
+        // The public version is what the lock screen shows and what an app that reads notifications without the permission sees.
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        .setPublicVersion(base(context.getString(R.string.needs_you_notification_title)).build())
+        .setWhen(notice.waitingSince?.toInstant()?.toEpochMilli() ?: System.currentTimeMillis())
+        .setShowWhen(true)
+        .setExtras(
+            Bundle().apply {
+                putString(EXTRA_HOST, notice.key.host)
+                putString(EXTRA_SESSION_ID, notice.key.sessionId)
+                putString(EXTRA_WAITING_SINCE, notice.waitingSince?.toString())
+            },
+        )
+        .build()
+
+    /** What every notification of this app shares: the icon, the tap that opens the list, and the channel. */
+    private fun base(title: String): NotificationCompat.Builder = NotificationCompat.Builder(context, CHANNEL)
+        .setSmallIcon(R.drawable.ic_monitoring)
+        .setContentTitle(title)
+        .setCategory(NotificationCompat.CATEGORY_REMINDER)
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setAutoCancel(true)
+        .setContentIntent(open())
+
+    /** Tapping the notification opens the app; the session list shows the waiting session. */
+    private fun open(): PendingIntent =
+        PendingIntent.getActivity(context, REQUEST_OPEN, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+    private fun tag(key: SessionKey): String = "$TAG_PREFIX${key.host}/${key.sessionId}"
+
+    companion object {
+        /** The channel of the needs-you notifications, separate from the one the service shows itself in. */
+        const val CHANNEL: String = "needs_you"
+
+        /** The group the per-session notifications belong to; the summary carries the same. */
+        private const val GROUP = "needs_you"
+
+        private const val TAG_PREFIX = "needs_you:"
+        private const val SUMMARY_TAG = "needs_you:summary"
+        private const val NOTICE_ID = 2
+        private const val SUMMARY_ID = 3
+        private const val REQUEST_OPEN = 2
+        private const val EXTRA_HOST = "pohunek.needs_you.host"
+        private const val EXTRA_SESSION_ID = "pohunek.needs_you.session"
+        private const val EXTRA_WAITING_SINCE = "pohunek.needs_you.since"
+        private const val TAG = "Pohunek"
+    }
+}

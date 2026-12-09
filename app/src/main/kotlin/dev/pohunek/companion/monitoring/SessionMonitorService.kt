@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -27,18 +28,25 @@ import org.koin.mp.KoinPlatform
 class SessionMonitorService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val notifier by lazy { MonitoringNotifier(this) }
+    private val koin by lazy { KoinPlatform.getKoin() }
+    private val needsYou by lazy { koin.get<NeedsYouMonitor>() }
+    private val needsYouNotifier by lazy { koin.get<NeedsYouNotifier>() }
     private var watched: Job? = null
+    private var needsYouStarted: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         notifier.createChannel()
-        val registry = KoinPlatform.getKoin().get<HostRegistry>()
+        needsYouNotifier.createChannel()
+        val registry = koin.get<HostRegistry>()
+        // The waiting count is part of the title from the first frame, so a restart does not show a title without it.
+        val summary = registry.state.value.values.monitoringSummary().copy(waiting = needsYou.waiting.value)
         try {
             ServiceCompat.startForeground(
                 this,
                 MonitoringNotifier.NOTIFICATION_ID,
-                notifier.notification(registry.state.value.values.monitoringSummary()),
+                notifier.notification(summary),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
         } catch (refused: ForegroundServiceStartNotAllowedException) {
@@ -48,19 +56,27 @@ class SessionMonitorService : Service() {
             return START_NOT_STICKY
         }
         watch(registry)
+        if (needsYouStarted == null) needsYouStarted = scope.launch { needsYou.run() }
         return START_STICKY
     }
 
     override fun onDestroy() {
         scope.cancel()
+        // A notification for a wait would lie once nothing watches it; the next start reconciles what it finds.
+        needsYouNotifier.clear()
         super.onDestroy()
     }
 
-    /** Follows the registry so the notification says how many hosts are reachable; only a changed summary is posted again. */
+    /**
+     * Follows the registry and the waiting sessions, so the notification counts the reachable hosts and the sessions that need the
+     * owner. Only a changed summary is posted again.
+     */
     private fun watch(registry: HostRegistry) {
         if (watched != null) return
         watched = scope.launch {
-            registry.state.map { it.values.monitoringSummary() }.distinctUntilChanged().collect { notifier.show(it) }
+            combine(registry.state.map { it.values.monitoringSummary() }, needsYou.waiting) { summary, waiting ->
+                summary.copy(waiting = waiting)
+            }.distinctUntilChanged().collect { notifier.show(it) }
         }
     }
 
