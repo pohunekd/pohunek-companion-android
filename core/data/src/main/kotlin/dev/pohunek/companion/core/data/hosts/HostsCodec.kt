@@ -42,19 +42,20 @@ internal object HostsCodec {
         // Only a version 1 file that carries no removal list is a file this build can read as it is.
         val hostsOnly = file.version == LEGACY_VERSION && file.removed.isEmpty()
         if (file.version != FORMAT_VERSION && !hostsOnly) return HostsLoad.Unreadable("unsupported format version ${file.version}")
-        val hosts = try {
-            file.hosts.map { ConfiguredHost(HostRoute.parse(it.route), it.label) }
+        return parsed(file)
+    }
+
+    private fun parsed(file: HostsFile): HostsLoad {
+        val hosts: List<ConfiguredHost>
+        val removed: Set<String>
+        try {
+            hosts = file.hosts.map { ConfiguredHost(HostRoute.parse(it.route), it.label) }
+            removed = file.removed.mapTo(HashSet()) { HostRoute.parse(it).toString() }
         } catch (e: ProtocolClientException.InvalidRoute) {
             return HostsLoad.Unreadable(e.message.orEmpty())
         }
         hostProblem(hosts)?.let { return HostsLoad.Unreadable(it.message) }
         // A route the file also configures was not removed after all, whatever the marker says.
-        val configured = hosts.mapTo(HashSet()) { it.route.toString() }
-        val removed = try {
-            file.removed.mapTo(HashSet()) { HostRoute.parse(it).toString() }
-        } catch (e: ProtocolClientException.InvalidRoute) {
-            return HostsLoad.Unreadable(e.message.orEmpty())
-        }
-        return HostsLoad.Loaded(hosts, removed - configured)
+        return HostsLoad.Loaded(hosts, removed - hosts.mapTo(HashSet()) { it.route.toString() })
     }
 }
