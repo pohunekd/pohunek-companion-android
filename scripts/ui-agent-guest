@@ -1595,6 +1595,76 @@ notification_tap() { # ID [TAG]
   echo "tapped notification $id${tag:+ tag=$tag} '$title' at $x,$y"
 }
 
+# Opens the shade and presses the action of the notification with that ID whose label is
+# LABEL, so a test reaches an action button without coordinates. The record's row is one of
+# the rows that show the record's title on their first line, chosen by the label it shows;
+# a row that is not expanded hides its actions until its expander is pressed.
+notification_action() { # ID LABEL [TAG]
+  local id="${1:-}" label="${2:-}" tag="${3:-}" record title state node labels expand bounds
+  local left top right bottom x y deadline row_seen=0 expand_attempts=0
+  [ "$#" -le 3 ] || die "usage: notification-action ID LABEL [TAG]"
+  [ -n "$id" ] || die "usage: notification-action ID LABEL [TAG]"
+  [ -n "$label" ] || die "usage: notification-action ID LABEL [TAG]"
+  [[ "$id" =~ ^[0-9]+$ ]] || die "ID must be a non-negative integer, got '$id'"
+  require_isolated_run notification-action
+  record="$(notifications_json | jq -c --argjson id "$id" --arg tag "$tag" '
+    map(select(.id == $id and ($tag == "" or .tag == $tag))) | .[0] // empty')"
+  [ -n "$record" ] || die "the app posted no notification with id $id${tag:+ and tag $tag}"
+  title="$(jq -r '.title // empty' <<<"$record")"
+  [ -n "$title" ] || die "the notification $id${tag:+ tag=$tag} has no title, so its row cannot be found by it"
+  adbd shell cmd statusbar expand-notifications >/dev/null
+  # The shade opens with an animation, so the rows and their actions appear a moment after it.
+  deadline=$((SECONDS + 10))
+  while :; do
+    state="$(ui_nodes | jq -c --arg want "$title" --arg wanted "$label" '
+      def title_node: (.id | test("(notification_title|/title)$"));
+      def row_node: (.id | test("(^|/)expandableNotificationRow$"));
+      def action_node: (.id | test("(^|[/:])action[0-9]+$"));
+      def expand_node: ((.id | test("(^|/)expand_button$")) and (.desc == "Expand"));
+      . as $nodes
+      | [range(0; ($nodes | length)) | select($nodes[.] | (.text == $want and title_node))] as $starts
+      | [$starts[] as $start
+          | ([range(0; $start) | select($nodes[.] | row_node)] | .[-1]) as $row_start
+          | select($row_start != null)
+          | ([range($start + 1; ($nodes | length)) | select($nodes[.] | row_node)] | .[0]) as $row_stop
+          | $nodes[$row_start:(if $row_stop == null then ($nodes | length) else $row_stop end)] as $row
+          | {actions: [$row[] | select(action_node)], expand: ([$row[] | select(expand_node)] | .[0])}
+        ] as $rows
+      | {rows: ($rows | length),
+         hit: ([$rows[].actions[] | select(.text == $wanted)] | .[0]),
+         labels: ([$rows[].actions[].text | select(length > 0)] | unique),
+         expand: ([$rows[] | select(.expand != null)] | .[0] | .expand)}')"
+    if [ "$(jq -r '.rows' <<<"$state")" -gt 0 ]; then
+      row_seen=1
+      # A title alone does not name one row: the app's own summary carries the same title as
+      # the monitoring record, and SystemUI's group row carries it too, so the label decides.
+      node="$(jq -c '.hit // empty' <<<"$state")"
+      [ -z "$node" ] || break
+      labels="$(jq -r '.labels | join(", ")' <<<"$state")"
+      expand="$(jq -c '.expand // empty' <<<"$state")"
+      if [ -n "$expand" ] && [ "$expand_attempts" -lt 4 ]; then
+        # Tapping one expander changes its row to "Collapse", so the next round takes the next
+        # collapsed row: every row is tried once and the loop stays bounded.
+        x="$(jq -r '.center.x' <<<"$expand")"; y="$(jq -r '.center.y' <<<"$expand")"
+        adbd shell input tap "$x" "$y"
+        expand_attempts=$((expand_attempts + 1))
+      elif [ -n "$labels" ]; then
+        die "the notification $id${tag:+ tag=$tag} '$title' has no action '$label'; it shows: $labels"
+      fi
+    fi
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      [ "$row_seen" -eq 0 ] || die "the notification $id${tag:+ tag=$tag} '$title' has no action '$label'; its row shows no actions"
+      die "the shade shows no row titled '$title'"
+    fi
+    sleep 0.5
+  done
+  bounds="$(jq -r '.bounds | "\(.left) \(.top) \(.right) \(.bottom)"' <<<"$node")"
+  read -r left top right bottom <<<"$bounds"
+  x=$(((left + right) / 2)); y=$(((top + bottom) / 2))
+  adbd shell input tap "$x" "$y"
+  echo "pressed notification $id${tag:+ tag=$tag} '$title' action '$label' at $x,$y"
+}
+
 # The runtime permission a documented name stands for; only what a test needs.
 permission_of() { # NAME
   case "$1" in
@@ -2002,6 +2072,7 @@ case "$cmd" in
   foreground) load_run; foreground_app ;;
   notifications) load_run; notifications_json ;;
   notification-tap) load_run; notification_tap "${1:?notification id required}" "${2:-}" ;;
+  notification-action) load_run; notification_action "$@" ;;
   permission) load_run; permission_change "${1:-}" "${2:-}" ;;
   doze) load_run; doze "${1:-}" ;;
   service) load_run; services_json ;;

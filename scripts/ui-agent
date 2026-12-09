@@ -34,6 +34,8 @@
 #   scripts/ui-agent notifications         the app's posted notifications as JSON, one object per record; demo-mode on hides the shade rows (isolated emulator runs only)
 #   scripts/ui-agent notification-tap ID [TAG]
 #                                          open the shade and tap the row of that posted notification
+#   scripts/ui-agent notification-action ID LABEL [TAG]
+#                                          open the shade and press that notification's action labelled LABEL
 #   scripts/ui-agent permission grant|revoke NAME
 #                                          grant or revoke a runtime permission of the app (NAME: notifications)
 #   scripts/ui-agent doze on|off           force the emulator into Doze with the battery unplugged, or bring it back
@@ -398,6 +400,9 @@ case "${1:-}" in
   background | foreground | clipboard | sockets) guest "$1" ;;
   notifications | service | kill-app) guest "$1" ;;
   notification-tap) guest notification-tap "${2:?notification id required}" "${3:-}" ;;
+  notification-action)
+    shift
+    guest notification-action "$@" ;;
   permission) guest permission "${2:-}" "${3:-}" ;;
   doze) guest doze "${2:-}" ;;
   app-file) guest app-file "${2:?cat, put or rm required}" "${3:?path required}" ;;
