@@ -973,17 +973,19 @@ start_bridge_to() { # PORT SOCKET PID_FILE LOG
   adbd reverse "tcp:$1" "tcp:$1" >/dev/null
 }
 
-# The relay counters of the bridge at PID_FILE: its listener and every forked
-# child that carries one connection, summed from /proc/<pid>/io. A relayed chunk
-# is read on one side and written to the other, so `rchar` counts the bytes of
-# both directions and `syscr` one read call per chunk. Prints BYTES CHUNKS, or
+# The relay counters of the bridge at PID_FILE: one forked child per connection,
+# summed from /proc/<pid>/io. The listener only accepts and carries no bytes of
+# a connection, and a child's counters start at zero when it is forked. A relayed
+# chunk is read on one side and written to the other, so `rchar` counts the bytes
+# of both directions and `syscr` one read call per chunk. Prints BYTES CHUNKS, or
 # nothing while the bridge is down.
 relay_counters() { # PID_FILE
   local pid
   [ -f "$1" ] || return 1
   pid="$(cat "$1")"
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
-  pgrep -g "$pid" | awk '
+  pgrep -g "$pid" | awk -v listener="$pid" '
+    $1 == listener { next }
     {
       file = "/proc/" $1 "/io"
       while ((getline line < file) > 0) {

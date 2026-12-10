@@ -138,6 +138,7 @@ scripts/ui-agent screen | session-screen ID [--size]
 scripts/ui-agent record start | record stop OUT.mp4   # screenrecord, isolated emulator runs only
 scripts/ui-agent swipe TAG up|down|left|right | long-press TAG [N] | drag TAG [N] --to TAG [M] [--after]
 scripts/ui-agent background | foreground | clipboard | sockets
+scripts/ui-agent stats
 scripts/ui-agent notifications | notification-tap ID [TAG] | notification-action ID LABEL [TAG] | permission grant|revoke notifications
 scripts/ui-agent doze on|off | service | kill-app
 scripts/ui-agent app-file cat|put|rm PATH
@@ -392,6 +393,19 @@ scripts/ui-agent pohunek ARGS...
   dev.pohunek.companion/.debug.GestureDemoActivity`) is a scratch list for
   `drag`: rows `GestureDemo.row`, the current order in `GestureDemo.order`,
   and `GestureDemo.copy` puts that order on the clipboard.
+- **Traffic counters.** `stats` prints one line per host and one for the app, from the counters
+  the background-cost measurement reads (#357, #426). `host=N bridge=ADDR relay_bytes=N
+  relay_chunks=N` sums `/proc/<pid>/io` of the `socat` children, one forked process per open
+  connection (the listener only accepts, and its startup reads are left out), and reports `rchar`,
+  the bytes the wire carried in both directions since the connection opened, and `syscr`, one
+  relayed chunk per read call and therefore the wake-ups the radio could have seen. It prints
+  `host=N bridge=down` while that host's bridge is not running (after `net-drop`).
+  `app package=... pid=N read_bytes=N read_calls=N write_bytes=N write_calls=N sockets=N` is the
+  app's own `/proc/<pid>/io` through `run-as` (`rchar`, `syscr`, `wchar`, `syscw`) and the number of
+  sockets `sockets` lists. The counters are cumulative, so two calls a minute apart give the rate: a
+  bridge counter restarts with a new connection, an app counter with a new process, and the traffic
+  of a connection that opened and closed between two calls (a `daemon.health` probe) is not counted
+  (#440). Nothing here is a battery figure. Isolated emulator runs only.
 - **Notifications, services, Doze and the app's task.** These commands also
   refuse an owner-daemon or phone run. `notifications` prints the app's posted
   notifications as a JSON array, one object per record (`id`, `tag`, `key`,
@@ -562,6 +576,11 @@ CONNECT_MS REQUEST_MS`) attaches to a synthetic session with a 100x30 view, type
 counts and the printable output.
 
 ### Measurements
+
+Network and wake-up figures of a background-cost measurement come from `scripts/ui-agent stats`
+(#357, #426): per host the bytes and chunks the slot's bridge relayed, plus the app's own
+`/proc/<pid>/io` and its socket count. The AVD attributes no battery to the app, so `dumpsys
+batterystats` gives no per-uid network or CPU numbers here and is not used (#426).
 
 Measured on the owner's machine (24 threads, 60 GiB, KVM), API 36 `google_apis`
 x86_64 emulator, 720x1600, 2 cores and 2 GiB RAM, container limit 4 CPUs and
