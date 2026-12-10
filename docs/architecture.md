@@ -168,11 +168,12 @@ a Pohunek release changes the protocol version, and the toolchain image and
   `background_reseed_interval_secs + liveness_retry_ms` of one and, for a dead path, within
   `background_probe_interval_ms + liveness_failures × liveness_timeout_ms + (liveness_failures − 1) × liveness_retry_ms`.
   `host.discover` keeps its own interval in both modes, so the background traffic is the heartbeat plus one discovery round per
-  connected host per `discovery_interval_secs`; a background interval for discovery is a separate change (#427). The foreground
-  intervals and their behaviour are untouched. Measured on the isolated emulator, one hour per variant, against a v0.46.0 daemon
-  (the table is a comment on #357): the background intervals cost 120 relayed chunks and 3.4 KB per host per hour instead of 360
-  chunks and 10.1 KB, and the app reads 179 KB/h per host instead of 1.2 MB/h, because the old background paid a full `list`
-  re-seed per host per minute and the background pays one per 900 s.
+  connected host per `discover_interval_secs`; a background interval for discovery is a separate change (#427). The foreground
+  intervals and their behaviour are untouched. Measured on the isolated emulator against a v0.46.0 daemon, over a 62 minute window
+  and a 69 minute window normalised to an hour (the snapshots and the table are on #357): the background intervals cost 120 relayed
+  chunks and 3.4 KB per host per hour, against 360 chunks and 10.1 KB when the background runs today's foreground values, and they
+  cut what the app reads from 1.2 MB/h to 179 KB/h per host, because the old background paid a full `list` re-seed per host per minute
+  and the background pays one per 900 s.
 - Background monitoring: with the switch on, `SessionMonitorService` holds the process in the
   foreground with type `dataSync` (declared in the manifest with its permission; the service is not
   exported and never runs on the demo graph), so the loops keep running with the app closed. The
