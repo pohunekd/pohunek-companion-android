@@ -32,15 +32,12 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
 
-/** Tunables of host discovery; both are positive. */
+/** Tunables of host discovery that do not depend on the live mode; the interval between two rounds comes from the mode. */
 class DiscoveryConfig(
-    /** Interval between two rounds of `host.discover` on every connected configured host. */
-    val interval: Duration,
     /** Time the exchange of one `host.discover` may take once connected; the daemon probes its peers before it answers. */
     val timeout: Duration,
 ) {
     init {
-        require(interval.isPositive()) { "interval must be positive" }
         require(timeout.isPositive()) { "timeout must be positive" }
     }
 }
@@ -62,8 +59,8 @@ private data class Answer(val records: List<HostRecord>?, val failure: String?)
 
 /**
  * Finds the daemons on the overlay through the configured hosts: every connected one is asked for `host.discover` when it connects and
- * then every [DiscoveryConfig.interval]. A failed question never removes what an earlier answer listed; only a successful answer that
- * omits a peer marks it as left. Each question has a connection of its own, so discovery never delays a live loop.
+ * then every round on the interval of the mode the loops run in. A failed question never removes what an earlier answer listed; only a
+ * successful answer that omits a peer marks it as left. Each question has a connection of its own, so discovery never delays a live loop.
  */
 class HostDiscovery(
     private val client: () -> ClientConfig,
@@ -79,13 +76,21 @@ class HostDiscovery(
 
     val state: StateFlow<DiscoveryState> get() = current
 
-    /** Runs until cancelled. [connected] holds the configured hosts that are connected now; each is asked when it joins it. */
-    suspend fun run(configured: Flow<List<ConfiguredHost>>, connected: Flow<Set<HostRoute>>): Nothing = coroutineScope {
+    /**
+     * Runs until cancelled. [connected] holds the configured hosts that are connected now; each is asked when it joins it. [interval] is
+     * the discover interval of the mode the loops run in, read when the next round is scheduled, so a saved change applies without a
+     * restart.
+     */
+    suspend fun run(
+        configured: Flow<List<ConfiguredHost>>,
+        connected: Flow<Set<HostRoute>>,
+        interval: () -> Duration,
+    ): Nothing = coroutineScope {
         launch { configured.combine(answers) { hosts, found -> hosts to found }.collect { (hosts, found) -> publish(hosts, found) } }
         connected.distinctUntilChanged().collectLatest { routes ->
             while (true) {
                 ask(routes)
-                delay(config().interval)
+                delay(interval())
             }
         }
         error("the connected hosts flow never completes")

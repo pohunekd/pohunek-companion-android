@@ -154,26 +154,26 @@ a Pohunek release changes the protocol version, and the toolchain image and
   grace as reachable and reports it unreachable only once the grace has passed. A mode change restarts the loops the same way, so with monitoring on an app
   switch is one reconnect and one re-seed per host (the background intervals bullet below). The rule
   is `liveLoopsMode` in `:core:domain`.
-- Background intervals (departs from the desktop on purpose): a loop that runs only because background monitoring is on is a
-  background loop and runs with its own intervals — `background_reseed_interval_secs` (900 s), `background_probe_interval_ms`
-  (120 s) and `background_heartbeat_ms` (30 s) — so the phone does little network work while nothing is on screen. Which mode applies
-  is `liveLoopsMode` in `:core:domain` (visible wins over monitoring, an unaccepted configuration runs nothing), the intervals of
-  each mode are `LiveIntervals` in `:core:data`, resolved by `LiveConfig.intervalsFor`, and a mode change restarts the loops:
-  returning to the foreground therefore reconnects and re-seeds once and negotiates the foreground heartbeat again, and the
-  background negotiates its own. On a host that
-  sends a heartbeat the background cost is that heartbeat on the existing stream — no probe connection and no re-seed except the
-  900 s one; on a host without the capability the background probe and re-seed intervals apply to the unchanged probe and re-seed
-  path. The bounds above follow the background intervals: a heartbeat host is noticed within the negotiated
+- Background intervals (departs from the desktop on purpose): a loop that runs only because background monitoring is on is a background loop
+  and runs with its own intervals — `background_reseed_interval_secs` (900 s), `background_discover_interval_secs` (900 s),
+  `background_probe_interval_ms` (120 s) and `background_heartbeat_ms` (30 s) — so the phone does little network work while nothing is on
+  screen. Which mode applies is `liveLoopsMode` in `:core:domain` (visible wins over monitoring, an unaccepted configuration runs nothing),
+  the intervals of each mode are `LiveIntervals` in `:core:data`, resolved by `LiveConfig.intervalsFor`, and a mode change restarts the loops:
+  returning to the foreground therefore reconnects and re-seeds once and negotiates the foreground heartbeat again, and the background
+  negotiates its own. On a host that sends a heartbeat the background cost is that heartbeat on the existing stream — no probe connection and
+  no re-seed except the 900 s one; on a host without the capability the background probe and re-seed intervals apply to the unchanged probe
+  and re-seed path. The bounds above follow the background intervals: a heartbeat host is noticed within the negotiated
   `background_heartbeat_ms + liveness_timeout_ms` of a missed change, a host without the capability within
   `background_reseed_interval_secs + liveness_retry_ms` of one and, for a dead path, within
-  `background_probe_interval_ms + liveness_failures × liveness_timeout_ms + (liveness_failures − 1) × liveness_retry_ms`.
-  `host.discover` keeps its own interval in both modes, so the background traffic is the heartbeat plus one discovery round per
-  connected host per `discover_interval_secs`; a background interval for discovery is a separate change (#427). The foreground
-  intervals and their behaviour are untouched. Measured on the isolated emulator against a v0.46.0 daemon, over a 62 minute window
-  and a 69 minute window normalised to an hour (the snapshots and the table are on #357): the background intervals cost 120 relayed
-  chunks and 3.4 KB per host per hour, against 360 chunks and 10.1 KB when the background runs today's foreground values, and they
-  cut what the app reads from 1.2 MB/h to 179 KB/h per host, because the old background paid a full `list` re-seed per host per minute
-  and the background pays one per 900 s.
+  `background_probe_interval_ms + liveness_failures × liveness_timeout_ms + (liveness_failures − 1) × liveness_retry_ms`. `host.discover`
+  follows the mode as well: every connected configured host is asked every `discover_interval_secs` while a screen is visible and every
+  `background_discover_interval_secs` (900 s) in the background, so the background traffic is the heartbeat plus one discovery round per
+  connected host per 900 s. The foreground intervals and their behaviour are untouched. Measured on the isolated emulator against a v0.46.0
+  daemon, over a 62 minute window and a 69 minute window normalised to an hour (the snapshots and the table are on #357): the background
+  intervals cost 120 relayed chunks and 3.4 KB per host per hour, against 360 chunks
+  and 10.1 KB when the background runs today's foreground values, and they cut what the app reads from 1.2 MB/h to 179 KB/h per host, because
+  the old background paid a full `list` re-seed per host per minute and the background pays one per 900 s. Both measurements were taken while
+  `host.discover` still ran on the foreground interval, so the background figures fall further by the discovery rounds they include (#427).
 - Background monitoring: with the switch on, `SessionMonitorService` holds the process in the
   foreground with type `dataSync` (declared in the manifest with its permission; the service is not
   exported and never runs on the demo graph), so the loops keep running with the app closed. The
@@ -480,19 +480,15 @@ a Pohunek release changes the protocol version, and the toolchain image and
   that discovery no longer reports, are shown at once. The desktop marks a host
   down only after a reconnect update, never while it first connects; the grace
   period is the nearest equivalent that still shows a long outage.
-- **Discovered hosts** join the configured ones without being stored. While the app is
-  visible, every connected configured host is asked for `host.discover {force:false}`
-  (the request keeps `v:{5,5}`, so a protocol-4 peer comes back as `version_mismatch`)
-  when it connects and every `discover_interval_secs`, each question with its own
-  connection and `discover_timeout_secs`. Every `reachable_daemon` peer with an IP
-  `address` is followed at `address:port` without confirmation (the owner's choice for
-  the desktop, pohunek-companion #139); `version_mismatch` peers are listed as incompatible,
-  `unreachable` and `candidate` ones are ignored. A configured host naming the peer (its
-  host part equals the peer's key, address, peer id, fqdn or name) keeps its entry and the
-  peer is not followed twice; the address is compared too because the owner types the
-  address of a host on the phone. A peer that leaves a successful answer stops its loop and
-  keeps its rows, dimmed. A failed question keeps what the host's last answer listed and is
-  shown on the Hosts screen, logged once per distinct cause.
+- **Discovered hosts** join the configured ones without being stored. While the loops run, every connected configured host is asked for
+  `host.discover {force:false}` (the request keeps `v:{5,5}`, so a protocol-4 peer comes back as `version_mismatch`) when it connects and then
+  every `discover_interval_secs`, or every `background_discover_interval_secs` while only background monitoring runs, each question with its
+  own connection and `discover_timeout_secs`. Every `reachable_daemon` peer with an IP `address` is followed at `address:port` without
+  confirmation (the owner's choice for the desktop, pohunek-companion #139); `version_mismatch` peers are listed as incompatible,
+  `unreachable` and `candidate` ones are ignored. A configured host naming the peer (its host part equals the peer's key, address, peer id,
+  fqdn or name) keeps its entry and the peer is not followed twice; the address is compared too because the owner types the address of a host
+  on the phone. A peer that leaves a successful answer stops its loop and keeps its rows, dimmed. A failed question keeps what the host's last
+  answer listed and is shown on the Hosts screen, logged once per distinct cause.
 
 ### Demo mode
 

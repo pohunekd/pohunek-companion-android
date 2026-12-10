@@ -20,6 +20,7 @@ enum class Tunable(val minimum: Long, val unit: TunableUnit, val maximum: Long =
     RESEED_INTERVAL_SECS(1, TunableUnit.Seconds),
     BACKGROUND_RESEED_INTERVAL_SECS(1, TunableUnit.Seconds),
     DISCOVER_INTERVAL_SECS(1, TunableUnit.Seconds),
+    BACKGROUND_DISCOVER_INTERVAL_SECS(1, TunableUnit.Seconds),
     DISCOVER_TIMEOUT_SECS(1, TunableUnit.Seconds),
     RECONNECT_INITIAL_MS(1, TunableUnit.Milliseconds),
     RECONNECT_MAX_MS(1, TunableUnit.Milliseconds),

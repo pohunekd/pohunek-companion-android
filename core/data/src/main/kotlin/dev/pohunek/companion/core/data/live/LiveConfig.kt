@@ -7,6 +7,8 @@ import kotlin.time.Duration
 data class LiveIntervals(
     /** Interval of the periodic re-seed that corrects what the event stream missed. */
     val reseed: Duration,
+    /** Interval of the periodic `host.discover` round on every connected configured host. */
+    val discovery: Duration,
     /** Interval of the `daemon.health` probe on a connection that is otherwise quiet. */
     val probe: Duration,
     /** How often a host that advertises `subscribe_heartbeat` is asked for a `heartbeat` on the subscription. */
@@ -14,6 +16,7 @@ data class LiveIntervals(
 ) {
     init {
         require(reseed.isPositive()) { "reseed must be positive" }
+        require(discovery.isPositive()) { "discovery must be positive" }
         require(probe.isPositive()) { "probe must be positive" }
         require(heartbeat.isPositive()) { "heartbeat must be positive" }
     }
@@ -51,11 +54,11 @@ class ListPaging(
     }
 }
 
-/** Tunables of one host's live loop; every value is positive and the reconnect delays are ordered. */
+/** Tunables of the live loops; every value is positive and the reconnect delays are ordered. */
 class LiveConfig(
-    /** The re-seed, probe and heartbeat intervals of a loop that runs while a screen is visible. */
+    /** The re-seed, discovery, probe and heartbeat intervals of a loop that runs while a screen is visible. */
     val intervals: LiveIntervals,
-    /** The re-seed, probe and heartbeat intervals of a loop that runs while no screen is visible. */
+    /** The re-seed, discovery, probe and heartbeat intervals of a loop that runs while no screen is visible. */
     val background: LiveIntervals,
     /** Wait before the first reconnect; doubles per consecutive failure. */
     val reconnectInitial: Duration,

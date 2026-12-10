@@ -43,8 +43,8 @@ import kotlin.time.Duration.Companion.seconds
 class HostLiveTest {
     private val route = HostRoute.parse("127.0.0.1:1")
     private val config = LiveConfig(
-        intervals = LiveIntervals(reseed = 60.seconds, probe = 10.seconds, heartbeat = 15.seconds),
-        background = LiveIntervals(reseed = 15.minutes, probe = 2.minutes, heartbeat = 30.seconds),
+        intervals = LiveIntervals(reseed = 60.seconds, discovery = 60.seconds, probe = 10.seconds, heartbeat = 15.seconds),
+        background = LiveIntervals(reseed = 15.minutes, discovery = 15.minutes, probe = 2.minutes, heartbeat = 30.seconds),
         reconnectInitial = 500.milliseconds,
         reconnectMax = 30.seconds,
         backoffReset = 5.seconds,

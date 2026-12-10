@@ -98,7 +98,10 @@ val demoModule = module {
             get(demoGraph),
         )
     }
-    single(demoGraph) { KnownHosts(get(demoGraph), get(demoGraph), get(demoGraph), discover = false) }
+    single(demoGraph) {
+        val runtime = get<RuntimeConfig>()
+        KnownHosts(get(demoGraph), get(demoGraph), get(demoGraph), { runtime.current().live }, discover = false)
+    }
     single { DemoMode(get(demoGraph)) }
     // One owner of the demo graph's loops: they run while the demo is active and the list reads the registry it fills.
     single { DemoLoops(get(), get(), get(), get(demoGraph), get(mainImmediateDispatcher)) }
