@@ -207,11 +207,13 @@ a Pohunek release changes the protocol version, and the toolchain image and
   The channels are one per kind of wait (#355), all high importance with sound, in one group "Sessions" and
   named by kind: permission prompt (which includes every `approval_required` record), question, sign-in and
   other (unspecified or a kind this build does not know). The kind comes from the session's `blocked_kind`, so
-  the channel follows what the daemon reported while the session is blocked, and a wait whose kind changes moves to
-  the new channel silently, since the owner was told about it already. The notifications of the single #353 channel
+  the channel follows what the daemon reported while the session is blocked. A wait whose kind changes moves to the
+  new channel silently, since the owner was told about it already, unless the channel it moves to alerts louder
+  than the one it left: a wait that turns into a kind the owner did turn up rings once. The notifications of the single #353 channel
   move to the kind channels silently on the first pass after the upgrade, and that channel is deleted once no
   notification of it is left; a per-channel setting the owner made is the only thing the change can lose. The
-  group summary stands for waits of several kinds, so it posts on the channel of the first listed wait. Settings
+  group summary counts waits of several kinds, so it posts on the loudest channel among them: it never alerts, and
+  silencing one kind does not hide the count while a louder kind waits. Settings
   shows a Notifications entry under the monitoring switch that says whether notifications are allowed and opens
   the system notification settings, where the channels can be silenced per kind. The separate low-importance
   channel of the monitoring service itself is unchanged, and the quiet channel for a lost host is #417. A tap on

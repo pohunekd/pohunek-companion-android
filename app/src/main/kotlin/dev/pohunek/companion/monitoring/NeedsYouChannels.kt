@@ -35,6 +35,9 @@ internal class NeedsYouChannels(private val context: Context) {
         manager.deleteNotificationChannel(LEGACY_CHANNEL)
     }
 
+    /** How loudly a channel alerts, 0 for one the system does not hold: a kind a newer build posts, or the channel of #353 once deleted. */
+    fun importance(channel: NeedsYouChannel?): Int = channel?.let { manager.getNotificationChannel(it.id)?.importance } ?: 0
+
     companion object {
         /** The channel group the kind channels belong to; the monitoring service's own channel stays outside it. */
         const val GROUP_ID: String = "sessions"

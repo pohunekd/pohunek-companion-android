@@ -14,6 +14,7 @@ import dev.pohunek.companion.R
 import dev.pohunek.companion.core.domain.notify.NeedsYouAction
 import dev.pohunek.companion.core.domain.notify.NeedsYouChannel
 import dev.pohunek.companion.core.domain.notify.NeedsYouNotice
+import dev.pohunek.companion.core.domain.notify.alertsOnMove
 import dev.pohunek.companion.core.domain.sessions.SessionKey
 import java.time.OffsetDateTime
 
@@ -64,7 +65,7 @@ class NeedsYouNotifier(private val context: Context) {
                 when (action) {
                     is NeedsYouAction.Post -> show(action.notice, alert = true, replace = true)
                     is NeedsYouAction.Update -> show(action.notice, alert = false)
-                    is NeedsYouAction.Move -> show(action.notice, alert = false, replace = true)
+                    is NeedsYouAction.Move -> show(action.notice, alert = action.alertsOnMove(channels::importance), replace = true)
                     is NeedsYouAction.Restore -> show(action.notice, alert = false)
                     is NeedsYouAction.Cancel -> NotificationManagerCompat.from(context).cancel(tag(action.key), NOTICE_ID)
                 }
@@ -119,9 +120,10 @@ class NeedsYouNotifier(private val context: Context) {
             return
         }
         val title = context.resources.getQuantityString(R.plurals.needs_you_notification_summary_title, waiting.size, waiting.size)
-        // The summary stands for waits of several kinds, so it lives on the channel of the one listed first; a channel the owner silenced
-        // hides the summary, not the waits.
-        val summary = base(title, waiting.first().channel)
+        // The summary counts waits of several kinds, so it lives on the loudest channel among them: it is never the thing that alerts (the
+        // per-session notifications do that), but silencing one kind must not hide the count while a louder kind waits.
+        val channel = waiting.maxByOrNull { channels.importance(it.channel) }?.channel
+        val summary = base(title, channel)
             .setContentIntent(NotificationTap.list(context))
             .setGroup(GROUP)
             .setGroupSummary(true)

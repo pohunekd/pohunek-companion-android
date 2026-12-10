@@ -2,6 +2,7 @@ package dev.pohunek.companion.core.domain.notify
 
 import dev.pohunek.companion.core.domain.sessions.SessionKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.OffsetDateTime
@@ -37,6 +38,21 @@ class NeedsYouDecisionTest {
             listOf(NeedsYouAction.Move(question, null)),
             needsYouChanges(listed = listOf(question), posted = listOf(permission.copy(channel = null))),
         )
+    }
+
+    @Test
+    fun `a move alerts only towards a channel that is louder than the one left`() {
+        val loudness = mapOf(NeedsYouChannel.Permission to 4, NeedsYouChannel.Question to 2)
+        val importance: (NeedsYouChannel?) -> Int = { loudness[it] ?: 0 }
+        fun move(from: NeedsYouChannel?, to: NeedsYouChannel) =
+            NeedsYouAction.Move(notice("one", channel = to), from).alertsOnMove(importance)
+
+        // The owner silenced questions, so a question that turns into a permission prompt rings once.
+        assertTrue(move(NeedsYouChannel.Question, NeedsYouChannel.Permission))
+        assertFalse(move(NeedsYouChannel.Permission, NeedsYouChannel.Question))
+        assertFalse(move(NeedsYouChannel.Permission, NeedsYouChannel.Auth))
+        // The migration of the single channel of #353 never rings, whatever the kind channels are set to.
+        assertFalse(move(null, NeedsYouChannel.Permission))
     }
 
     @Test

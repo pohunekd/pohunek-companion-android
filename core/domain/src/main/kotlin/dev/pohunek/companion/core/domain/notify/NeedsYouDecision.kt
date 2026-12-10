@@ -48,6 +48,16 @@ sealed interface NeedsYouAction {
 }
 
 /**
+ * Whether a wait that moved to another channel alerts again: never for one that left the single channel of #353 (the owner was told
+ * about it already), and otherwise only when the channel it moves to alerts louder than the one it left, [importance] being how loudly a
+ * channel alerts. Silencing a kind therefore quiets its waits, and a wait that becomes a kind the owner did turn up rings once.
+ */
+fun NeedsYouAction.Move.alertsOnMove(importance: (NeedsYouChannel?) -> Int): Boolean {
+    val left = from ?: return false
+    return importance(notice.channel) > importance(left)
+}
+
+/**
  * What to post, update and cancel so that one notification stands for each session that needs the owner.
  *
  * [listed] is the rendered current Needs-you listing (`partitionNeedsYou(...).needsYou`) in listing order; [posted] is what the
