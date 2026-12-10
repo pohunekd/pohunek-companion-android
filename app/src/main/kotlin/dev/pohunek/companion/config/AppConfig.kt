@@ -98,31 +98,7 @@ class AppConfig private constructor(
                         giveUpAfter = value(Tunable.REATTACH_GIVE_UP_MS).milliseconds,
                     ),
                 ),
-                LiveConfig(
-                    reseedInterval = value(Tunable.RESEED_INTERVAL_SECS).seconds,
-                    reconnectInitial = value(Tunable.RECONNECT_INITIAL_MS).milliseconds,
-                    reconnectMax = value(Tunable.RECONNECT_MAX_MS).milliseconds,
-                    backoffReset = value(Tunable.BACKOFF_RESET_MS).milliseconds,
-                    liveness = Liveness(
-                        interval = value(Tunable.LIVENESS_INTERVAL_MS).milliseconds,
-                        timeout = value(Tunable.LIVENESS_TIMEOUT_MS).milliseconds,
-                        failures = value(Tunable.LIVENESS_FAILURES).toInt(),
-                        retry = value(Tunable.LIVENESS_RETRY_MS).milliseconds,
-                    ),
-                    subscribeHeartbeat = value(Tunable.SUBSCRIBE_HEARTBEAT_MS).milliseconds,
-                    idleThreshold = value(Tunable.IDLE_THRESHOLD_SECS).seconds,
-                    notificationPageSize = value(Tunable.NOTIFICATION_PAGE_SIZE).toInt(),
-                    listPaging = ListPaging(
-                        pageSize = value(Tunable.LIST_PAGE_SIZE).toInt(),
-                        maxItems = value(Tunable.LIST_WALK_MAX_ITEMS),
-                        maxBytes = value(Tunable.LIST_WALK_MAX_BYTES),
-                    ),
-                    background = LiveIntervals(
-                        reseed = value(Tunable.BACKGROUND_RESEED_INTERVAL_SECS).seconds,
-                        probe = value(Tunable.BACKGROUND_PROBE_INTERVAL_MS).milliseconds,
-                        heartbeat = value(Tunable.BACKGROUND_HEARTBEAT_MS).milliseconds,
-                    ),
-                ),
+                liveConfig(values),
                 DiscoveryConfig(
                     interval = value(Tunable.DISCOVER_INTERVAL_SECS).seconds,
                     timeout = value(Tunable.DISCOVER_TIMEOUT_SECS).seconds,
@@ -143,6 +119,38 @@ class AppConfig private constructor(
                     value(Tunable.UNREACHABLE_GRACE_MS).milliseconds,
                 ),
                 value(Tunable.NOTIFICATION_TAP_WAIT_MS).milliseconds,
+            )
+        }
+
+        /** The live loop tunables, in the interval set of the foreground and the one of the background. */
+        private fun liveConfig(values: Map<Tunable, Long>): LiveConfig {
+            fun value(tunable: Tunable): Long = values.getValue(tunable)
+            return LiveConfig(
+                intervals = LiveIntervals(
+                    reseed = value(Tunable.RESEED_INTERVAL_SECS).seconds,
+                    probe = value(Tunable.LIVENESS_INTERVAL_MS).milliseconds,
+                    heartbeat = value(Tunable.SUBSCRIBE_HEARTBEAT_MS).milliseconds,
+                ),
+                background = LiveIntervals(
+                    reseed = value(Tunable.BACKGROUND_RESEED_INTERVAL_SECS).seconds,
+                    probe = value(Tunable.BACKGROUND_PROBE_INTERVAL_MS).milliseconds,
+                    heartbeat = value(Tunable.BACKGROUND_HEARTBEAT_MS).milliseconds,
+                ),
+                reconnectInitial = value(Tunable.RECONNECT_INITIAL_MS).milliseconds,
+                reconnectMax = value(Tunable.RECONNECT_MAX_MS).milliseconds,
+                backoffReset = value(Tunable.BACKOFF_RESET_MS).milliseconds,
+                liveness = Liveness(
+                    timeout = value(Tunable.LIVENESS_TIMEOUT_MS).milliseconds,
+                    failures = value(Tunable.LIVENESS_FAILURES).toInt(),
+                    retry = value(Tunable.LIVENESS_RETRY_MS).milliseconds,
+                ),
+                idleThreshold = value(Tunable.IDLE_THRESHOLD_SECS).seconds,
+                notificationPageSize = value(Tunable.NOTIFICATION_PAGE_SIZE).toInt(),
+                listPaging = ListPaging(
+                    pageSize = value(Tunable.LIST_PAGE_SIZE).toInt(),
+                    maxItems = value(Tunable.LIST_WALK_MAX_ITEMS),
+                    maxBytes = value(Tunable.LIST_WALK_MAX_BYTES),
+                ),
             )
         }
     }

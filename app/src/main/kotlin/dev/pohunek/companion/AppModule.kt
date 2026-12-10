@@ -149,7 +149,7 @@ val appModule = module {
                             io,
                             live.notificationPageSize,
                             live.listPaging,
-                            live.subscribeHeartbeat,
+                            live.intervals.heartbeat,
                         ),
                         { LocalNetworkPermission.granted(context) },
                     )

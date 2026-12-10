@@ -6,7 +6,7 @@ import org.junit.Test
 import kotlin.time.Duration.Companion.seconds
 
 class SubscriptionLivenessTest {
-    private val liveness = Liveness(interval = 10.seconds, timeout = 5.seconds, failures = 2, retry = 2.seconds)
+    private val liveness = Liveness(timeout = 5.seconds, failures = 2, retry = 2.seconds)
 
     @Test
     fun `a heartbeat checks the subscription and bounds its silence`() {

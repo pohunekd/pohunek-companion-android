@@ -42,20 +42,19 @@ import kotlin.time.Duration.Companion.seconds
 class HostLiveTest {
     private val route = HostRoute.parse("127.0.0.1:1")
     private val config = LiveConfig(
-        reseedInterval = 60.seconds,
+        intervals = LiveIntervals(reseed = 60.seconds, probe = 10.seconds, heartbeat = 15.seconds),
+        background = LiveIntervals(reseed = 15.minutes, probe = 2.minutes, heartbeat = 30.seconds),
         reconnectInitial = 500.milliseconds,
         reconnectMax = 30.seconds,
         backoffReset = 5.seconds,
-        liveness = Liveness(interval = 10.seconds, timeout = 5.seconds, failures = 2, retry = 2.seconds),
-        subscribeHeartbeat = 15.seconds,
+        liveness = Liveness(timeout = 5.seconds, failures = 2, retry = 2.seconds),
         idleThreshold = 300.seconds,
         notificationPageSize = 200,
         listPaging = ListPaging(pageSize = 200, maxItems = 100_000, maxBytes = 64L * 1024 * 1024),
-        background = LiveIntervals(reseed = 15.minutes, probe = 2.minutes, heartbeat = 30.seconds),
     )
 
     private val detectionBound =
-        config.liveness.interval + config.liveness.timeout * config.liveness.failures + config.liveness.retry * (config.liveness.failures - 1)
+        config.intervals.probe + config.liveness.timeout * config.liveness.failures + config.liveness.retry * (config.liveness.failures - 1)
 
     private class FakeStream(private val interval: Duration? = null) : EventStream {
         val inbox = Channel<Any>(Channel.UNLIMITED)
@@ -188,7 +187,7 @@ class HostLiveTest {
 
         val reseed = CompletableDeferred<List<SessionInfo>>()
         transport.seed = { reseed.await() }
-        advanceTimeBy(config.reseedInterval)
+        advanceTimeBy(config.intervals.reseed)
         runCurrent()
         transport.streams.single().inbox.trySend(DaemonEvent.SessionUpdated(session("s-1", "2026-01-01T10:00:09Z", name = "new")))
         runCurrent()
@@ -278,7 +277,7 @@ class HostLiveTest {
         runCurrent()
 
         transport.seed = { listOf(session("s-1", "2026-01-01T10:00:09Z", name = "new")) }
-        advanceTimeBy(config.reseedInterval)
+        advanceTimeBy(config.intervals.reseed)
         runCurrent()
         assertEquals(listOf<String?>("new"), updates.lastSessions().map { it.info.name })
         assertTrue(updates.none { it.second is LiveUpdate.Reconnecting })
@@ -300,7 +299,7 @@ class HostLiveTest {
         runCurrent()
 
         transport.seed = { listOf(session("s-1", "2026-01-01T10:00:09Z", name = "new")) }
-        advanceTimeBy(config.reseedInterval)
+        advanceTimeBy(config.intervals.reseed)
         runCurrent()
         transport.streams.single().inbox.trySend(DaemonEvent.SessionUpdated(session("s-1", "2026-01-01T10:00:09Z", name = "new")))
         advanceTimeBy(config.liveness.retry * 2)
@@ -423,7 +422,7 @@ class HostLiveTest {
         val updates = mutableListOf<Pair<Long, LiveUpdate>>()
         val job = collect(transport, updates)
 
-        advanceTimeBy(config.liveness.interval + config.liveness.retry + config.liveness.interval)
+        advanceTimeBy(config.intervals.probe + config.liveness.retry + config.intervals.probe)
         runCurrent()
 
         assertEquals(3, probes)
@@ -451,12 +450,12 @@ class HostLiveTest {
 
     @Test
     fun `a subscription with a heartbeat ends the connection when the stream stays silent for the bound`() = runTest {
-        val transport = FakeTransport(interval = config.subscribeHeartbeat)
+        val transport = FakeTransport(interval = config.intervals.heartbeat)
         val updates = mutableListOf<Pair<Long, LiveUpdate>>()
         val job = collect(transport, updates)
         runCurrent()
 
-        val bound = config.subscribeHeartbeat + config.liveness.timeout
+        val bound = config.intervals.heartbeat + config.liveness.timeout
         advanceTimeBy(bound - 1.milliseconds)
         runCurrent()
         assertTrue(updates.none { it.second is LiveUpdate.Reconnecting })
@@ -473,12 +472,12 @@ class HostLiveTest {
 
     @Test
     fun `a heartbeat keeps the connection past any silence shorter than the bound`() = runTest {
-        val transport = FakeTransport(interval = config.subscribeHeartbeat)
+        val transport = FakeTransport(interval = config.intervals.heartbeat)
         val updates = mutableListOf<Pair<Long, LiveUpdate>>()
         val job = collect(transport, updates)
         runCurrent()
 
-        val bound = config.subscribeHeartbeat + config.liveness.timeout
+        val bound = config.intervals.heartbeat + config.liveness.timeout
         repeat(6) {
             advanceTimeBy(bound - 1.milliseconds)
             transport.streams.single().inbox.trySend(DaemonEvent.Heartbeat)
@@ -493,13 +492,13 @@ class HostLiveTest {
 
     @Test
     fun `any event, not only a heartbeat, holds the silence deadline back`() = runTest {
-        val transport = FakeTransport(interval = config.subscribeHeartbeat)
+        val transport = FakeTransport(interval = config.intervals.heartbeat)
         transport.seed = { listOf(session("s-1")) }
         val updates = mutableListOf<Pair<Long, LiveUpdate>>()
         val job = collect(transport, updates)
         runCurrent()
 
-        val bound = config.subscribeHeartbeat + config.liveness.timeout
+        val bound = config.intervals.heartbeat + config.liveness.timeout
         repeat(3) {
             advanceTimeBy(bound - 1.milliseconds)
             transport.streams.single().inbox.trySend(DaemonEvent.SessionUpdated(session("s-1", "2026-01-01T10:00:0${it}Z", name = "n$it")))
@@ -515,18 +514,17 @@ class HostLiveTest {
     fun `a correcting re-seed on a heartbeat host is no reason to reconnect`() = runTest {
         // The heartbeat keeps the stream alive past the re-seed, so only the suspicion could end this connection.
         val heartbeatConfig = LiveConfig(
-            reseedInterval = config.reseedInterval,
+            intervals = config.intervals.copy(heartbeat = 2.minutes),
+            background = config.background,
             reconnectInitial = config.reconnectInitial,
             reconnectMax = config.reconnectMax,
             backoffReset = config.backoffReset,
             liveness = config.liveness,
-            subscribeHeartbeat = 2.minutes,
             idleThreshold = config.idleThreshold,
             notificationPageSize = config.notificationPageSize,
             listPaging = config.listPaging,
-            background = config.background,
         )
-        val transport = FakeTransport(interval = heartbeatConfig.subscribeHeartbeat)
+        val transport = FakeTransport(interval = heartbeatConfig.intervals.heartbeat)
         transport.seed = { listOf(session("s-1", name = "old")) }
         val updates = mutableListOf<Pair<Long, LiveUpdate>>()
         val job = launch {
@@ -535,7 +533,7 @@ class HostLiveTest {
         runCurrent()
 
         transport.seed = { listOf(session("s-1", "2026-01-01T10:00:09Z", name = "new")) }
-        advanceTimeBy(heartbeatConfig.reseedInterval)
+        advanceTimeBy(heartbeatConfig.intervals.reseed)
         runCurrent()
         assertEquals(listOf<String?>("new"), updates.lastSessions().map { it.info.name })
 
@@ -548,7 +546,7 @@ class HostLiveTest {
 
     @Test
     fun `a re-seed asked for at the silence deadline does not fetch a seed`() = runTest {
-        val transport = FakeTransport(interval = config.subscribeHeartbeat)
+        val transport = FakeTransport(interval = config.intervals.heartbeat)
         var seeds = 0
         transport.seed = {
             seeds++
@@ -561,7 +559,7 @@ class HostLiveTest {
         assertEquals(1, seeds)
 
         // The deadline passes at the instant the refresh is queued: the connection is already silent, so no seed may be fetched.
-        advanceTimeBy(config.subscribeHeartbeat + config.liveness.timeout)
+        advanceTimeBy(config.intervals.heartbeat + config.liveness.timeout)
         live.requestReseed()
         runCurrent()
 
@@ -580,7 +578,7 @@ class HostLiveTest {
         val updates = mutableListOf<Pair<Long, LiveUpdate>>()
         val job = collect(transport, updates)
 
-        advanceTimeBy(config.reseedInterval + config.liveness.retry)
+        advanceTimeBy(config.intervals.reseed + config.liveness.retry)
         runCurrent()
 
         assertEquals(3, seeds)
@@ -597,25 +595,24 @@ class HostLiveTest {
         val updates = mutableListOf<Pair<Long, LiveUpdate>>()
         // A good probe would reset the count, so none falls inside the test.
         val noProbes = LiveConfig(
-            reseedInterval = config.reseedInterval,
+            intervals = config.intervals.copy(probe = 1.hours),
+            background = config.background,
             reconnectInitial = config.reconnectInitial,
             reconnectMax = config.reconnectMax,
             backoffReset = config.backoffReset,
-            liveness = Liveness(interval = 1.hours, timeout = config.liveness.timeout, failures = 2, retry = config.liveness.retry),
-            subscribeHeartbeat = config.subscribeHeartbeat,
+            liveness = config.liveness,
             idleThreshold = config.idleThreshold,
             notificationPageSize = config.notificationPageSize,
             listPaging = config.listPaging,
-            background = config.background,
         )
         val job = launch {
             HostLive(route, transport, noProbes, testScheduler.timeSource, NoLog).updates().collect { updates += currentTime to it }
         }
 
-        advanceTimeBy(config.reseedInterval + config.liveness.retry)
+        advanceTimeBy(config.intervals.reseed + config.liveness.retry)
         runCurrent()
 
-        val expected = (config.reseedInterval + config.liveness.retry).inWholeMilliseconds
+        val expected = (config.intervals.reseed + config.liveness.retry).inWholeMilliseconds
         assertEquals(expected, updates.single { it.second is LiveUpdate.Reconnecting }.first)
         job.cancel()
     }

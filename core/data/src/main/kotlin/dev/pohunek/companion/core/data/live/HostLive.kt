@@ -73,7 +73,8 @@ class LiveState(val store: SessionStore) {
 
 /**
  * Keeps one daemon's sessions current: subscribe first so no event is lost, seed on a second connection, apply the events that arrived
- * meanwhile, then stream. Every [LiveConfig.reseedInterval] the seed is taken again the same way. A broken stream ends the connection at
+ * meanwhile, then stream. Every [LiveIntervals.reseed] of the mode the loop runs in the seed is taken again the same way. A broken
+ * stream ends the connection at
  * once; so do [Liveness.failures] failed re-seeds or health probes in a row, and a re-seed that finds a change no buffered event
  * explains when no event follows within [Liveness.retry] (a dead subscription the probes cannot see). On a host that advertises
  * `subscribe_heartbeat` the stream carries a heartbeat instead: a silence longer than the accepted interval plus [Liveness.timeout]
@@ -232,8 +233,8 @@ class HostLive(
             }
             val now = timeSource.markNow()
             // A session that arrived while the seed was fetched may sit in a project that seed did not list.
-            reseedDue = if (store.hasUnseededProject() || gapExplained) now else now + config.reseedInterval
-            probeDue = now + config.liveness.interval
+            reseedDue = if (store.hasUnseededProject() || gapExplained) now else now + config.intervals.reseed
+            probeDue = now + config.intervals.probe
             return true
         }
 
@@ -318,7 +319,7 @@ class HostLive(
                 probeDue = timeSource.markNow() + config.liveness.retry
             } else {
                 failedChecks = 0
-                probeDue = timeSource.markNow() + config.liveness.interval
+                probeDue = timeSource.markNow() + config.intervals.probe
             }
         }
 
