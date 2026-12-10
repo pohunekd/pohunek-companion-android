@@ -158,11 +158,12 @@ a Pohunek release changes the protocol version, and the toolchain image and
   background loop and runs with its own intervals — `background_reseed_interval_secs` (900 s), `background_probe_interval_ms`
   (120 s) and `background_heartbeat_ms` (30 s) — so the phone does little network work while nothing is on screen. Which mode applies
   is `liveLoopsMode` in `:core:domain` (visible wins over monitoring, an unaccepted configuration runs nothing), the intervals of
-  each mode are `LiveIntervals` in `:core:data`, resolved by `LiveConfig.intervalsFor`, and a mode change restarts the loops: returning to the foreground therefore
-  reconnects and re-seeds once and negotiates the foreground heartbeat again, and the background negotiates its own. On a host that
+  each mode are `LiveIntervals` in `:core:data`, resolved by `LiveConfig.intervalsFor`, and a mode change restarts the loops:
+  returning to the foreground therefore reconnects and re-seeds once and negotiates the foreground heartbeat again, and the
+  background negotiates its own. On a host that
   sends a heartbeat the background cost is that heartbeat on the existing stream — no probe connection and no re-seed except the
   900 s one; on a host without the capability the background probe and re-seed intervals apply to the unchanged probe and re-seed
-  path. Both bounds above follow the background intervals: a heartbeat host is noticed within
+  path. The bounds above follow the background intervals: a heartbeat host is noticed within the negotiated
   `background_heartbeat_ms + liveness_timeout_ms` of a missed change, a host without the capability within
   `background_reseed_interval_secs + liveness_retry_ms` of one and, for a dead path, within
   `background_probe_interval_ms + liveness_failures × liveness_timeout_ms + (liveness_failures − 1) × liveness_retry_ms`.
