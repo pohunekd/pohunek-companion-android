@@ -114,6 +114,12 @@ data class HeartbeatRange(
 }
 
 /**
+ * The `heartbeat_ms` to put in `subscribe`, given what the caller wants: null when it wants none or the host does not advertise
+ * `subscribe_heartbeat` (an older daemon, which ignores the params and sends no heartbeat), else [interval] clamped into the host's range.
+ */
+fun HostFeatureFlags.heartbeatToRequest(interval: Duration?): Duration? = interval?.let { subscribeHeartbeat?.clamp(it) }
+
+/**
  * One entry of `project.actions`. [provider] stays a string so that a kind a newer daemon adds does not break the list; a template is
  * an action whose provider is [PROVIDER_NONE]. Only the fields the app uses are decoded.
  */

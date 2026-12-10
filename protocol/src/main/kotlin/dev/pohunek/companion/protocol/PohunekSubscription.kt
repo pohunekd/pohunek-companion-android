@@ -79,8 +79,7 @@ class PohunekSubscription private constructor(
     private suspend fun negotiateHeartbeat(interval: Duration?) {
         if (interval == null) return
         val flags = request(Requests.hostInspectFlags(INSPECT_REQUEST_ID), HostFeatureFlags.serializer())
-        val range = flags.subscribeHeartbeat ?: return
-        heartbeat = range.clamp(interval)
+        heartbeat = flags.heartbeatToRequest(interval)
     }
 
     private suspend fun acknowledge() {
