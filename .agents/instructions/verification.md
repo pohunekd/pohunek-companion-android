@@ -14,6 +14,13 @@ each with its own exit code:
 6. `assembleDebug`
 7. `scripts/check-fastlane` (the F-Droid store listing in `fastlane/`)
 
+Before the first Gradle gate the run verifies the staged libghostty-vt
+(`scripts/build-libghostty-vt --verify`) and builds it when it is missing or
+stale, as CI does, so a fresh worktree needs no manual build (#33). The verify is
+a no-op on a current output; a run that has to build it prints that step and
+spends about a minute on the fetch. A build that fails stops the run before
+Gradle with a message that names `scripts/build-libghostty-vt`.
+
 The first gate reads no build and no repository: each case is one measured failure
 block of a gate log (`tests/gates/fixtures/<case>/log.txt`, trimmed to the block)
 with the classification it must get (`expected`, `coordinates`), and a Gradle
