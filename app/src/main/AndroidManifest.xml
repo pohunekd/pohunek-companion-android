@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- The monitoring notification shows that the service runs and carries the Stop action; without it the service is invisible. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+      Android 17 (API 37) drops, at the kernel, the packets an app sends to a local network address unless the app holds this permission:
+      a daemon on the owner's LAN, and one on the NetBird overlay, both count as local. Without it a blocked host only times out.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <application
         android:name=".PohunekApplication"
