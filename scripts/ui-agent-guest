@@ -2012,10 +2012,11 @@ app_sockets() {
     $1 ~ /^[0-9]+:$/ && $8 == uid { print (st[$4] ? st[$4] : $4), addr($2), addr($3) }'
 }
 
-# Per host the bytes and chunks the bridge carried, then the app's own /proc/<pid>/io
-# counters and its socket count. The bridge is the only place a byte on the wire is
-# counted per host, and a chunk is one read call it relayed; nothing here is a
-# battery figure, and nothing here separates foreground from background traffic.
+# Per host the bytes and read calls the bridge relayed, then the app's own
+# /proc/<pid>/io counters and its socket count. The bridge is the only place a byte
+# of a host's traffic is counted per host, and a chunk is one read call it relayed,
+# not a protocol message; nothing here is a battery figure, and nothing here
+# separates foreground from background traffic.
 stats() {
   local package pid
   require_isolated_run stats
@@ -2041,15 +2042,18 @@ stats_host() { # N PID_FILE BASELINE_FILE PORT
 
 stats_app() { # PACKAGE PID
   local io listing sockets
-  io="$(adbd shell "run-as $1 cat /proc/$2/io" </dev/null | tr -d '\r')"
+  # `|| io=""`: an unreadable file ends in the message below, not in an adb error.
+  io="$(adbd shell "run-as $1 cat /proc/$2/io" </dev/null | tr -d '\r')" || io=""
   case "$io" in *rchar:*) ;; *) die "cannot read /proc/$2/io of $1 through run-as" ;; esac
   # The app's sockets are the same listing `sockets` prints, counted here.
   listing="$(app_sockets)"
   sockets="$(awk 'NF { n++ } END { print n + 0 }' <<<"$listing")"
+  # `%.0f`, not `%d`: the counters are lifetime totals, and `%d` truncates them
+  # through a signed int in some awks, which a run of a few GiB would hit.
   echo "app package=$1 pid=$2 $(awk '
     $1 == "rchar:" { r = $2 } $1 == "syscr:" { rc = $2 }
     $1 == "wchar:" { w = $2 } $1 == "syscw:" { wc = $2 }
-    END { printf "read_bytes=%d read_calls=%d write_bytes=%d write_calls=%d", r, rc, w, wc }
+    END { printf "read_bytes=%.0f read_calls=%.0f write_bytes=%.0f write_calls=%.0f", r, rc, w, wc }
   ' <<<"$io") sockets=$sockets"
 }
 

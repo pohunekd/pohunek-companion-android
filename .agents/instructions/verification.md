@@ -403,8 +403,9 @@ scripts/ui-agent pohunek ARGS...
   its own startup reads plus every connection that already closed — a `daemon.health` probe or a
   re-seed, each of which opens a connection of its own — once its child has exited and been reaped.
   `rchar` counts the bytes read and written, i.e. the relayed payload and not wire bytes with their
-  framing; `syscr` counts read calls, one per relayed chunk, which is the proxy #357 used for the
-  wake-ups the radio could have seen, not a radio measurement. It prints `host=N bridge=down` while
+  framing; `syscr` counts read calls, one per relayed chunk (a chunk is one read call, not a protocol
+  message), the proxy #357 used for the wake-ups the radio could have seen — not a radio
+  measurement. It prints `host=N bridge=down` while
   that host's bridge is not running (after `net-drop`). `app package=... pid=N read_bytes=N
   read_calls=N write_bytes=N write_calls=N sockets=N` is the app's own `/proc/<pid>/io` through
   `run-as` (`rchar`, `syscr`, `wchar`, `syscw`) and the number of sockets `sockets` lists. Every
