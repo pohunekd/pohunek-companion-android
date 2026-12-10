@@ -5,6 +5,7 @@ import dev.pohunek.companion.core.data.attach.ReattachPolicy
 import dev.pohunek.companion.core.data.discovery.DiscoveryConfig
 import dev.pohunek.companion.core.data.live.ListPaging
 import dev.pohunek.companion.core.data.live.LiveConfig
+import dev.pohunek.companion.core.data.live.LiveIntervals
 import dev.pohunek.companion.core.data.live.Liveness
 import dev.pohunek.companion.core.data.newsession.LaunchLookupPolicy
 import dev.pohunek.companion.core.domain.config.Tunable
@@ -115,6 +116,11 @@ class AppConfig private constructor(
                         pageSize = value(Tunable.LIST_PAGE_SIZE).toInt(),
                         maxItems = value(Tunable.LIST_WALK_MAX_ITEMS),
                         maxBytes = value(Tunable.LIST_WALK_MAX_BYTES),
+                    ),
+                    background = LiveIntervals(
+                        reseed = value(Tunable.BACKGROUND_RESEED_INTERVAL_SECS).seconds,
+                        probe = value(Tunable.BACKGROUND_PROBE_INTERVAL_MS).milliseconds,
+                        heartbeat = value(Tunable.BACKGROUND_HEARTBEAT_MS).milliseconds,
                     ),
                 ),
                 DiscoveryConfig(

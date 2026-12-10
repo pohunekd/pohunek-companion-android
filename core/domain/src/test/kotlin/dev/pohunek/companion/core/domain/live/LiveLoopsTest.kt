@@ -1,6 +1,8 @@
 package dev.pohunek.companion.core.domain.live
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,6 +28,15 @@ class LiveLoopsTest {
         assertFalse(liveLoopsRun(appVisible = true, monitoringOn = false, configAccepted = false))
         assertFalse(liveLoopsRun(appVisible = false, monitoringOn = true, configAccepted = false))
         assertFalse(liveLoopsRun(appVisible = true, monitoringOn = true, configAccepted = false))
+    }
+
+    @Test
+    fun `a visible app runs the foreground intervals and a hidden one with monitoring runs the background ones`() {
+        assertEquals(LiveMode.Foreground, liveLoopsMode(appVisible = true, monitoringOn = false, configAccepted = true))
+        assertEquals(LiveMode.Foreground, liveLoopsMode(appVisible = true, monitoringOn = true, configAccepted = true))
+        assertEquals(LiveMode.Background, liveLoopsMode(appVisible = false, monitoringOn = true, configAccepted = true))
+        assertNull(liveLoopsMode(appVisible = false, monitoringOn = false, configAccepted = true))
+        assertNull(liveLoopsMode(appVisible = false, monitoringOn = true, configAccepted = false))
     }
 
     @Test

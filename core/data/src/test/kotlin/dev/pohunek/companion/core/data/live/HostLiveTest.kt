@@ -51,6 +51,7 @@ class HostLiveTest {
         idleThreshold = 300.seconds,
         notificationPageSize = 200,
         listPaging = ListPaging(pageSize = 200, maxItems = 100_000, maxBytes = 64L * 1024 * 1024),
+        background = LiveIntervals(reseed = 15.minutes, probe = 2.minutes, heartbeat = 30.seconds),
     )
 
     private val detectionBound =
@@ -523,6 +524,7 @@ class HostLiveTest {
             idleThreshold = config.idleThreshold,
             notificationPageSize = config.notificationPageSize,
             listPaging = config.listPaging,
+            background = config.background,
         )
         val transport = FakeTransport(interval = heartbeatConfig.subscribeHeartbeat)
         transport.seed = { listOf(session("s-1", name = "old")) }
@@ -604,6 +606,7 @@ class HostLiveTest {
             idleThreshold = config.idleThreshold,
             notificationPageSize = config.notificationPageSize,
             listPaging = config.listPaging,
+            background = config.background,
         )
         val job = launch {
             HostLive(route, transport, noProbes, testScheduler.timeSource, NoLog).updates().collect { updates += currentTime to it }

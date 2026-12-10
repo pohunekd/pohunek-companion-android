@@ -118,4 +118,5 @@ private fun demoLive(config: LiveConfig, idleThreshold: Duration): LiveConfig = 
     idleThreshold = idleThreshold,
     notificationPageSize = config.notificationPageSize,
     listPaging = config.listPaging,
+    background = config.background,
 )
