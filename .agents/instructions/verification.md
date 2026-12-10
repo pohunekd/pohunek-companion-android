@@ -394,18 +394,20 @@ scripts/ui-agent pohunek ARGS...
   `drag`: rows `GestureDemo.row`, the current order in `GestureDemo.order`,
   and `GestureDemo.copy` puts that order on the clipboard.
 - **Traffic counters.** `stats` prints one line per host and one for the app, from the counters
-  the background-cost measurement reads (#357, #426). `host=N bridge=ADDR relay_bytes=N
-  relay_chunks=N` sums `/proc/<pid>/io` of the `socat` children, one forked process per open
-  connection (the listener only accepts, and its startup reads are left out), and reports `rchar`,
-  the bytes the wire carried in both directions since the connection opened, and `syscr`, one
-  relayed chunk per read call and therefore the wake-ups the radio could have seen. It prints
-  `host=N bridge=down` while that host's bridge is not running (after `net-drop`).
-  `app package=... pid=N read_bytes=N read_calls=N write_bytes=N write_calls=N sockets=N` is the
-  app's own `/proc/<pid>/io` through `run-as` (`rchar`, `syscr`, `wchar`, `syscw`) and the number of
-  sockets `sockets` lists. The counters are cumulative, so two calls a minute apart give the rate: a
-  bridge counter restarts with a new connection, an app counter with a new process, and the traffic
-  of a connection that opened and closed between two calls (a `daemon.health` probe) is not counted
-  (#440). Nothing here is a battery figure. Isolated emulator runs only.
+  the background-cost measurement reads (#357, #426). `host=N bridge=ADDR open_bytes=N
+  open_chunks=N relayed_bytes=N relayed_chunks=N`: `open_*` sums `/proc/<pid>/io` (`rchar`,
+  `syscr`) of the `socat` children, one forked process per open connection whose counters start at
+  zero, so it is what that connection carried in both directions since it opened, in bytes and in
+  relayed chunks (one read call, one wake-up the radio could have seen). `relayed_*` is everything
+  the bridge carried since it started, because the kernel adds a reaped child's accounting to the
+  listener's: a connection that opened and closed between two calls (a `daemon.health` probe) is in
+  `relayed_*` and not in `open_*`. It prints `host=N bridge=down` while that host's bridge is not
+  running (after `net-drop`). `app package=... pid=N read_bytes=N read_calls=N write_bytes=N
+  write_calls=N sockets=N` is the app's own `/proc/<pid>/io` through `run-as` (`rchar`, `syscr`,
+  `wchar`, `syscw`) and the number of sockets `sockets` lists. Every counter is cumulative, so two
+  calls a minute apart give the interval: `open_*` restarts with a new connection, `relayed_*` with a
+  new bridge (`net-restore`), and the app's with a new process. Nothing here is a battery figure.
+  Isolated emulator runs only.
 - **Notifications, services, Doze and the app's task.** These commands also
   refuse an owner-daemon or phone run. `notifications` prints the app's posted
   notifications as a JSON array, one object per record (`id`, `tag`, `key`,
