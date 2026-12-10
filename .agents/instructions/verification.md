@@ -400,9 +400,9 @@ scripts/ui-agent pohunek ARGS...
   zero, so it is what that connection carried in both directions since it opened, in bytes and in
   relayed chunks (one read call, one wake-up the radio could have seen). `relayed_*` is everything
   the bridge carried since it started, because the kernel adds a reaped child's accounting to the
-  listener's: a connection that opened and closed between two calls (a `daemon.health` probe) is in
-  `relayed_*` and not in `open_*`. It prints `host=N bridge=down` while that host's bridge is not
-  running (after `net-drop`). `app package=... pid=N read_bytes=N read_calls=N write_bytes=N
+  listener's: a connection that opened and closed between two calls (a `daemon.health` probe or a
+  re-seed) is in `relayed_*` and not in `open_*`. It prints `host=N bridge=down` while that host's
+  bridge is not running (after `net-drop`). `app package=... pid=N read_bytes=N read_calls=N write_bytes=N
   write_calls=N sockets=N` is the app's own `/proc/<pid>/io` through `run-as` (`rchar`, `syscr`,
   `wchar`, `syscw`) and the number of sockets `sockets` lists. Every counter is cumulative, so two
   calls a minute apart give the interval: `open_*` restarts with a new connection, `relayed_*` with a
