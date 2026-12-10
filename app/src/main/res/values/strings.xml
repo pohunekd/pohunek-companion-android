@@ -19,6 +19,7 @@
     <string name="host_status_reconnecting_open_hosts">%1$d of %2$d hosts reconnecting, open Hosts</string>
     <string name="host_status_version">%1$s: %2$s</string>
     <string name="host_status_refused">%1$s: Connection refused (%2$s): %3$s</string>
+    <string name="host_status_local_network">%1$s: The local network permission is not granted</string>
     <string name="session_list_needs_you">Needs you</string>
     <string name="session_list_no_match">No sessions match</string>
     <string name="session_list_search_action">Search sessions</string>
@@ -191,6 +192,7 @@
     <string name="host_version_newer">Runs a newer Pohunek (protocol %1$d). Update the app.</string>
     <string name="host_version_unknown">Runs a Pohunek this app cannot talk to (different protocol). Upgrade Pohunek to 0.41 or newer, or update the app.</string>
     <string name="host_state_refused">Connection refused (%1$s): %2$s</string>
+    <string name="host_state_local_network">Android drops this host without the local network permission; allow it for Pohunek Companion in the app's permissions</string>
     <string name="host_state_not_reported">Not reported by discovery</string>
     <string name="hosts_discovered_header">Discovered hosts</string>
     <string name="hosts_discovered_incompatible">Incompatible daemon (protocol %1$d)</string>

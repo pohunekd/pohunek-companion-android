@@ -1,4 +1,4 @@
 ---
 kind: added
 ---
-Declare the Android 17 local network permission, so a host on the owner's LAN or on the NetBird overlay can still be reached on Android 17.
+Declare the Android 17 local network permission and show a host that Android keeps off the local network as that reason, instead of a bare timeout.

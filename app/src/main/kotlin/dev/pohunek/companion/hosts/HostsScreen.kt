@@ -32,6 +32,7 @@ import dev.pohunek.companion.R
 import dev.pohunek.companion.core.data.live.HostConnection
 import dev.pohunek.companion.core.mvi.CollectEffect
 import dev.pohunek.companion.core.ui.theme.PohunekTheme
+import dev.pohunek.companion.protocol.ProtocolClientException
 import dev.pohunek.companion.protocol.VersionGap
 import dev.pohunek.companion.protocol.versionGap
 import dev.pohunek.companion.sessions.Centered
@@ -195,12 +196,11 @@ private fun ConnectionText(connection: HostConnection?) {
         is HostConnection.Reconnecting -> {
             val code = connection.code
             val gap = connection.gap
-            if (gap != null) {
-                versionGapText(gap)
-            } else if (code != null) {
-                stringResource(R.string.host_state_refused, code, connection.reason)
-            } else {
-                stringResource(R.string.host_state_reconnecting, connection.attempt, connection.reason)
+            when {
+                gap != null -> versionGapText(gap)
+                code == ProtocolClientException.LocalNetworkBlocked.CODE -> stringResource(R.string.host_state_local_network)
+                code != null -> stringResource(R.string.host_state_refused, code, connection.reason)
+                else -> stringResource(R.string.host_state_reconnecting, connection.attempt, connection.reason)
             }
         }
     }

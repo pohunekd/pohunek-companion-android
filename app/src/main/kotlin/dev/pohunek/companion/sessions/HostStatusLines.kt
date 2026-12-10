@@ -20,17 +20,20 @@ import dev.pohunek.companion.R
 import dev.pohunek.companion.core.domain.hosts.HostStatusSummary
 import dev.pohunek.companion.core.ui.theme.PohunekTheme
 import dev.pohunek.companion.hosts.versionGapText
+import dev.pohunek.companion.protocol.ProtocolClientException
 
 /** One tappable line for all reconnecting hosts, and a line of its own for each refusal. */
 @Composable
 internal fun HostStatusLines(summary: HostStatusSummary, onOpenHosts: () -> Unit) {
     summary.refused.forEach { outage ->
         val gap = outage.gap
+        val code = outage.code
         Text(
-            text = if (gap != null) {
-                stringResource(R.string.host_status_version, outage.hostLabel, versionGapText(gap))
-            } else {
-                stringResource(R.string.host_status_refused, outage.hostLabel, outage.code.orEmpty(), outage.reason)
+            text = when {
+                gap != null -> stringResource(R.string.host_status_version, outage.hostLabel, versionGapText(gap))
+                code == ProtocolClientException.LocalNetworkBlocked.CODE ->
+                    stringResource(R.string.host_status_local_network, outage.hostLabel)
+                else -> stringResource(R.string.host_status_refused, outage.hostLabel, code.orEmpty(), outage.reason)
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,

@@ -21,6 +21,7 @@ import dev.pohunek.companion.core.data.layout.RecentProjectsStore
 import dev.pohunek.companion.core.data.live.HostLiveFactory
 import dev.pohunek.companion.core.data.live.HostRegistry
 import dev.pohunek.companion.core.data.live.LastSessionsStore
+import dev.pohunek.companion.core.data.live.LocalNetworkGuardTransport
 import dev.pohunek.companion.core.data.live.TcpHostTransport
 import dev.pohunek.companion.core.data.log.HOST_KEY_SALT_BYTES
 import dev.pohunek.companion.core.data.log.HostKeyer
@@ -34,6 +35,7 @@ import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogLevel
 import dev.pohunek.companion.core.domain.newsession.LaunchKeys
 import dev.pohunek.companion.core.domain.newsession.launchKey
+import dev.pohunek.companion.hosts.LocalNetworkPermission
 import dev.pohunek.companion.live.LiveLoops
 import dev.pohunek.companion.monitoring.MonitoringRestart
 import dev.pohunek.companion.monitoring.MonitoringRun
@@ -132,12 +134,19 @@ val appModule = module {
     single {
         val runtime = get<RuntimeConfig>()
         val io = get<CoroutineDispatcher>(ioDispatcher)
+        val context = get<Context>()
         HostRegistry(
             HostLiveFactory(
                 { runtime.current().live },
                 TimeSource.Monotonic,
                 get(),
-                { route, live -> TcpHostTransport(route, runtime.current().client, io, live.notificationPageSize, live.listPaging) },
+                { route, live ->
+                    LocalNetworkGuardTransport(
+                        route,
+                        TcpHostTransport(route, runtime.current().client, io, live.notificationPageSize, live.listPaging),
+                        { LocalNetworkPermission.granted(context) },
+                    )
+                },
             ),
             get(),
         )

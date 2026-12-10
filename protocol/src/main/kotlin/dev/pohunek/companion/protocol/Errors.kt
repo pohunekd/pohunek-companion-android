@@ -82,6 +82,18 @@ sealed class ProtocolClientException(message: String, cause: Throwable? = null) 
 
     class ConnectTimeout(val route: HostRoute, val timeoutMillis: Long) : ProtocolClientException("connecting to $route timed out after $timeoutMillis ms")
 
+    /**
+     * The platform kept the connection off the local network: without the local network permission Android 17 drops the packets to a
+     * local or overlay address before they leave, so the attempt only fails or times out. The cause is that failure.
+     */
+    class LocalNetworkBlocked(val route: HostRoute, blocked: ProtocolClientException) :
+        ProtocolClientException("cannot reach $route: the local network permission is not granted", blocked) {
+        companion object {
+            /** Code the app names its own denial with; no daemon sends it, because the packets never leave the phone. */
+            const val CODE: String = "local_network_blocked"
+        }
+    }
+
     /** No response within the request timeout; the request may have been applied. */
     class RequestTimeout(val timeoutMillis: Long) : ProtocolClientException("no response within $timeoutMillis ms; the request may have been applied")
 
