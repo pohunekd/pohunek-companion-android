@@ -114,6 +114,7 @@ private fun demoLive(config: LiveConfig, idleThreshold: Duration): LiveConfig = 
     reconnectMax = config.reconnectMax,
     backoffReset = config.backoffReset,
     liveness = config.liveness,
+    subscribeHeartbeat = config.subscribeHeartbeat,
     idleThreshold = idleThreshold,
     notificationPageSize = config.notificationPageSize,
     listPaging = config.listPaging,

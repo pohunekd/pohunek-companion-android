@@ -49,6 +49,8 @@ class LiveConfig(
     val backoffReset: Duration,
     /** The health probe and the failures that end a connection. */
     val liveness: Liveness,
+    /** How often a host that advertises `subscribe_heartbeat` is asked for a `heartbeat` on the subscription; a host with a range clamps it. */
+    val subscribeHeartbeat: Duration,
     /** How long a session must stay idle, with no subagent or background work, before it is shown as Idle. */
     val idleThreshold: Duration,
     /** Records requested per `notification.list` page; the page is halved while the daemon reports it as too large. */
@@ -61,6 +63,7 @@ class LiveConfig(
         require(reconnectInitial.isPositive()) { "reconnectInitial must be positive" }
         require(reconnectMax >= reconnectInitial) { "reconnectMax must be at least reconnectInitial" }
         require(backoffReset.isPositive()) { "backoffReset must be positive" }
+        require(subscribeHeartbeat.isPositive()) { "subscribeHeartbeat must be positive" }
         require(idleThreshold.isPositive()) { "idleThreshold must be positive" }
         require(notificationPageSize >= 1) { "notificationPageSize must be at least 1" }
     }

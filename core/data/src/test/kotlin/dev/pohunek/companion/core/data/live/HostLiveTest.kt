@@ -32,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -45,6 +46,7 @@ class HostLiveTest {
         reconnectMax = 30.seconds,
         backoffReset = 5.seconds,
         liveness = Liveness(interval = 10.seconds, timeout = 5.seconds, failures = 2, retry = 2.seconds),
+        subscribeHeartbeat = 15.seconds,
         idleThreshold = 300.seconds,
         notificationPageSize = 200,
         listPaging = ListPaging(pageSize = 200, maxItems = 100_000, maxBytes = 64L * 1024 * 1024),
@@ -53,7 +55,7 @@ class HostLiveTest {
     private val detectionBound =
         config.liveness.interval + config.liveness.timeout * config.liveness.failures + config.liveness.retry * (config.liveness.failures - 1)
 
-    private class FakeStream : EventStream {
+    private class FakeStream(private val interval: Duration? = null) : EventStream {
         val inbox = Channel<Any>(Channel.UNLIMITED)
 
         override val events = flow {
@@ -65,23 +67,29 @@ class HostLiveTest {
             }
         }
 
+        override val heartbeat: Duration? get() = interval
+
         override fun close() {
             inbox.close()
         }
     }
 
-    private class FakeTransport : HostTransport {
+    private class FakeTransport(private val interval: Duration? = null) : HostTransport {
         val streams = mutableListOf<FakeStream>()
-        var subscribe: suspend () -> EventStream = { FakeStream().also { streams += it } }
+        var subscribe: suspend () -> EventStream = { FakeStream(interval).also { streams += it } }
         var seed: suspend () -> List<SessionInfo> = { emptyList() }
         var notifications: List<NotificationRecord> = emptyList()
         var probe: suspend () -> Unit = {}
+        var probes = 0
 
         override suspend fun subscribe(): EventStream = subscribe.invoke()
 
         override suspend fun fetchSeed(): Seed = Seed(seed.invoke(), notifications)
 
-        override suspend fun probe() = probe.invoke()
+        override suspend fun probe() {
+            probes++
+            probe.invoke()
+        }
     }
 
     private object NoLog : AppLog {
@@ -128,6 +136,9 @@ class HostLiveTest {
 
     private fun TestScope.collect(transport: HostTransport, into: MutableList<Pair<Long, LiveUpdate>>) =
         launch { HostLive(route, transport, config, testScheduler.timeSource, NoLog).updates().collect { into += currentTime to it } }
+
+    private fun TestScope.collectWith(transport: HostTransport, live: LiveConfig, into: MutableList<Pair<Long, LiveUpdate>>) =
+        launch { HostLive(route, transport, live, testScheduler.timeSource, NoLog).updates().collect { into += currentTime to it } }
 
     private fun List<Pair<Long, LiveUpdate>>.lastSessions() = map { it.second }.filterIsInstance<LiveUpdate.Sessions>().last().sessions
 
@@ -435,6 +446,69 @@ class HostLiveTest {
         runCurrent()
 
         assertEquals(detectionBound.inWholeMilliseconds, updates.single { it.second is LiveUpdate.Reconnecting }.first)
+        assertTrue(transport.probes > 0)
+        job.cancel()
+    }
+
+    @Test
+    fun `a subscription with a heartbeat ends the connection when the stream stays silent for the bound`() = runTest {
+        val transport = FakeTransport(interval = config.subscribeHeartbeat)
+        val updates = mutableListOf<Pair<Long, LiveUpdate>>()
+        val job = collect(transport, updates)
+        runCurrent()
+
+        val bound = config.subscribeHeartbeat + config.liveness.timeout
+        advanceTimeBy(bound - 1.milliseconds)
+        runCurrent()
+        assertTrue(updates.none { it.second is LiveUpdate.Reconnecting })
+        advanceTimeBy(1.milliseconds)
+        runCurrent()
+
+        assertEquals(bound.inWholeMilliseconds, updates.single { it.second is LiveUpdate.Reconnecting }.first)
+        // The heartbeat checks the subscription itself, so no probe connection is opened on the side.
+        assertEquals(0, transport.probes)
+        advanceTimeBy(config.reconnectInitial + 1.milliseconds)
+        assertEquals(2, transport.streams.size)
+        job.cancel()
+    }
+
+    @Test
+    fun `a heartbeat keeps the connection past any silence shorter than the bound`() = runTest {
+        val transport = FakeTransport(interval = config.subscribeHeartbeat)
+        val updates = mutableListOf<Pair<Long, LiveUpdate>>()
+        val job = collect(transport, updates)
+        runCurrent()
+
+        val bound = config.subscribeHeartbeat + config.liveness.timeout
+        repeat(6) {
+            advanceTimeBy(bound - 1.milliseconds)
+            transport.streams.single().inbox.trySend(DaemonEvent.Heartbeat)
+            runCurrent()
+        }
+
+        assertTrue(updates.none { it.second is LiveUpdate.Reconnecting })
+        assertEquals(1, transport.streams.size)
+        assertEquals(0, transport.probes)
+        job.cancel()
+    }
+
+    @Test
+    fun `any event, not only a heartbeat, holds the silence deadline back`() = runTest {
+        val transport = FakeTransport(interval = config.subscribeHeartbeat)
+        transport.seed = { listOf(session("s-1")) }
+        val updates = mutableListOf<Pair<Long, LiveUpdate>>()
+        val job = collect(transport, updates)
+        runCurrent()
+
+        val bound = config.subscribeHeartbeat + config.liveness.timeout
+        repeat(3) {
+            advanceTimeBy(bound - 1.milliseconds)
+            transport.streams.single().inbox.trySend(DaemonEvent.SessionUpdated(session("s-1", "2026-01-01T10:00:0${it}Z", name = "n$it")))
+            runCurrent()
+        }
+
+        assertTrue(updates.none { it.second is LiveUpdate.Reconnecting })
+        assertEquals(1, transport.streams.size)
         job.cancel()
     }
 
@@ -470,6 +544,7 @@ class HostLiveTest {
             reconnectMax = config.reconnectMax,
             backoffReset = config.backoffReset,
             liveness = Liveness(interval = 1.hours, timeout = config.liveness.timeout, failures = 2, retry = config.liveness.retry),
+            subscribeHeartbeat = config.subscribeHeartbeat,
             idleThreshold = config.idleThreshold,
             notificationPageSize = config.notificationPageSize,
             listPaging = config.listPaging,

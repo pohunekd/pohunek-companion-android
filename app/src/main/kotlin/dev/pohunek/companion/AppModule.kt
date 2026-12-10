@@ -143,7 +143,14 @@ val appModule = module {
                 { route, live ->
                     LocalNetworkGuardTransport(
                         route,
-                        TcpHostTransport(route, runtime.current().client, io, live.notificationPageSize, live.listPaging),
+                        TcpHostTransport(
+                            route,
+                            runtime.current().client,
+                            io,
+                            live.notificationPageSize,
+                            live.listPaging,
+                            live.subscribeHeartbeat,
+                        ),
                         { LocalNetworkPermission.granted(context) },
                     )
                 },

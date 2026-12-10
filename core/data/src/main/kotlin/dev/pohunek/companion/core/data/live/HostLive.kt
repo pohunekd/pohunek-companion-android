@@ -75,8 +75,11 @@ class LiveState(val store: SessionStore) {
  * Keeps one daemon's sessions current: subscribe first so no event is lost, seed on a second connection, apply the events that arrived
  * meanwhile, then stream. Every [LiveConfig.reseedInterval] the seed is taken again the same way. A broken stream ends the connection at
  * once; so do [Liveness.failures] failed re-seeds or health probes in a row, and a re-seed that finds a change no buffered event
- * explains when no event follows within [Liveness.retry] (a dead subscription the probes cannot see). The loop then reconnects with a growing wait. Collecting
- * [updates] runs the loop until the collector is cancelled; each collection starts with a fresh failure count and reconciles into [state].
+ * explains when no event follows within [Liveness.retry] (a dead subscription the probes cannot see). On a host that advertises
+ * `subscribe_heartbeat` the stream carries a heartbeat instead: a silence longer than the accepted interval plus [Liveness.timeout]
+ * ends the connection, the probe is not run, and the re-seed suspicion is no longer needed. The loop then reconnects with a growing wait.
+ * Collecting [updates] runs the loop until the collector is cancelled; each collection starts with a fresh failure count and reconciles
+ * into [state].
  */
 @Suppress("TooManyFunctions") // The loop and its helpers share the wake channels and the connection state.
 class HostLive(
@@ -154,6 +157,15 @@ class HostLive(
         /** Probes and re-seeds that failed in a row since the last one that succeeded. */
         var failedChecks = 0
 
+        /** Which signal keeps this subscription honest: a heartbeat the host sends, or the health probe; set once the stream is open. */
+        var liveness: SubscriptionLiveness? = null
+
+        /**
+         * Deadline for the next line of the event stream: a heartbeat is due by then, so a socket that carries nothing past it is dead.
+         * Only a subscription with a heartbeat has one; every event pushes it out.
+         */
+        var silenceDue: ComparableTimeMark? = null
+
         /**
          * Set by a re-seed that changed the store although no event was waiting to explain it: the time by which an event must arrive
          * (one still in flight on a healthy stream), else the subscription is taken as dead.
@@ -214,7 +226,8 @@ class HostLive(
                 change.isEmpty || buffered > 0 || gapBefore -> log.info("live.reseeded", counts)
                 else -> {
                     log.warn("live.reseed_corrected", counts)
-                    suspectDue = timeSource.markNow() + config.liveness.retry
+                    // A heartbeat is authoritative: it notices a dead socket within its bound, so a quiet-but-alive stream is not suspected.
+                    if (liveness?.probe != false) suspectDue = timeSource.markNow() + config.liveness.retry
                 }
             }
             val now = timeSource.markNow()
@@ -227,7 +240,14 @@ class HostLive(
         /** Time until the next session turns Idle; unbounded while none is waiting on the idle threshold. */
         fun untilIdleDeadline(): Duration = store.nextIdleDeadline()?.let { until(it) } ?: Duration.INFINITE
 
-        /** Applies the buffered messages and returns how many there were. */
+        /** Time until the next health probe; unbounded while the heartbeat checks the subscription instead. */
+        fun untilProbeDue(): Duration = if (liveness?.probe == false) Duration.INFINITE else until(probeDue)
+
+        /**
+         * Applies the synchronously buffered messages and returns how many there were. A message that is already queued is read here, not
+         * after the seed: finishing the seed and waiting for a new message must not leave a queued one behind, which would let a stale
+         * event clear a silence that has already expired.
+         */
         fun drain(): Int {
             var count = 0
             while (true) {
@@ -241,6 +261,8 @@ class HostLive(
             is StreamMessage.Failed -> throw message.error
             is StreamMessage.Event -> {
                 suspectDue = null
+                // Every forwarded event, a heartbeat included, restarts the quiet interval the daemon measures.
+                silenceDue = liveness?.silenceBound?.let { timeSource.markNow() + it }
                 if (message.event is DaemonEvent.SubscriptionLagged) lagged(message.event)
                 val applied = store.applyEvent(message.event) == EventOutcome.Applied
                 // Events carry no project label; a session in a project no seed has listed is labelled by an immediate re-seed.
@@ -262,6 +284,16 @@ class HostLive(
         /** Time until a suspected dead subscription is given up on; unbounded while none is suspected. */
         fun untilSuspectDue(): Duration = suspectDue?.let { until(it) } ?: Duration.INFINITE
 
+        /** Time until the stream must have delivered a heartbeat; unbounded when the host sends none. */
+        fun untilSilenceDue(): Duration = silenceDue?.let { until(it) } ?: Duration.INFINITE
+
+        /** The subscription was quiet for longer than its heartbeat interval plus the probe timeout, so it is dead though the host is up. */
+        fun failIfSilenceExpired() {
+            if (silenceDue?.hasPassedNow() == true) {
+                throw ProtocolClientException.ConnectionLost("the heartbeat did not arrive within the interval and the probe timeout")
+            }
+        }
+
         /** The subscription is the only way events reach the store, and the seed and probe connections cannot tell that it is dead. */
         fun failIfSuspectExpired() {
             if (suspectDue?.hasPassedNow() == true) {
@@ -270,6 +302,8 @@ class HostLive(
         }
 
         suspend fun probe() {
+            // A subscription with a heartbeat notices its own death; a probe connection would only add a second socket per host.
+            if (liveness?.probe == false) return
             val error = try {
                 withTimeoutOrNull(config.liveness.timeout) { transport.probe() }
                     ?: ProtocolClientException.RequestTimeout(config.liveness.timeout.inWholeMilliseconds)
@@ -299,6 +333,8 @@ class HostLive(
 
     private suspend fun connect(connection: Connection): Nothing {
         val stream = transport.subscribe()
+        connection.liveness = SubscriptionLiveness(stream.heartbeat, config.liveness)
+        connection.silenceDue = connection.liveness?.silenceBound?.let { timeSource.markNow() + it }
         try {
             coroutineScope<Nothing> {
                 launch { readEvents(stream, connection.inbox) }
@@ -323,12 +359,19 @@ class HostLive(
         val wake = select {
             connection.inbox.onReceive { Wake.Message(it) }
             refresh.onReceive { Wake.Refresh }
-            val timeout = minOf(until(connection.reseedDue), until(connection.probeDue), connection.untilIdleDeadline(), connection.untilSuspectDue())
+            val timeout = minOf(
+                until(connection.reseedDue),
+                connection.untilProbeDue(),
+                connection.untilIdleDeadline(),
+                connection.untilSuspectDue(),
+                connection.untilSilenceDue(),
+            )
             onTimeout(timeout) { Wake.Timer }
         }
         when {
             wake is Wake.Message -> if (connection.apply(wake.message)) connection.publish()
             wake == Wake.Timer && connection.suspectDue?.hasPassedNow() == true -> connection.failIfSuspectExpired()
+            wake == Wake.Timer && connection.silenceDue?.hasPassedNow() == true -> connection.failIfSilenceExpired()
             wake == Wake.Refresh || connection.reseedDue.hasPassedNow() -> reseed(connection)
             connection.probeDue.hasPassedNow() -> {
                 connection.probe()

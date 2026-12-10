@@ -134,8 +134,14 @@ object Requests {
     /** The bare session id shape: it never accepts an agent profile change, which only the local socket may approve. */
     fun sessionResume(id: String, sessionId: String): Request = Request(Wire.CLIENT_RANGE, id, "session.resume", JsonPrimitive(sessionId))
 
-    /** Turns the connection into the daemon's event stream; the `ok` result is `{"subscribed":true}`. */
-    fun subscribe(id: String): Request = Request(Wire.CLIENT_RANGE, id, "subscribe", JsonNull)
+    /**
+     * Turns the connection into the daemon's event stream; the `ok` result is `{"subscribed":true}`. [heartbeatMs] asks for a
+     * `heartbeat` event whenever the stream was quiet that long, and is sent only to a daemon that advertises `subscribe_heartbeat`.
+     */
+    fun subscribe(id: String, heartbeatMs: Long? = null): Request {
+        val params = if (heartbeatMs == null) JsonNull else buildJsonObject { put("heartbeat_ms", heartbeatMs) }
+        return Request(Wire.CLIENT_RANGE, id, "subscribe", params)
+    }
 
     fun sessionDetach(id: String, streamId: String): Request =
         Request(Wire.CLIENT_RANGE, id, "session.detach", buildJsonObject { put("stream_id", streamId) })

@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /** One entry of `project.list`; `id` is the handle `session.new` takes and `label` the display name. Only the fields the app uses are decoded. */
 @Serializable
@@ -93,7 +95,23 @@ data class HostCapabilities(
 @Serializable
 data class HostFeatureFlags(
     @SerialName("session_attention_isolation_supported") val sessionAttentionIsolationSupported: Boolean = false,
+    /** The `heartbeat_ms` range `subscribe` accepts; absent on a daemon that predates the heartbeat. */
+    @SerialName("subscribe_heartbeat") val subscribeHeartbeat: HeartbeatRange? = null,
 )
+
+/** The `{min_ms, max_ms}` range of `heartbeat_ms` a host accepts on `subscribe`; the daemon refuses a value outside it. */
+@Serializable
+data class HeartbeatRange(
+    @SerialName("min_ms") val minMs: Long,
+    @SerialName("max_ms") val maxMs: Long,
+) {
+    init {
+        require(minMs >= 1 && maxMs >= minMs) { "the heartbeat range must be 1 <= min_ms <= max_ms, got $minMs..$maxMs" }
+    }
+
+    /** [interval] moved into the advertised range; a host whose range cannot hold a whole millisecond keeps its own bounds. */
+    fun clamp(interval: Duration): Duration = interval.coerceIn(minMs.milliseconds, maxMs.milliseconds)
+}
 
 /**
  * One entry of `project.actions`. [provider] stays a string so that a kind a newer daemon adds does not break the list; a template is
