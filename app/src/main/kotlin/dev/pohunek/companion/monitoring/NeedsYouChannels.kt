@@ -24,11 +24,13 @@ internal class NeedsYouChannels(private val context: Context) {
             created.group = GROUP_ID
             manager.createNotificationChannel(created)
         }
+        deleteLegacyWhenEmpty()
     }
 
     /**
      * Deletes the single channel of #353 once no notification of it is left: the first pass moves every standing notification to its kind
-     * channel, so the old one stops appearing in the system settings and no notification is lost with it.
+     * channel, so the old one stops appearing in the system settings and no notification is lost with it. Called wherever the app touches
+     * its channels, so a notification permission that was never granted cannot keep the old channel alive either.
      */
     fun deleteLegacyWhenEmpty() {
         if (manager.activeNotifications.any { it.notification.channelId == LEGACY_CHANNEL }) return

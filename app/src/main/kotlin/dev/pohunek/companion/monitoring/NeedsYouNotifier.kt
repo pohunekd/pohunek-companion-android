@@ -98,6 +98,7 @@ class NeedsYouNotifier(private val context: Context) {
         val manager = NotificationManagerCompat.from(context)
         posted().forEach { manager.cancel(tag(it.key), NOTICE_ID) }
         manager.cancel(SUMMARY_TAG, SUMMARY_ID)
+        channels.deleteLegacyWhenEmpty()
     }
 
     // The check is [MonitoringNotifier.allowed], which lint does not follow into this method; [apply] catches a SecurityException too.
