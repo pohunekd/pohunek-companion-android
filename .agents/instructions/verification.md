@@ -126,7 +126,7 @@ runtime directory or real daemon, never run the toolchain on the host outside
 `scripts/dev`, and never point an emulator at the owner's daemon.
 
 ```bash
-scripts/ui-agent start [--sessions N] [--showcase [--legacy-host2] [--attention-tree] [--profiles] [--sub-sessions]] [--device phone] [--owner-daemon]
+scripts/ui-agent start [--sessions N] [--showcase [--legacy-host2 | --old-host2] [--attention-tree] [--profiles] [--sub-sessions]] [--device phone] [--owner-daemon]
 scripts/ui-agent install | restart | stop | status
 scripts/ui-agent screenshot OUT.png | tree | find TAG | click TAG [N]
 scripts/ui-agent type TEXT [--enter] | key esc|ctrl-c|tab|up|down|left|right|enter
@@ -194,9 +194,30 @@ scripts/ui-agent pohunek ARGS...
   host on the protocol-4 release v0.35.2 kept in the image under `/opt/pohunek-legacy`
   (no projects, no sessions): the app refuses it and must show "Runs an older Pohunek
   (protocol 4)" on the Hosts screen and the session list while the first host works;
-  `status` marks it `release=legacy-0.35.2`. `host2-upgrade` replaces that host with the
-  current release and its showcase sessions, leaving the first host alone, so the app
-  connects to it without user action. `--attention-tree` (with `--showcase`) adds to the
+  `status` marks it `release=legacy-0.35.2`. `--old-host2` (with `--showcase`, and instead
+  of `--legacy-host2`) runs that second host on the protocol-5 release v0.45.0 kept in the
+  image under `/opt/pohunek-old`, with the second host's showcase sessions: the daemon
+  advertises no `subscribe_heartbeat` (the first host's `ui-agent pohunek host inspect`
+  shows the capability, the second host's does not), so the app connects to it and follows
+  it with the `daemon.health` probe and the periodic re-seed, the paths a host with a
+  heartbeat never takes; `status` marks it `release=old-0.45.0`, and its daemon is run and
+  driven with the v0.45.0 binaries of that directory. `scripts/ui-agent pohunek` acts on the
+  first host only; an inspect or a log read of the second is one `podman exec` of its own
+  binaries with the `iso-host2` XDG directories, `<slot>` being the `status` container:
+
+  ```bash
+  podman exec pohunek-ui-agent-slot-<slot> env XDG_RUNTIME_DIR=/tmp/ui-agent/iso-host2/run \
+    XDG_STATE_HOME=/tmp/ui-agent/iso-host2/state XDG_CONFIG_HOME=/tmp/ui-agent/iso-host2/config \
+    XDG_DATA_HOME=/tmp/ui-agent/iso-host2/data XDG_CACHE_HOME=/tmp/ui-agent/iso-host2/cache \
+    /opt/pohunek-old/cli/pohunek host inspect local --json
+  podman exec pohunek-ui-agent-slot-<slot> tail -n 40 /tmp/ui-agent/iso-host2/daemon.log
+  ```
+
+  Its daemon cannot be restarted on its own (`host-start` and `host-stop` act on the first host,
+  `host2-upgrade` moves it to the current release), so a run that needs it again starts fresh.
+  `host2-upgrade` replaces that host, whichever of the
+  two older releases it runs, with the current release and its showcase sessions, leaving
+  the first host alone, so the app connects to it without user action. `--attention-tree` (with `--showcase`) adds to the
   first host two idle manager sessions, `isolating-manager` with the metadata
   `pohunek.attention.children=isolate` and `plain-manager` without it, and a blocked
   worker spawned by each (created with the manager's `POHUNEK_SESSION_ID` and a fixed
