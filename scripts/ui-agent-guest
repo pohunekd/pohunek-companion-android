@@ -733,6 +733,13 @@ finish_showcase() {
       # The daemon reports a blocked session as `blocked`, whatever kind it waits for.
       want=${want%%-*}
       [ "$(jq -r --arg n "$name" '.ok[] | select(.name == $n) | .activity // "none"' <<<"$list")" = "$want" ] || ready=0
+      # The kind the session waits for is what the notification channel follows, so a lost
+      # OSC 7501 kind fails the showcase instead of posting on the wrong channel.
+      case $state in
+        blocked-permission | blocked-question)
+          [ "$(jq -r --arg n "$name" '.ok[] | select(.name == $n) | .blocked_kind // "none"' <<<"$list")" = "${state#blocked-}" ] || ready=0
+          ;;
+      esac
       # The failed-turn session only counts once the daemon actually holds the
       # reported error, so a dropped OSC 7501 record fails the showcase instead
       # of silently removing the only failed turn.
