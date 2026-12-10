@@ -40,4 +40,24 @@ class LiveLoopsTest {
     fun `the demo loops wait for an accepted configuration`() {
         assertFalse(demoLoopsRun(appVisible = true, inDemo = true, configAccepted = false))
     }
+
+    @Test
+    fun `the real and the demo loops never run together`() {
+        for (visible in listOf(true, false)) {
+            for (combination in combinations()) {
+                val (monitoring, inDemo, accepted) = combination
+                val real = liveLoopsRun(visible && !inDemo, monitoring && !inDemo, accepted)
+                val demo = demoLoopsRun(visible, inDemo, accepted)
+                assertFalse("visible=$visible monitoring=$monitoring inDemo=$inDemo accepted=$accepted", real && demo)
+            }
+        }
+    }
+
+    private fun combinations(): List<Triple<Boolean, Boolean, Boolean>> = buildList {
+        for (monitoring in listOf(true, false)) {
+            for (inDemo in listOf(true, false)) {
+                for (accepted in listOf(true, false)) add(Triple(monitoring, inDemo, accepted))
+            }
+        }
+    }
 }

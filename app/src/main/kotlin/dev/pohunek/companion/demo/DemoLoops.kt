@@ -5,8 +5,8 @@ import dev.pohunek.companion.config.ConfigState
 import dev.pohunek.companion.config.RuntimeConfig
 import dev.pohunek.companion.core.data.hosts.KnownHosts
 import dev.pohunek.companion.core.domain.live.demoLoopsRun
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -26,8 +26,9 @@ class DemoLoops(
     private val demo: DemoMode,
     private val runtime: RuntimeConfig,
     private val hosts: KnownHosts,
+    private val main: CoroutineDispatcher,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + main)
 
     private var started = false
 

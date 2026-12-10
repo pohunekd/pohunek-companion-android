@@ -59,6 +59,9 @@ val ioDispatcher = named("io")
 /** Qualifier of the dispatcher that runs UI-thread work. */
 val mainDispatcher = named("main")
 
+/** Qualifier of the dispatcher that runs on the UI thread without re-dispatching when it is already there. */
+val mainImmediateDispatcher = named("main-immediate")
+
 /** The hosts live in this file of the app's private files directory. */
 private const val HOSTS_FILE = "hosts.json"
 private const val LAYOUT_FILE = "layout.json"
@@ -76,6 +79,7 @@ private const val LOGCAT_TAG = "Pohunek"
 val appModule = module {
     single<CoroutineDispatcher>(ioDispatcher) { Dispatchers.IO }
     single<CoroutineDispatcher>(mainDispatcher) { Dispatchers.Main }
+    single<CoroutineDispatcher>(mainImmediateDispatcher) { Dispatchers.Main.immediate }
     single { HostStore(AtomicFile(File(get<Context>().filesDir, HOSTS_FILE)), get(ioDispatcher)) }
     single<Clock> { Clock.systemUTC() }
     single { HostsRepository(get(), get()) }
@@ -113,7 +117,7 @@ val appModule = module {
     // The process lifecycle: the live loops run while the app is visible or background monitoring is on.
     single<Lifecycle> { ProcessLifecycleOwner.get().lifecycle }
     // One owner of the live loops for the process: the session list and the monitoring service read the registry it runs.
-    single { LiveLoops(get(), get<MonitoringSetting>().on, get(), get(), get(), get()) }
+    single { LiveLoops(get(), get<MonitoringSetting>().on, get(), get(), get(), get(), get(mainImmediateDispatcher)) }
     // The monitoring service runs while the switch is on: started while the app is visible, kept in the foreground after that.
     single { MonitoringServiceController(get(), get(), get(), get(), get(), get()) }
     single { MonitoringRestart(get(), get()) }
