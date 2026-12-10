@@ -169,8 +169,11 @@ scripts/ui-agent pohunek ARGS...
   environment, home directory, or Pohunek runtime directory enters it. Its
   task budget is `pids_limit` (podman `--pids-limit`, 4096 in
   `config/dev.toml`): the emulator, the daemon and the tooling hold about 300
-  tasks and a live synthetic session 9, which is what `max_live_sessions` is
-  sized against.
+  tasks, a live synthetic session costs 9 (`session_tasks`), and a slot keeps
+  `session_task_headroom` tasks free. `max_live_sessions` is sized against them,
+  and a `pohunek session new` that would leave less than the headroom free is
+  refused with one line naming the budget, before the daemon records a session
+  whose worker it could not spawn (#404).
 - **Start.** `start` boots the emulator from a quick-boot snapshot (created once
   per AVD in the `pohunek-companion-android-avd` volume, keyed by system image,
   emulator build, cores, RAM, and screen) in the slot's own copy of that AVD
