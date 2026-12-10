@@ -7,7 +7,6 @@ import dev.pohunek.companion.config.RuntimeConfig
 import dev.pohunek.companion.core.data.hosts.KnownHosts
 import dev.pohunek.companion.core.domain.live.liveLoopsRun
 import dev.pohunek.companion.demo.DemoMode
-import java.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 /**
  * Owns the process's live loops: once the configuration was accepted, while the app is visible or background monitoring is on, it runs
