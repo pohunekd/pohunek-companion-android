@@ -243,6 +243,9 @@ class HostLive(
         /** Time until the next health probe; unbounded while the heartbeat checks the subscription instead. */
         fun untilProbeDue(): Duration = if (liveness?.probe == false) Duration.INFINITE else until(probeDue)
 
+        /** Whether a health probe is due now; never while the heartbeat checks the subscription. */
+        fun probeDuePassed(): Boolean = liveness?.probe != false && probeDue.hasPassedNow()
+
         /**
          * Applies the synchronously buffered messages and returns how many there were. A message that is already queued is read here, not
          * after the seed: finishing the seed and waiting for a new message must not leave a queued one behind, which would let a stale
@@ -373,7 +376,7 @@ class HostLive(
             wake == Wake.Timer && connection.suspectDue?.hasPassedNow() == true -> connection.failIfSuspectExpired()
             wake == Wake.Timer && connection.silenceDue?.hasPassedNow() == true -> connection.failIfSilenceExpired()
             wake == Wake.Refresh || connection.reseedDue.hasPassedNow() -> reseed(connection)
-            connection.probeDue.hasPassedNow() -> {
+            connection.probeDuePassed() -> {
                 connection.probe()
                 // The probe can outlast an idle deadline, which then no longer wakes the loop.
                 connection.publish()

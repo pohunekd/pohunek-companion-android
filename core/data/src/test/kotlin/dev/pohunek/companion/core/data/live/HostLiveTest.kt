@@ -137,9 +137,6 @@ class HostLiveTest {
     private fun TestScope.collect(transport: HostTransport, into: MutableList<Pair<Long, LiveUpdate>>) =
         launch { HostLive(route, transport, config, testScheduler.timeSource, NoLog).updates().collect { into += currentTime to it } }
 
-    private fun TestScope.collectWith(transport: HostTransport, live: LiveConfig, into: MutableList<Pair<Long, LiveUpdate>>) =
-        launch { HostLive(route, transport, live, testScheduler.timeSource, NoLog).updates().collect { into += currentTime to it } }
-
     private fun List<Pair<Long, LiveUpdate>>.lastSessions() = map { it.second }.filterIsInstance<LiveUpdate.Sessions>().last().sessions
 
     @Test
