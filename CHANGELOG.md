@@ -3,6 +3,36 @@
 User-facing changes of Pohunek Companion Android, newest version first. Each
 section is folded from the fragments in `changelog.d/` when its release is prepared.
 
+## 0.1.0-pre.17 - 2026-12-10
+
+### Added
+
+- Background monitoring in Settings keeps the session list's live connections open while the app is closed, with a permanent notification that shows how many hosts are reachable and can stop monitoring. ([#352](https://github.com/pohunekd/pohunek-companion-android/issues/352))
+- While background monitoring runs, each session that needs you gets its own notification, with the session name and host, and it disappears when the session no longer waits for you. Tapping one opens the app. ([#353](https://github.com/pohunekd/pohunek-companion-android/issues/353))
+- Tapping a needs-you notification now opens that session's terminal, from any state of the app: with the app in the background, after it was closed by the system, and on a cold start. The session list stays below the terminal, so Back returns to it, and a tap replaces an open terminal or form instead of stacking on top of them. A session that was removed, or a tap whose extras name no known host or session, leaves the session list open with a short note. ([#354](https://github.com/pohunekd/pohunek-companion-android/issues/354))
+- Declare the Android 17 local network permission and ask for it on the Hosts screen. A host that Android keeps off the local network now shows that reason instead of a bare timeout. ([#359](https://github.com/pohunekd/pohunek-companion-android/issues/359))
+
+### Changed
+
+- Hosts on Pohunek 0.46 are supported, and a host that reports dropped subscription events refreshes the session list at once instead of at the next periodic re-seed. ([#344](https://github.com/pohunekd/pohunek-companion-android/issues/344))
+- A needs-you notification shows the session's name, its host and what it waits for on the lock screen too, not only in the notification shade. ([#388](https://github.com/pohunekd/pohunek-companion-android/issues/388))
+
+### Fixed
+
+- Removing a host on the Hosts screen now also forgets where its sessions sat in the groups, so the app keeps no data of hosts you stopped following and adding that address again starts from an empty arrangement instead of the old one. ([#105](https://github.com/pohunekd/pohunek-companion-android/issues/105))
+- A new session whose answer was lost is now looked up by a launch key, so the form says whether it was created instead of leaving the outcome unknown: it names the session when the daemon recorded it, and lets you create the session again when the daemon lists none. ([#111](https://github.com/pohunekd/pohunek-companion-android/issues/111))
+- Exporting the logs no longer stalls the app while a very large log is copied. ([#120](https://github.com/pohunekd/pohunek-companion-android/issues/120))
+- Moving a session into a group whose rename or delete is still writing its members is now refused up front, with the note the list already shows for an edit it cannot apply, instead of writing the group name to the session and making a deleted group reappear. ([#135](https://github.com/pohunekd/pohunek-companion-android/issues/135))
+- A session you put in Inbox by hand is now recorded as `Inbox`, so the rules of other clients keep leaving it there. ([#138](https://github.com/pohunekd/pohunek-companion-android/issues/138))
+- Background monitoring now stops cleanly when Android ends its `dataSync` service at the daily time limit: the app no longer crashes, one notification says monitoring is paused and how to resume it, the sessions that need you stay listed as possibly out of date, and opening the app starts monitoring again. ([#356](https://github.com/pohunekd/pohunek-companion-android/issues/356))
+- A host with many sessions or projects is read page by page, so its list shows up instead of failing with a list-too-large answer, and the page size and the bounds of one walk are settings. ([#369](https://github.com/pohunekd/pohunek-companion-android/issues/369))
+- A session whose last turn ended on a provider error no longer looks idle: its row reads "Turn failed" and the session details name the reason class and when the program reported it. ([#370](https://github.com/pohunekd/pohunek-companion-android/issues/370))
+- Rotating the phone no longer moves the terminal of a session another client owns. The terminal says that it is viewing only and names the client that owns the session. ([#374](https://github.com/pohunekd/pohunek-companion-android/issues/374))
+- Removing a host on the Hosts screen no longer leaves that host's session placements behind when the app stops right after the removal. ([#384](https://github.com/pohunekd/pohunek-companion-android/issues/384))
+- A `files/settings.json` that cannot be read, or that holds a value the app refuses, no longer ends the app at launch: the configuration screen names the problem and offers to discard the saved settings, and the app returns to the session list without losing its hosts, layout or other data. ([#390](https://github.com/pohunekd/pohunek-companion-android/issues/390))
+- The terminal drops the view-only banner once the daemon makes it the owner of the session, without waiting for a rotation. ([#401](https://github.com/pohunekd/pohunek-companion-android/issues/401))
+- Demo mode shows the synthetic sessions again instead of staying on "Loading sessions": its own live loops run while the demo is active and the app is visible. ([#412](https://github.com/pohunekd/pohunek-companion-android/issues/412))
+
 ## 0.1.0-pre.16 - 2026-11-30
 
 ### Added
