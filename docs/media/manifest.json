@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "appTree": "6d22b849ad3e47901ea9d2c7ff92834c7ec44cf8",
+  "appTree": "bda346f1616350cfb4e7f6645dadc7c8b8dcbd72",
   "device": "720x1600x320",
   "poster": "poster.png",
   "width": 720,
   "height": 1600,
-  "durationMs": 34967,
+  "durationMs": 34633,
   "alt": "Screen recording of the Pohunek Companion app on demo data: it filters the session list, then opens a live terminal and scrolls through its history.",
   "description": [
     "The session list puts the sessions that need you first, with a chip for the host.",
@@ -20,22 +20,22 @@
       "file": "demo.webm",
       "type": "video/webm",
       "codecs": "vp9",
-      "bytes": 2020869,
-      "sha256": "e3f841d3ad71ab45ebf45716231d94f0b978551d9505a368b1bfc4b1a35a5b6f"
+      "bytes": 2087474,
+      "sha256": "7d29b48877c472db4b19e4a0225356032eaf3c1c65939632def78c0bb0c279b9"
     },
     {
       "file": "demo.mp4",
       "type": "video/mp4",
       "codecs": "avc1.640028",
-      "bytes": 2823702,
-      "sha256": "72b7f7bacfd97db4d02f9ddcb1d03edfa3a5edf0c669ecf8666fda0760552ddd"
+      "bytes": 2713774,
+      "sha256": "b83a1a453e248a92f60c9430358cbee53a9e1edc8512ffc698bdc4c4c33518a7"
     },
     {
       "file": "poster.png",
       "type": "image/png",
       "codecs": "png",
-      "bytes": 241049,
-      "sha256": "0ca56faccdaf69fe40bcf9bac63e20286f9e1cdd3722f5ab311366cfa1596304"
+      "bytes": 244524,
+      "sha256": "b84652735a305e1ca5686a9de656a4a7f69254572f6f3596b0bee48f166de1f5"
     }
   ]
 }
