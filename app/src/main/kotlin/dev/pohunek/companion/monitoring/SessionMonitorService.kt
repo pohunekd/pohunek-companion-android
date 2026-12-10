@@ -11,16 +11,24 @@ import androidx.core.app.ServiceCompat
 import dev.pohunek.companion.config.ConfigState
 import dev.pohunek.companion.config.RuntimeConfig
 import dev.pohunek.companion.core.data.live.HostRegistry
+import dev.pohunek.companion.core.data.live.MonitoringSummary
+import dev.pohunek.companion.core.data.live.graceRemaining
+import dev.pohunek.companion.core.data.live.monitoringSummary
 import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogField
 import dev.pohunek.companion.core.domain.log.warn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.mp.KoinPlatform
@@ -34,6 +42,7 @@ class SessionMonitorService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val notifier by lazy { MonitoringNotifier(this) }
     private val koin by lazy { KoinPlatform.getKoin() }
+    private val runtime by lazy { koin.get<RuntimeConfig>() }
     private val needsYou by lazy { koin.get<NeedsYouMonitor>() }
     private val needsYouNotifier by lazy { koin.get<NeedsYouNotifier>() }
     private val lostHost by lazy { koin.get<LostHostMonitor>() }
@@ -59,7 +68,8 @@ class SessionMonitorService : Service() {
         lostHostNotifier.createChannel()
         val registry = koin.get<HostRegistry>()
         // The waiting count is part of the title from the first frame, so a restart does not show a title without it.
-        val summary = registry.state.value.values.monitoringSummary().copy(waiting = needsYou.waiting.value)
+        val summary = registry.state.value.values.monitoringSummary(runtime.current().display.unreachableGrace)
+            .copy(waiting = needsYou.waiting.value)
         try {
             ServiceCompat.startForeground(
                 this,
@@ -121,11 +131,26 @@ class SessionMonitorService : Service() {
     private fun watch(registry: HostRegistry) {
         if (watched != null) return
         watched = scope.launch {
-            combine(registry.state.map { it.values.monitoringSummary() }, needsYou.waiting) { summary, waiting ->
-                summary.copy(waiting = waiting)
-            }.distinctUntilChanged().collect { notifier.show(it) }
+            combine(reachable(registry), needsYou.waiting) { summary, waiting -> summary.copy(waiting = waiting) }
+                .distinctUntilChanged().collect { notifier.show(it) }
         }
     }
+
+    /**
+     * The registry's summary, emitted again when a host's grace period ends, since nothing else changes at that moment: the host keeps
+     * its unreachable state and only the notification text has to follow.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun reachable(registry: HostRegistry): Flow<MonitoringSummary> =
+        combine(registry.state, runtime.configs.map { it.display.unreachableGrace }.distinctUntilChanged(), ::Pair)
+            .flatMapLatest { (feeds, grace) ->
+                flow {
+                    while (true) {
+                        emit(feeds.values.monitoringSummary(grace))
+                        delay(feeds.values.mapNotNull { it.graceRemaining(grace) }.minOrNull() ?: break)
+                    }
+                }
+            }
 
     companion object {
         private const val TAG = "Pohunek"

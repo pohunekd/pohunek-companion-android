@@ -15,23 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import dev.pohunek.companion.MainActivity
 import dev.pohunek.companion.R
-import dev.pohunek.companion.core.data.live.HostConnection
-import dev.pohunek.companion.core.data.live.HostFeed
-
-/** What the monitoring notification says about the hosts the live loops follow, and how many sessions wait for the owner. */
-data class MonitoringSummary(val hosts: Int, val connected: Int, val waiting: Int = 0) {
-    /** The followed hosts that are not connected, which is all of them while the overlay is down. */
-    val unreachable: Int get() = hosts - connected
-
-    /** True while no followed host is reachable: what a down overlay looks like. */
-    val overlayDown: Boolean get() = hosts > 0 && connected == 0
-}
-
-/** Counts the hosts of one registry snapshot; a host discovery no longer reports is not monitored. */
-fun Collection<HostFeed>.monitoringSummary(): MonitoringSummary = MonitoringSummary(
-    hosts = count { it.connection != HostConnection.NotReported },
-    connected = count { it.connection == HostConnection.Connected },
-)
+import dev.pohunek.companion.core.data.live.MonitoringSummary
 
 /**
  * The low-importance channel and the one notification that show background monitoring: how many hosts it monitors, how many of them

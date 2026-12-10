@@ -149,9 +149,9 @@ a Pohunek release changes the protocol version, and the toolchain image and
   shown only outside demo mode and disabled until a host is configured while it is off; a switch that is
   already on stays usable, so monitoring can be turned off). When they stop, their sockets
   close; a new start reconnects and re-seeds at once, and the hosts keep looking connected for
-  `unreachable_grace_ms` meanwhile, so a quick app switch is invisible in the session list and the
-  needs-you records — the monitoring notification counts raw connections, so it shows those seconds
-  as unreachable (#429). A mode change restarts the loops the same way, so with monitoring on an app
+  `unreachable_grace_ms` meanwhile, so a quick app switch is invisible in the session list, the
+  needs-you records and the monitoring notification (#429): the notification counts a host in the
+  grace as reachable and reports it unreachable only once the grace has passed. A mode change restarts the loops the same way, so with monitoring on an app
   switch is one reconnect and one re-seed per host (the background intervals bullet below). The rule
   is `liveLoopsMode` in `:core:domain`.
 - Background intervals (departs from the desktop on purpose): a loop that runs only because background monitoring is on is a
