@@ -7,6 +7,7 @@ import dev.pohunek.companion.config.RuntimeConfig
 import dev.pohunek.companion.core.data.hosts.KnownHosts
 import dev.pohunek.companion.core.domain.live.liveLoopsRun
 import dev.pohunek.companion.demo.DemoMode
+import dev.pohunek.companion.monitoring.MonitoringPause
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -17,7 +18,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.time.Instant
 
 /**
  * Owns the process's live loops: once the configuration was accepted, while the app is visible or background monitoring is on, it runs
@@ -30,7 +30,7 @@ import java.time.Instant
 class LiveLoops(
     private val lifecycle: Lifecycle,
     private val monitoringOn: StateFlow<Boolean>,
-    private val pause: StateFlow<Instant?>,
+    private val pause: StateFlow<MonitoringPause?>,
     private val runtime: RuntimeConfig,
     private val hosts: KnownHosts,
     private val network: NetworkMonitor,

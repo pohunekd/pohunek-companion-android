@@ -44,7 +44,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             monitoringState().collect { switch ->
                 updateState {
-                    it.copy(monitoring = it.monitoring.copy(shown = switch.shown, on = switch.on, enabled = switch.enabled, pausedAt = switch.pausedAt))
+                    it.copy(monitoring = it.monitoring.copy(shown = switch.shown, on = switch.on, enabled = switch.enabled, pause = switch.pause))
                 }
             }
         }
@@ -55,10 +55,10 @@ class SettingsViewModel(
      * with every host gone, so the owner can turn the service off instead of only from its notification. A pause the system put
      * monitoring in keeps the switch on: the switch is the owner's intent, and opening the app resumes monitoring.
      */
-    private fun monitoringState() = combine(monitoring.on, hosts.state, demo.active, monitoringRun.paused) { on, configured, inDemo, paused ->
+    private fun monitoringState() = combine(monitoring.on, hosts.state, demo.active, monitoringRun.paused) { on, configured, inDemo, pause ->
         val hostConfigured = (configured as? HostsState.Loaded)?.hosts?.isNotEmpty() == true
         val running = on && !inDemo
-        MonitoringState(shown = !inDemo, on = running, enabled = !inDemo && (hostConfigured || running), pausedAt = paused)
+        MonitoringState(shown = !inDemo, on = running, enabled = !inDemo && (hostConfigured || running), pause = pause)
     }
 
     override fun onEvent(event: SettingsEvent) {

@@ -6,22 +6,34 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.time.Clock
 import java.time.Instant
 
+/** Why the system stopped background monitoring although the switch is on. */
+enum class MonitoringPauseReason {
+    /** Android ended the `dataSync` service at its daily time limit and called `Service.onTimeout`. */
+    DAILY_LIMIT,
+
+    /** Android refused to start the service; the switch stays on, because it is the owner's intent, and Settings says why. */
+    START_REFUSED,
+}
+
+/** A pause the system put monitoring in: its reason and when the app recorded it. */
+data class MonitoringPause(val reason: MonitoringPauseReason, val at: Instant)
+
 /**
- * Whether the system stopped background monitoring although the switch is on, and when the app recorded it. Android ends a `dataSync`
- * foreground service at its daily time limit and calls `Service.onTimeout`; the service records the pause here, the live loops stop on it
- * and the screens say why nothing is monitored. It lives only while the process does: the limit belongs to the system, which resets it
- * when the app comes to the foreground, so opening the app clears the pause and starts the service again.
+ * Whether the system stopped background monitoring although the switch is on, and when and why the app recorded it. Android ends a
+ * `dataSync` foreground service at its daily time limit and calls `Service.onTimeout`; the service records the pause here, the live loops
+ * stop on it and the screens say why nothing is monitored. It lives only while the process does: the limit belongs to the system, which
+ * resets it when the app comes to the foreground, so opening the app clears the pause and starts the service again.
  */
 class MonitoringRun(private val clock: Clock) {
-    private val state = MutableStateFlow<Instant?>(null)
+    private val state = MutableStateFlow<MonitoringPause?>(null)
 
-    /** When the system paused monitoring, or null while the system did not stop it. */
-    val paused: StateFlow<Instant?> = state.asStateFlow()
+    /** The pause the system put monitoring in, or null while it did not stop it. */
+    val paused: StateFlow<MonitoringPause?> = state.asStateFlow()
 
     /** Records the pause and returns whether it is news, so the caller tells the owner once per pause. */
-    fun pause(): Boolean {
+    fun pause(reason: MonitoringPauseReason): Boolean {
         if (state.value != null) return false
-        state.value = clock.instant()
+        state.value = MonitoringPause(reason, clock.instant())
         return true
     }
 

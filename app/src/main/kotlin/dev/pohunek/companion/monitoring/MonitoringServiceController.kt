@@ -9,7 +9,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import dev.pohunek.companion.config.ConfigState
 import dev.pohunek.companion.config.RuntimeConfig
-import dev.pohunek.companion.core.data.settings.MonitoringStoreException
 import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogField
 import dev.pohunek.companion.core.domain.log.warn
@@ -18,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -31,8 +31,10 @@ import kotlinx.coroutines.launch
  * pause the service recorded ends as soon as the app is visible again: the pause is cleared and the service started, which is what
  * opening the app after the limit did.
  *
- * A refused start turns the switch off, so every screen shows monitoring as not running: it is logged, never thrown. A missing
- * notification permission does not stop the service: the platform only hides its notifications, and Settings says they are off.
+ * A start the system refuses records a pause and keeps the switch on, because the switch is the owner's intent; Settings then shows
+ * monitoring as paused by the system with the reason. The refusal is only retried once the app was hidden and visible again, so a start
+ * the system refuses right away cannot loop. The refusal is logged, never thrown. A missing notification permission does not stop the
+ * service: the platform only hides its notifications, and Settings says they are off.
  */
 class MonitoringServiceController(
     private val context: Context,
@@ -44,6 +46,7 @@ class MonitoringServiceController(
     private val log: AppLog,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val notifier by lazy { MonitoringNotifier(context) }
 
     private var started = false
 
@@ -54,29 +57,30 @@ class MonitoringServiceController(
         val visible = lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
         val accepted = runtime.state.map { it is ConfigState.Valid }
         scope.launch {
-            combine(monitoring.on, demo.active, visible, accepted, run.paused) { on, inDemo, appVisible, configAccepted, paused ->
-                Start(wanted = on && !inDemo && configAccepted, appVisible = appVisible, paused = paused != null)
-            }.collect { (want, appVisible, paused) ->
+            combine(monitoring.on, demo.active, visible, accepted) { on, inDemo, appVisible, configAccepted ->
+                Start(wanted = on && !inDemo && configAccepted, appVisible = appVisible)
+            }.distinctUntilChanged().collect { (want, appVisible) ->
                 when {
-                    // Visible again: the system refilled the limit, so the pause is over and the service may start again.
-                    paused -> if (appVisible) run.resume() else stopService()
                     !want -> stopService()
-                    appVisible -> startService()
+                    // Visible: the system refilled the limit, so the pause is over and the service starts again. A start the system
+                    // refuses records the pause in refused(), and the unchanged inputs keep it from being retried until the app is
+                    // hidden and visible again.
+                    appVisible -> {
+                        run.resume()
+                        notifier.clearPaused()
+                        startService()
+                    }
+                    // Monitoring stays on with the app hidden: the running service keeps the live loops alive.
+                    else -> Unit
                 }
             }
         }
     }
 
-    /** Records a start the system refused, [reason] naming it, and turns the switch off; the switch then stops the service. */
+    /** Records a start the system refused, [reason] naming it, as a pause: the switch stays on and Settings says the system paused it. */
     fun refused(reason: String) {
         log.warn("monitoring.start_refused", listOf(LogField.errorCode(reason)))
-        scope.launch {
-            try {
-                monitoring.set(false)
-            } catch (failure: MonitoringStoreException) {
-                Log.w(TAG, "cannot store the monitoring switch: ${failure.message}")
-            }
-        }
+        run.pause(MonitoringPauseReason.START_REFUSED)
     }
 
     private fun startService() {
@@ -92,8 +96,8 @@ class MonitoringServiceController(
         context.stopService(Intent(context, SessionMonitorService::class.java))
     }
 
-    /** Whether the service should run at all, whether the app is visible enough for its start to be allowed, and whether the system paused it. */
-    private data class Start(val wanted: Boolean, val appVisible: Boolean, val paused: Boolean)
+    /** Whether the service should run at all, and whether the app is visible enough for its start to be allowed. */
+    private data class Start(val wanted: Boolean, val appVisible: Boolean)
 
     companion object {
         private const val TAG = "Pohunek"
