@@ -62,11 +62,11 @@ class NeedsYouNotifier(private val context: Context) {
     }
 
     /**
-     * Applies what the decision returned and keeps the summary in step with it, [waiting] being how many sessions need the owner now.
+     * Applies what the decision returned and keeps the summary in step with it, [waiting] being the sessions that need the owner now.
      * Without the notification permission nothing is shown and nothing throws, and the next pass after it is granted posts the waits:
      * [false] tells the caller that nothing was shown, so nothing counts as told.
      */
-    fun apply(actions: List<NeedsYouAction>, waiting: Int): Boolean {
+    fun apply(actions: List<NeedsYouAction>, waiting: List<NeedsYouNotice>): Boolean {
         if (!MonitoringNotifier.allowed(context)) return false
         try {
             for (action in actions) {
@@ -139,14 +139,16 @@ class NeedsYouNotifier(private val context: Context) {
 
     /** The group summary counts the waiting sessions and stays silent: the per-session notification already alerted. One alone needs no summary. */
     @SuppressLint("MissingPermission")
-    private fun showSummary(waiting: Int) {
+    private fun showSummary(waiting: List<NeedsYouNotice>) {
         val manager = NotificationManagerCompat.from(context)
-        if (waiting < 2 || !MonitoringNotifier.allowed(context)) {
+        if (waiting.size < 2 || !MonitoringNotifier.allowed(context)) {
             manager.cancel(SUMMARY_TAG, SUMMARY_ID)
             return
         }
-        val title = context.resources.getQuantityString(R.plurals.needs_you_notification_summary_title, waiting, waiting)
-        val summary = base(title, NeedsYouChannel.Permission)
+        val title = context.resources.getQuantityString(R.plurals.needs_you_notification_summary_title, waiting.size, waiting.size)
+        // The summary stands for waits of several kinds, so it lives on the channel of the one listed first; a channel the owner silenced
+        // hides the summary, not the waits.
+        val summary = base(title, waiting.first().channel)
             .setContentIntent(NotificationTap.list(context))
             .setGroup(GROUP)
             .setGroupSummary(true)

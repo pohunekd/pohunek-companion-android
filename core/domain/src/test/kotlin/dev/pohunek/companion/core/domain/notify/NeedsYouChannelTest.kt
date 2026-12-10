@@ -1,5 +1,7 @@
 package dev.pohunek.companion.core.domain.notify
 
+import dev.pohunek.companion.core.domain.sessions.OwnerSession
+import dev.pohunek.companion.core.domain.sessions.OwnerState
 import dev.pohunek.companion.protocol.AgentActivity
 import dev.pohunek.companion.protocol.BlockedKind
 import dev.pohunek.companion.protocol.NotificationKind
@@ -12,21 +14,26 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NeedsYouChannelTest {
-    private fun session(kind: BlockedKind? = null) = SessionInfo(
-        id = "s-1",
-        capabilities = SessionCapabilities(resume = false, fork = false),
-        agent = "claude",
-        agentBase = "claude",
-        cwd = "/work",
-        pid = 1,
-        cols = 80,
-        rows = 24,
-        state = SessionState.Running,
-        stateSource = StateSource.Report,
-        activity = if (kind == null) AgentActivity.Idle else AgentActivity.Blocked,
-        blockedKind = kind,
-        createdAt = "2026-01-01T09:00:00Z",
-        updatedAt = "2026-01-01T10:00:00Z",
+    private fun session(kind: BlockedKind? = null, kinds: Set<NotificationKind> = emptySet()) = OwnerSession(
+        info = SessionInfo(
+            id = "s-1",
+            capabilities = SessionCapabilities(resume = false, fork = false),
+            agent = "claude",
+            agentBase = "claude",
+            cwd = "/work",
+            pid = 1,
+            cols = 80,
+            rows = 24,
+            state = SessionState.Running,
+            stateSource = StateSource.Report,
+            activity = if (kind == null) AgentActivity.Idle else AgentActivity.Blocked,
+            blockedKind = kind,
+            createdAt = "2026-01-01T09:00:00Z",
+            updatedAt = "2026-01-01T10:00:00Z",
+        ),
+        ownerState = OwnerState.NeedsOwner,
+        waitingSince = null,
+        attentionKinds = kinds,
     )
 
     @Test
@@ -46,14 +53,14 @@ class NeedsYouChannelTest {
     fun `an approval_required record maps to permission even without a kind`() {
         assertEquals(
             NeedsYouChannel.Permission,
-            needsYouChannel(session(), setOf(NotificationKind.ApprovalRequired)),
+            needsYouChannel(session(kinds = setOf(NotificationKind.ApprovalRequired))),
         )
     }
 
     @Test
     fun `a wait without a kind or a permission record maps to other`() {
         assertEquals(NeedsYouChannel.Other, needsYouChannel(session()))
-        assertEquals(NeedsYouChannel.Other, needsYouChannel(session(), setOf(NotificationKind.AgentBlocked)))
+        assertEquals(NeedsYouChannel.Other, needsYouChannel(session(kinds = setOf(NotificationKind.AgentBlocked))))
     }
 
     @Test

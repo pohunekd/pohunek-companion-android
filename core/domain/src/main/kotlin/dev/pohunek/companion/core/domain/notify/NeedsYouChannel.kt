@@ -1,8 +1,8 @@
 package dev.pohunek.companion.core.domain.notify
 
+import dev.pohunek.companion.core.domain.sessions.OwnerSession
 import dev.pohunek.companion.protocol.BlockedKind
 import dev.pohunek.companion.protocol.NotificationKind
-import dev.pohunek.companion.protocol.SessionInfo
 
 /**
  * The channel a needs-you notification posts on: one per kind of wait, all in one channel group. [id] is the wire identity the system
@@ -30,14 +30,17 @@ enum class NeedsYouChannel(val id: String) {
 }
 
 /**
- * The channel for one wait. The session's [SessionInfo.blockedKind] names what the agent waits for; an `approval_required` record always
- * stands for a permission prompt, so it maps like [BlockedKind.Permission] even before a snapshot carries the kind. A kind this build
- * does not model and a wait the daemon reported no kind for are [NeedsYouChannel.Other].
+ * The channel for one session that needs the owner. The session's `blocked_kind` names what the agent waits for; an
+ * `approval_required` record always stands for a permission prompt, so it maps like [BlockedKind.Permission] even before a snapshot
+ * carries the kind. A kind this build does not model and a wait the daemon reported no kind for are [NeedsYouChannel.Other].
  */
-fun needsYouChannel(info: SessionInfo, attentionKinds: Set<NotificationKind> = emptySet()): NeedsYouChannel = when {
-    info.blockedKind == BlockedKind.Permission -> NeedsYouChannel.Permission
-    NotificationKind.ApprovalRequired in attentionKinds -> NeedsYouChannel.Permission
-    info.blockedKind == BlockedKind.Question -> NeedsYouChannel.Question
-    info.blockedKind == BlockedKind.Auth -> NeedsYouChannel.Auth
-    else -> NeedsYouChannel.Other
+fun needsYouChannel(session: OwnerSession): NeedsYouChannel {
+    val kind = session.info.blockedKind
+    return when {
+        kind == BlockedKind.Permission -> NeedsYouChannel.Permission
+        NotificationKind.ApprovalRequired in session.attentionKinds -> NeedsYouChannel.Permission
+        kind == BlockedKind.Question -> NeedsYouChannel.Question
+        kind == BlockedKind.Auth -> NeedsYouChannel.Auth
+        else -> NeedsYouChannel.Other
+    }
 }

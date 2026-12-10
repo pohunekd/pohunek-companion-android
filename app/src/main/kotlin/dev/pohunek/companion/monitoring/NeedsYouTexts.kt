@@ -22,6 +22,6 @@ class NeedsYouTexts(private val context: Context, private val maxChars: Int) {
             context.getString(R.string.needs_you_notification_text, session.hostLabel, context.getString(R.string.needs_you_notification_wait)),
             maxChars,
         ),
-        channel = needsYouChannel(session.session.info, session.session.attentionKinds),
+        channel = needsYouChannel(session.session),
     )
 }

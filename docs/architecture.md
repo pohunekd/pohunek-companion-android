@@ -203,9 +203,19 @@ a Pohunek release changes the protocol version, and the toolchain image and
   the text, sanitized and cut to `notification_text_max_chars`. The notification and its group summary
   are public, so the lock screen shows the same content as the shade; Android shows a public notification in full even where the
   device hides sensitive content, so that setting does not redact these, while the system's other lock-screen controls (hiding
-  notifications on the lock screen) still apply. The app adds no setting of its own. Per-kind channels
-  are #355. A tap on one of them opens that session's terminal (#354): the content intent is explicit
-  and immutable and carries only the host
+  notifications on the lock screen) still apply. The app adds no setting of its own for quiet hours or per-host rules.
+  The channels are one per kind of wait (#355), all high importance with sound, in one group "Sessions" and
+  named by kind: permission prompt (which includes every `approval_required` record), question, sign-in and
+  other (unspecified or a kind this build does not know). The kind comes from the session's `blocked_kind`, so
+  the channel follows what the daemon reported while the session is blocked; a wait whose kind changes moves to
+  the new channel silently unless that channel is more important, and the notifications of the single pre-#355
+  channel migrate silently and the old channel is deleted once empty, so a per-channel setting the owner made
+  is the only thing an upgrade can lose. The group summary stands for waits of several kinds, so it posts on
+  the channel of the first listed wait. Settings shows a Notifications entry under the monitoring switch that
+  says whether notifications are allowed and opens the system notification settings, where the channels can be
+  silenced per kind. The separate low-importance channel of the monitoring service itself (#417 has the
+  monitoring-lost channel) is unchanged. A tap on one of the notifications opens that session's terminal
+  (#354): the content intent is explicit and immutable and carries only the host
   route and the session id, never a name or a text; the summary's tap, which stands for several
   sessions, says only that it opens the list. `MainActivity` (`singleTop`) reads the extras of the
   intent it starts or resumes with, and takes them out of it once read, so a recreation of the same
