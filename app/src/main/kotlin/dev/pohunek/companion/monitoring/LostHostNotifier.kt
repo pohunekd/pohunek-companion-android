@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Bundle
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -34,12 +35,14 @@ class LostHostNotifier(private val context: Context) {
     /** True while the owner lets the channel through: a channel created off stays off until the owner turns it on. */
     fun enabled(): Boolean = (manager.getNotificationChannel(CHANNEL)?.importance ?: NotificationManager.IMPORTANCE_NONE) > NotificationManager.IMPORTANCE_NONE
 
-    /** The routes the phone shows a lost-host notification for now, which a restarted service takes as what the owner was told. */
-    fun posted(): Set<String> = manager.activeNotifications.orEmpty().mapNotNullTo(HashSet()) { shown ->
-        shown.tag?.takeIf { it.startsWith(TAG_PREFIX) }?.removePrefix(TAG_PREFIX)
-    }
+    /** The routes the phone shows a lost-host notification for now, by the title it shows: what a restarted service takes as told. */
+    fun posted(): Map<String, String> = manager.activeNotifications.orEmpty().mapNotNull { shown ->
+        val extras = shown.notification.extras
+        val route = extras.getString(EXTRA_ROUTE) ?: return@mapNotNull null
+        route to extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+    }.toMap()
 
-    /** Posts the notification of [notice]. Without the notification permission nothing is shown and nothing throws. */
+    /** Posts the notification of [notice]; a post for a route already on screen replaces it without a sound. */
     fun post(notice: LostHostNotice) {
         if (!MonitoringNotifier.allowed(context)) return
         try {
@@ -57,7 +60,7 @@ class LostHostNotifier(private val context: Context) {
     /** Removes every lost-host notification, so nothing is left when monitoring stops. */
     fun clear() {
         val manager = NotificationManagerCompat.from(context)
-        posted().forEach { manager.cancel(tag(it), NOTICE_ID) }
+        posted().keys.forEach { manager.cancel(tag(it), NOTICE_ID) }
     }
 
     // The check is [MonitoringNotifier.allowed], which lint does not follow into this method; [post] catches a SecurityException too.
@@ -66,6 +69,8 @@ class LostHostNotifier(private val context: Context) {
         .setSmallIcon(R.drawable.ic_monitoring)
         .setContentTitle(notice.title)
         .setContentText(notice.text)
+        // The route is read back from the post notification, so a restarted service knows which hosts the owner was told about.
+        .addExtras(Bundle().apply { putString(EXTRA_ROUTE, notice.route) })
         // A tap opens the app: the list names the host that is unreachable and the Hosts screen says why.
         .setContentIntent(NotificationTap.list(context))
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -82,6 +87,7 @@ class LostHostNotifier(private val context: Context) {
         const val CHANNEL: String = "lost_host"
 
         private const val TAG_PREFIX = "lost_host:"
+        private const val EXTRA_ROUTE = "dev.pohunek.companion.lost_host.route"
         private const val NOTICE_ID = 5
         private const val TAG = "Pohunek"
     }
