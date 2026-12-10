@@ -2,7 +2,10 @@ package dev.pohunek.companion.core.domain.hosts
 
 import dev.pohunek.companion.protocol.VersionGap
 
-/** A followed host whose connection is down; [code] is the daemon's protocol error code when it refused the connection, [gap] the version gap of a mismatch. */
+/**
+ * A followed host whose connection is down; [code] is the protocol error code when the daemon refused the connection, or the
+ * code this app assigns when the phone itself blocks the connection (`local_network_blocked`), [gap] the version gap of a mismatch.
+ */
 data class HostOutage(val hostLabel: String, val attempt: Int, val reason: String, val code: String?, val gap: VersionGap? = null)
 
 /**

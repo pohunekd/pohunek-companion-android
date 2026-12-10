@@ -1,9 +1,13 @@
 package dev.pohunek.companion.hosts
 
+import android.Manifest
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,16 +26,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pohunek.companion.R
 import dev.pohunek.companion.core.data.live.HostConnection
 import dev.pohunek.companion.core.mvi.CollectEffect
 import dev.pohunek.companion.core.ui.theme.PohunekTheme
+import dev.pohunek.companion.protocol.ProtocolClientException
 import dev.pohunek.companion.protocol.VersionGap
 import dev.pohunek.companion.protocol.versionGap
 import dev.pohunek.companion.sessions.Centered
@@ -108,6 +120,7 @@ private fun DemoCard(onEvent: (HostsEvent) -> Unit, modifier: Modifier) {
 @Composable
 private fun HostList(state: HostsScreenState, onEvent: (HostsEvent) -> Unit, modifier: Modifier) {
     Column(modifier) {
+        LocalNetworkNotice(onEvent)
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("Hosts.list")) {
             items(state.hosts, key = { it.host.route.toString() }) { item ->
                 ListItem(
@@ -132,6 +145,40 @@ private fun HostList(state: HostsScreenState, onEvent: (HostsEvent) -> Unit, mod
             modifier = Modifier.padding(PohunekTheme.spacing.gutter).testTag("Hosts.add"),
         ) {
             Text(stringResource(R.string.hosts_add))
+        }
+    }
+}
+
+/**
+ * Shown while Android would drop this app's traffic to every host: the permission covers the owner's LAN and the NetBird overlay
+ * both, and nothing connects without it.
+ */
+@Composable
+private fun LocalNetworkNotice(onEvent: (HostsEvent) -> Unit) {
+    if (!LocalNetworkPermission.enforced) return
+    val context = LocalContext.current
+    val spacing = PohunekTheme.spacing
+    // Re-read on every return, so a grant made in the app's settings shows here at once.
+    var granted by remember { mutableStateOf(LocalNetworkPermission.granted(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = LocalNetworkPermission.granted(context) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        granted = allowed
+        if (allowed) onEvent(HostsEvent.LocalNetworkGranted)
+    }
+    if (granted) return
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(spacing.gutter),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+    ) {
+        Text(
+            stringResource(R.string.hosts_local_network),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f).testTag("Hosts.localNetwork"),
+        )
+        Button(onClick = { ask.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }, modifier = Modifier.testTag("Hosts.allowLocalNetwork")) {
+            Text(stringResource(R.string.hosts_local_network_allow))
         }
     }
 }
@@ -195,12 +242,11 @@ private fun ConnectionText(connection: HostConnection?) {
         is HostConnection.Reconnecting -> {
             val code = connection.code
             val gap = connection.gap
-            if (gap != null) {
-                versionGapText(gap)
-            } else if (code != null) {
-                stringResource(R.string.host_state_refused, code, connection.reason)
-            } else {
-                stringResource(R.string.host_state_reconnecting, connection.attempt, connection.reason)
+            when {
+                gap != null -> versionGapText(gap)
+                code == ProtocolClientException.LocalNetworkBlocked.CODE -> stringResource(R.string.host_state_local_network)
+                code != null -> stringResource(R.string.host_state_refused, code, connection.reason)
+                else -> stringResource(R.string.host_state_reconnecting, connection.attempt, connection.reason)
             }
         }
     }
