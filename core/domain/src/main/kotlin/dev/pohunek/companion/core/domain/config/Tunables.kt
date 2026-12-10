@@ -25,6 +25,7 @@ enum class Tunable(val minimum: Long, val unit: TunableUnit, val maximum: Long =
     RECONNECT_MAX_MS(1, TunableUnit.Milliseconds),
     BACKOFF_RESET_MS(1, TunableUnit.Milliseconds),
     UNREACHABLE_GRACE_MS(1, TunableUnit.Milliseconds),
+    LOST_HOST_THRESHOLD_SECS(1, TunableUnit.Seconds),
     LIVENESS_INTERVAL_MS(1, TunableUnit.Milliseconds),
     BACKGROUND_PROBE_INTERVAL_MS(1, TunableUnit.Milliseconds),
     LIVENESS_TIMEOUT_MS(1, TunableUnit.Milliseconds),

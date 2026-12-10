@@ -36,8 +36,11 @@ class SessionMonitorService : Service() {
     private val koin by lazy { KoinPlatform.getKoin() }
     private val needsYou by lazy { koin.get<NeedsYouMonitor>() }
     private val needsYouNotifier by lazy { koin.get<NeedsYouNotifier>() }
+    private val lostHost by lazy { koin.get<LostHostMonitor>() }
+    private val lostHostNotifier by lazy { koin.get<LostHostNotifier>() }
     private var watched: Job? = null
     private var needsYouStarted: Job? = null
+    private var lostHostStarted: Job? = null
 
     /** True while [onTimeout] stops the service: that stop keeps the needs-you notifications, marked as possibly out of date. */
     private var timedOut = false
@@ -53,6 +56,7 @@ class SessionMonitorService : Service() {
         }
         notifier.createChannel()
         needsYouNotifier.createChannels()
+        lostHostNotifier.createChannel()
         val registry = koin.get<HostRegistry>()
         // The waiting count is part of the title from the first frame, so a restart does not show a title without it.
         val summary = registry.state.value.values.monitoringSummary().copy(waiting = needsYou.waiting.value)
@@ -71,6 +75,7 @@ class SessionMonitorService : Service() {
         }
         watch(registry)
         if (needsYouStarted == null) needsYouStarted = scope.launch { needsYou.run() }
+        if (lostHostStarted == null) lostHostStarted = scope.launch { lostHost.run() }
         // The service runs, so the system did not pause monitoring: clear what a sticky start of an older process left behind.
         koin.get<MonitoringRun>().resume()
         notifier.clearPaused()
@@ -103,6 +108,8 @@ class SessionMonitorService : Service() {
         // A notification for a wait would lie once nothing watches it; the next start reconciles what it finds. The system's pause keeps
         // them, marked as possibly out of date, because the app may not be opened again for hours.
         if (!timedOut) needsYouNotifier.clear()
+        // Nothing watches the hosts once monitoring stops, so a notification about one would lie; the next start posts what still holds.
+        lostHostNotifier.clear()
         super.onDestroy()
     }
 

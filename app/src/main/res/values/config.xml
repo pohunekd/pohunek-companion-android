@@ -54,6 +54,9 @@
     <integer name="unreachable_grace_ms">10000</integer>
     <string name="unreachable_grace_ms_help">How long a host that lost its connection, or is connecting again, keeps looking connected in the session list before its rows dim and its status appears. A refusal by the daemon is shown at once.</string>
 
+    <integer name="lost_host_threshold_secs">300</integer>
+    <string name="lost_host_threshold_secs_help">How long background monitoring must stay unable to reach a host it had reached before it posts one notification about it, once per outage; the notification goes when the host is reachable again. A host that was never reached since the app started is not reported. The channel is off until you turn it on in the app\'s system notification settings.</string>
+
     <integer name="liveness_interval_ms">10000</integer>
     <string name="liveness_interval_ms_help">How often a health probe detects a silently dead connection to a daemon. A dead connection is noticed within this, plus the failures needed times the probe timeout, plus the retry waits between them.</string>
 
