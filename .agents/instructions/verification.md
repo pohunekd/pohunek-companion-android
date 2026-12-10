@@ -393,21 +393,25 @@ scripts/ui-agent pohunek ARGS...
   dev.pohunek.companion/.debug.GestureDemoActivity`) is a scratch list for
   `drag`: rows `GestureDemo.row`, the current order in `GestureDemo.order`,
   and `GestureDemo.copy` puts that order on the clipboard.
-- **Traffic counters.** `stats` prints one line per host and one for the app, from the counters
-  the background-cost measurement reads (#357, #426). `host=N bridge=ADDR open_bytes=N
-  open_chunks=N relayed_bytes=N relayed_chunks=N`: `open_*` sums `/proc/<pid>/io` (`rchar`,
-  `syscr`) of the `socat` children, one forked process per open connection whose counters start at
-  zero, so it is what that connection carried in both directions since it opened, in bytes and in
-  relayed chunks (one read call, one wake-up the radio could have seen). `relayed_*` is everything
-  the bridge carried since it started, because the kernel adds a reaped child's accounting to the
-  listener's: a connection that opened and closed between two calls (a `daemon.health` probe or a
-  re-seed) is in `relayed_*` and not in `open_*`. It prints `host=N bridge=down` while that host's
-  bridge is not running (after `net-drop`). `app package=... pid=N read_bytes=N read_calls=N write_bytes=N
-  write_calls=N sockets=N` is the app's own `/proc/<pid>/io` through `run-as` (`rchar`, `syscr`,
-  `wchar`, `syscw`) and the number of sockets `sockets` lists. Every counter is cumulative, so two
-  calls a minute apart give the interval: `open_*` restarts with a new connection, `relayed_*` with a
-  new bridge (`net-restore`), and the app's with a new process. Nothing here is a battery figure.
-  Isolated emulator runs only.
+- **Traffic counters.** `stats` prints one line per host and one for the app: in one call, the
+  counters #357's background measurement was assembled by hand (#357, #426). `host=N bridge=ADDR
+  open_bytes=N open_chunks=N relayed_bytes=N relayed_chunks=N`: `open_*` sums `/proc/<pid>/io`
+  (`rchar`, `syscr`) of the `socat` children, one forked process per connection open at that moment,
+  whose counters start at zero, so it is the payload that connection carried in both directions and
+  the chunks it relayed since it opened. `relayed_*` is everything the bridge carried since it
+  started: the kernel adds a reaped child's io accounting to the listener's, so the listener holds
+  its own startup reads plus every connection that already closed — a `daemon.health` probe or a
+  re-seed, each of which opens a connection of its own — once its child has exited and been reaped.
+  `rchar` counts the bytes read and written, i.e. the relayed payload and not wire bytes with their
+  framing; `syscr` counts read calls, one per relayed chunk, which is the proxy #357 used for the
+  wake-ups the radio could have seen, not a radio measurement. It prints `host=N bridge=down` while
+  that host's bridge is not running (after `net-drop`). `app package=... pid=N read_bytes=N
+  read_calls=N write_bytes=N write_calls=N sockets=N` is the app's own `/proc/<pid>/io` through
+  `run-as` (`rchar`, `syscr`, `wchar`, `syscw`) and the number of sockets `sockets` lists. Every
+  counter only grows between resets, so two calls a minute apart give the interval: `open_*` starts
+  again when its connection is replaced, `relayed_*` when the bridge is (`net-restore`), and the
+  app's when the process is. Nothing here is a battery figure, and nothing here separates the app's
+  foreground traffic from its background traffic. Isolated emulator runs only.
 - **Notifications, services, Doze and the app's task.** These commands also
   refuse an owner-daemon or phone run. `notifications` prints the app's posted
   notifications as a JSON array, one object per record (`id`, `tag`, `key`,
@@ -579,10 +583,11 @@ counts and the printable output.
 
 ### Measurements
 
-Network and wake-up figures of a background-cost measurement come from `scripts/ui-agent stats`
-(#357, #426): per host the bytes and chunks the slot's bridge relayed, plus the app's own
-`/proc/<pid>/io` and its socket count. The AVD attributes no battery to the app, so `dumpsys
-batterystats` gives no per-uid network or CPU numbers here and is not used (#426).
+Network and wake-up figures of a background-cost measurement are the per-host relay counters the
+slot's bridge reports, which `scripts/ui-agent stats` prints (#357, #426): the payload and the read
+calls of the bridge per host, plus the app's own `/proc/<pid>/io` and its socket count. The AVD
+attributes no battery to the app, so `dumpsys batterystats` gives no per-uid network or CPU numbers
+here and is not used (#426).
 
 Measured on the owner's machine (24 threads, 60 GiB, KVM), API 36 `google_apis`
 x86_64 emulator, 720x1600, 2 cores and 2 GiB RAM, container limit 4 CPUs and

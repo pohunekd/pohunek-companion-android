@@ -989,11 +989,11 @@ io_counters() { # PID
 
 # The relay counters of the bridge at PID_FILE, whose start baseline is in
 # BASELINE_FILE. The forked child of a connection is where that connection's bytes
-# are counted, and they start at zero there, so the children alone are the bytes
-# relayed since a connection opened; the listener holds its own startup reads plus
-# what every child it reaped relayed, so it is the total since the bridge started.
-# Prints OPEN_BYTES OPEN_CHUNKS RELAYED_BYTES RELAYED_CHUNKS, or nothing while the
-# bridge is down.
+# are counted, and they start at zero there, so the children alone are what the
+# connections that are open right now carried; the listener holds its own startup
+# reads plus, once a child is reaped, all that child relayed, so it is the total
+# since the bridge started. Prints OPEN_BYTES OPEN_CHUNKS RELAYED_BYTES
+# RELAYED_CHUNKS, or nothing while the bridge is down.
 relay_counters() { # PID_FILE BASELINE_FILE
   local pid base open now
   local base_bytes base_chunks open_bytes open_chunks now_bytes now_chunks
@@ -1001,7 +1001,9 @@ relay_counters() { # PID_FILE BASELINE_FILE
   pid="$(cat "$1")"
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
   base="$(cat "$2" 2>/dev/null)" || base="0 0"
-  open="$(pgrep -g "$pid" | awk -v listener="$pid" '
+  # `|| true`: the listener always matches its own group, and the children are the
+  # ones worth counting; a bare pgrep would fail the pipe when only the listener is left.
+  open="$({ pgrep -g "$pid" 2>/dev/null || true; } | awk -v listener="$pid" '
     $1 == listener { next }
     {
       file = "/proc/" $1 "/io"
@@ -1028,8 +1030,8 @@ stop_host2_bridge() {
   adbd reverse --remove "tcp:$HOST2_PORT" >/dev/null 2>&1 || true
   if [ -f "$bridge2_pid_file" ]; then
     kill -TERM -- "-$(cat "$bridge2_pid_file")" 2>/dev/null || true
-    rm -f "$bridge2_pid_file" "$bridge2_baseline_file"
   fi
+  rm -f "$bridge2_pid_file" "$bridge2_baseline_file"
 }
 
 stop_bridge() {
@@ -1042,8 +1044,8 @@ stop_bridge() {
     kill -TERM -- "-$pid" 2>/dev/null || true
     pkill -TERM -P "$pid" 2>/dev/null || true
     kill -TERM "$pid" 2>/dev/null || true
-    rm -f "$bridge_pid_file" "$bridge_baseline_file"
   fi
+  rm -f "$bridge_pid_file" "$bridge_baseline_file"
 }
 
 # Continues the bridge listener and its per-connection children and clears the
@@ -2010,10 +2012,10 @@ app_sockets() {
     $1 ~ /^[0-9]+:$/ && $8 == uid { print (st[$4] ? st[$4] : $4), addr($2), addr($3) }'
 }
 
-# Per host the bytes and chunks the bridge relayed since its connection opened,
-# then the app's own /proc/<pid>/io counters and its socket count. The bridge is
-# the only place a byte on the wire is counted per host, and a chunk is one
-# wake-up the radio could have seen; nothing here is a battery figure.
+# Per host the bytes and chunks the bridge carried, then the app's own /proc/<pid>/io
+# counters and its socket count. The bridge is the only place a byte on the wire is
+# counted per host, and a chunk is one read call it relayed; nothing here is a
+# battery figure, and nothing here separates foreground from background traffic.
 stats() {
   local package pid
   require_isolated_run stats
