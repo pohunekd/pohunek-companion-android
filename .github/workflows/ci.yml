@@ -11,8 +11,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A run on main belongs to the commit that landed there, and a release is
+  # tagged on that commit's result, so each commit gets a group of its own and
+  # nothing cancels it. A pull request keeps one group per ref, where a new head
+  # supersedes the run of the old one.
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ci:
