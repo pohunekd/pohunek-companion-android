@@ -123,6 +123,48 @@ private fun SettingsContent(
     }
 }
 
+/**
+ * The entry to the system's notification settings, which is where the per-kind channels are silenced: it says whether notifications are
+ * allowed at all, and a tap anywhere on it opens those settings. [allowed] is the state of the notification permission.
+ */
+@Composable
+private fun NotificationsEntry(allowed: Boolean) {
+    val spacing = PohunekTheme.spacing
+    val context = LocalContext.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+        modifier = Modifier.fillMaxWidth().clickable { context.startActivity(notificationSettings(context)) }
+            .testTag("Settings.notifications"),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.settings_notifications_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                stringResource(R.string.settings_notifications_description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                stringResource(if (allowed) R.string.settings_notifications_allowed else R.string.settings_notifications_off),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (allowed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("Settings.notificationsStatus"),
+            )
+            if (!allowed) {
+                Text(
+                    stringResource(R.string.settings_monitoring_permission),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("Settings.monitoringPermission"),
+                )
+            }
+        }
+        TextButton(onClick = { context.startActivity(notificationSettings(context)) }) {
+            Text(stringResource(R.string.settings_monitoring_permission_open))
+        }
+    }
+}
+
 /** The background-monitoring switch, with the reason it is off when it cannot be turned on. */
 @Composable
 private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> Unit) {
@@ -160,38 +202,7 @@ private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> 
                 modifier = Modifier.testTag("Settings.monitoring"),
             )
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-            modifier = Modifier.fillMaxWidth().clickable { context.startActivity(notificationSettings(context)) }
-                .testTag("Settings.notifications"),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_notifications_title), style = MaterialTheme.typography.titleSmall)
-                Text(
-                    stringResource(R.string.settings_notifications_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    stringResource(if (allowed) R.string.settings_notifications_allowed else R.string.settings_notifications_off),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (allowed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("Settings.notificationsStatus"),
-                )
-                if (!allowed) {
-                    Text(
-                        stringResource(R.string.settings_monitoring_permission),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.testTag("Settings.monitoringPermission"),
-                    )
-                }
-            }
-            TextButton(onClick = { context.startActivity(notificationSettings(context)) }) {
-                Text(stringResource(R.string.settings_monitoring_permission_open))
-            }
-        }
+        NotificationsEntry(allowed)
         state.monitoring.pause?.let { pause ->
             val line = when (pause.reason) {
                 MonitoringPauseReason.DAILY_LIMIT -> R.string.settings_monitoring_paused
