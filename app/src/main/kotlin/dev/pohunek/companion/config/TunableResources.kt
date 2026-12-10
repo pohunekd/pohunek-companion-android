@@ -25,6 +25,7 @@ private val RESOURCES: Map<Tunable, TunableResources> = mapOf(
     Tunable.RECONNECT_MAX_MS to TunableResources(R.integer.reconnect_max_ms, R.string.reconnect_max_ms_help),
     Tunable.BACKOFF_RESET_MS to TunableResources(R.integer.backoff_reset_ms, R.string.backoff_reset_ms_help),
     Tunable.UNREACHABLE_GRACE_MS to TunableResources(R.integer.unreachable_grace_ms, R.string.unreachable_grace_ms_help),
+    Tunable.LOST_HOST_THRESHOLD_SECS to TunableResources(R.integer.lost_host_threshold_secs, R.string.lost_host_threshold_secs_help),
     Tunable.LIVENESS_INTERVAL_MS to TunableResources(R.integer.liveness_interval_ms, R.string.liveness_interval_ms_help),
     Tunable.BACKGROUND_PROBE_INTERVAL_MS to TunableResources(R.integer.background_probe_interval_ms, R.string.background_probe_interval_ms_help),
     Tunable.LIVENESS_TIMEOUT_MS to TunableResources(R.integer.liveness_timeout_ms, R.string.liveness_timeout_ms_help),

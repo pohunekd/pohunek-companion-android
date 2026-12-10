@@ -239,7 +239,7 @@ a Pohunek release changes the protocol version, and the toolchain image and
   silencing one kind does not hide the count while a louder kind waits. Settings
   shows a Notifications entry under the monitoring switch that says whether notifications are allowed and opens
   the system notification settings, where the channels can be silenced per kind. The separate low-importance
-  channel of the monitoring service itself is unchanged, and the quiet channel for a lost host is #417. A tap on
+  channel of the monitoring service itself is unchanged. A tap on
   one of the notifications opens that session's terminal
   (#354): the content intent is explicit and immutable and carries only the host
   route and the session id, never a name or a text; the summary's tap, which stands for several
@@ -257,6 +257,26 @@ a Pohunek release changes the protocol version, and the toolchain image and
   answer. Settings asks for the notification permission with the reason shown first; a refusal leaves
   monitoring on, and the Notifications entry then says that notifications are off and opens the system
   settings.
+- Lost-host notifications: while the service runs, one notification stands for each followed host that
+  background monitoring has not reached for `lost_host_threshold_secs` or longer, in the group "Sessions" on
+  a channel of its own that is created at importance NONE: nothing is shown until the owner turns it on in the
+  system's channel settings (#417). Reachability is the session list's own rule, `HostFeed.link` under
+  `unreachable_grace_ms`, so a reconnect the list still shows as connected is no outage, and the feeds are the
+  live loops of the same service, so nothing polls a daemon for it. What to do is one pure rule,
+  `lostHostChanges` in `:core:domain`: one notification per host and outage, removed as soon as the host is
+  reachable again or is not followed any more, and none for a host the app has not reached since it started,
+  because nothing is known about a connection that was never there. A host that comes back and drops again is a
+  new outage and posts again, and a notification the owner dismissed is kept as told, so one outage never alerts
+  twice; a host the session list now calls something else is posted once more, which replaces the same
+  notification without a sound. A pass does nothing before the configured hosts are known, and a host without a
+  list from this run of the app, or one whose loop stopped reporting how it stands, keeps whatever the owner was
+  told, so a process that just started neither posts nor drops a notification. Nothing is posted while the owner
+  has the channel off or has not let the app notify, and such a host is not recorded as told, so the first pass
+  after either is on posts what is still down; a channel keeps the importance it was created with, so a later
+  start of the service never undoes the owner's choice. The notification is quiet, names the host as the session
+  list does and says how long monitoring has not reached it; a tap opens the app, whose list and Hosts screen say
+  why. Stopping monitoring, and its pause at the system's daily time limit, removes these notifications, because
+  nothing watches the hosts then.
 - Attach: `session.attach` returns a one-shot `stream_id` (10 s TTL). A second
   TCP connection sends `{"attach":"<id>"}\n` and from then on carries raw PTY
   bytes: the snapshot repaint arrives first, and the bytes are never assumed to

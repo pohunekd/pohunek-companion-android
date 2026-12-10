@@ -59,6 +59,8 @@ class AppConfig private constructor(
     val display: DisplayLimits,
     /** How long a tap on a needs-you notification waits for the hosts, and then for the tapped host's list, before it opens the list. */
     val notificationTapWait: Duration,
+    /** How long background monitoring must stay unable to reach a host before it posts one notification about it. */
+    val lostHostThreshold: Duration,
 ) {
     companion object {
         /** [values] holds a value for every [Tunable] and obeys their rules. */
@@ -119,6 +121,7 @@ class AppConfig private constructor(
                     value(Tunable.UNREACHABLE_GRACE_MS).milliseconds,
                 ),
                 value(Tunable.NOTIFICATION_TAP_WAIT_MS).milliseconds,
+                value(Tunable.LOST_HOST_THRESHOLD_SECS).seconds,
             )
         }
 

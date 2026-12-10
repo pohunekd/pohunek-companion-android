@@ -244,6 +244,9 @@
     <string name="needs_you_channel_auth_description">Sessions that wait for a sign-in. One notification per session, removed when the wait is over.</string>
     <string name="needs_you_channel_other_name">Other waits</string>
     <string name="needs_you_channel_other_description">Sessions waiting for something this version does not tell apart. One notification per session, removed when the wait is over.</string>
+    <string name="lost_host_channel_name">Monitoring lost a host</string>
+    <string name="lost_host_channel_description">A followed host background monitoring cannot reach. One notification per host and outage, removed when the host is reachable again. Off until you turn it on here.</string>
+    <string name="lost_host_notification_text">Not reachable for %1$d min</string>
     <string name="needs_you_notification_stale">%1$s (possibly out of date: monitoring is paused)</string>
     <string name="needs_you_notification_wait">Needs you</string>
     <string name="needs_you_notification_text">%1$s \u00b7 %2$s</string>

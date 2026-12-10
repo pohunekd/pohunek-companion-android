@@ -37,6 +37,8 @@ import dev.pohunek.companion.core.domain.newsession.LaunchKeys
 import dev.pohunek.companion.core.domain.newsession.launchKey
 import dev.pohunek.companion.hosts.LocalNetworkPermission
 import dev.pohunek.companion.live.LiveLoops
+import dev.pohunek.companion.monitoring.LostHostMonitor
+import dev.pohunek.companion.monitoring.LostHostNotifier
 import dev.pohunek.companion.monitoring.MonitoringRestart
 import dev.pohunek.companion.monitoring.MonitoringRun
 import dev.pohunek.companion.monitoring.MonitoringServiceController
@@ -130,6 +132,9 @@ val appModule = module {
     single { OpenTerminal() }
     single { NeedsYouNotifier(get()) }
     single { NeedsYouMonitor(get(), get(), get(), get(), get(), get(), get(), get()) }
+    // The notification about a host background monitoring lost: one watcher for the process, like the needs-you one.
+    single { LostHostNotifier(get()) }
+    single { LostHostMonitor(get(), get(), get(), get(), get(), get()) }
     // One registry for the process: the session list and the hosts screen read the same loops.
     single {
         val runtime = get<RuntimeConfig>()
