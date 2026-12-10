@@ -405,7 +405,12 @@ lives in process memory only, so a new process always starts outside the demo.
 The demo runs on its own Koin graph (qualifier `demoGraph`) with its own hosts,
 layout, recent projects and last sessions files under
 `noBackupFilesDir/demo/`, and its live loops are fed by `DemoHostTransport` from
-the in-app copy of the showcase dataset; it runs no discovery. The demo routes
+the in-app copy of the showcase dataset; it runs no discovery. One owner,
+`DemoLoops`, runs those loops while the demo is active and the app is visible and
+stops them when the demo ends or the app goes to the background: the demo has no
+background monitoring and its transport never leaves the process. The rule is
+`demoLoopsRun` in `:core:domain`, and it excludes the rule of `LiveLoops` in both
+directions, so the real and the demo loops never run together. The demo routes
 use the reserved `.invalid` name, which the protocol client refuses before any
 lookup (#320), and a demo route opens the scripted terminal instead of an
 attachment.

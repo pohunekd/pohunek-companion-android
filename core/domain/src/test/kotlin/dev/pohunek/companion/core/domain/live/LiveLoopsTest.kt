@@ -27,4 +27,17 @@ class LiveLoopsTest {
         assertFalse(liveLoopsRun(appVisible = false, monitoringOn = true, configAccepted = false))
         assertFalse(liveLoopsRun(appVisible = true, monitoringOn = true, configAccepted = false))
     }
+
+    @Test
+    fun `the demo loops run only while the demo is active and the app is visible`() {
+        assertTrue(demoLoopsRun(appVisible = true, inDemo = true, configAccepted = true))
+        assertFalse(demoLoopsRun(appVisible = false, inDemo = true, configAccepted = true))
+        assertFalse(demoLoopsRun(appVisible = true, inDemo = false, configAccepted = true))
+        assertFalse(demoLoopsRun(appVisible = false, inDemo = false, configAccepted = true))
+    }
+
+    @Test
+    fun `the demo loops wait for an accepted configuration`() {
+        assertFalse(demoLoopsRun(appVisible = true, inDemo = true, configAccepted = false))
+    }
 }

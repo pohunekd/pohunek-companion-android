@@ -99,6 +99,8 @@ val demoModule = module {
     }
     single(demoGraph) { KnownHosts(get(demoGraph), get(demoGraph), get(demoGraph), discover = false) }
     single { DemoMode(get(demoGraph)) }
+    // One owner of the demo graph's loops: they run while the demo is active and the list reads the registry it fills.
+    single { DemoLoops(get(), get(), get(), get(demoGraph)) }
 }
 
 /** A file of the demo graph; Android's [AtomicFile] creates [DEMO_DIRECTORY] on the first write. */
