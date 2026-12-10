@@ -61,7 +61,13 @@ class MonitoringServiceController(
                 Start(wanted = on && !inDemo && configAccepted, appVisible = appVisible)
             }.distinctUntilChanged().collect { (want, appVisible) ->
                 when {
-                    !want -> stopService()
+                    // Nothing wants monitoring: the switch is off, the demo runs or no configuration is accepted. A pause the system
+                    // recorded would only leave a line in Settings nothing acts on, so it goes with the notification.
+                    !want -> {
+                        run.resume()
+                        notifier.clearPaused()
+                        stopService()
+                    }
                     // Visible: the system refilled the limit, so the pause is over and the service starts again. A start the system
                     // refuses records the pause in refused(), and the unchanged inputs keep it from being retried until the app is
                     // hidden and visible again.
