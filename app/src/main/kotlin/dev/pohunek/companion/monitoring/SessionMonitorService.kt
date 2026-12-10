@@ -138,7 +138,8 @@ class SessionMonitorService : Service() {
 
     /**
      * The registry's summary, emitted again when a host's grace period ends, since nothing else changes at that moment: the host keeps
-     * its unreachable state and only the notification text has to follow.
+     * its unreachable state and only the notification text has to follow. The remaining grace is read before the summary is taken, so a
+     * host whose grace ends in between is already counted as unreachable and the loop cannot end on a summary that still counts it.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun reachable(registry: HostRegistry): Flow<MonitoringSummary> =
@@ -146,8 +147,10 @@ class SessionMonitorService : Service() {
             .flatMapLatest { (feeds, grace) ->
                 flow {
                     while (true) {
+                        val nextExpiry = feeds.values.mapNotNull { it.graceRemaining(grace) }.minOrNull()
                         emit(feeds.values.monitoringSummary(grace))
-                        delay(feeds.values.mapNotNull { it.graceRemaining(grace) }.minOrNull() ?: break)
+                        if (nextExpiry == null) break
+                        delay(nextExpiry)
                     }
                 }
             }
