@@ -16,8 +16,8 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class LiveModeIntervalsTest {
-    private val foreground = LiveIntervals(reseed = 60.seconds, probe = 10.seconds, heartbeat = 10.seconds)
-    private val background = LiveIntervals(reseed = 15.minutes, probe = 2.minutes, heartbeat = 30.seconds)
+    private val foreground = LiveIntervals(reseed = 60.seconds, discovery = 60.seconds, probe = 10.seconds, heartbeat = 10.seconds)
+    private val background = LiveIntervals(reseed = 15.minutes, discovery = 15.minutes, probe = 2.minutes, heartbeat = 30.seconds)
 
     private val config = LiveConfig(
         intervals = foreground,
@@ -36,6 +36,7 @@ class LiveModeIntervalsTest {
         val intervals = config.intervalsFor(LiveMode.Foreground)
         assertTrue(intervals === foreground)
         assertEquals(60.seconds, intervals.reseed)
+        assertEquals(60.seconds, intervals.discovery)
         assertEquals(10.seconds, intervals.probe)
         assertEquals(10.seconds, intervals.heartbeat)
     }
@@ -45,6 +46,7 @@ class LiveModeIntervalsTest {
         val intervals = config.intervalsFor(LiveMode.Background)
         assertTrue(intervals === background)
         assertEquals(15.minutes, intervals.reseed)
+        assertEquals(15.minutes, intervals.discovery)
         assertEquals(2.minutes, intervals.probe)
         assertEquals(30.seconds, intervals.heartbeat)
     }
@@ -95,11 +97,21 @@ class LiveModeIntervalsTest {
     fun `a non-positive interval is refused`() {
         assertEquals(
             "reseed must be positive",
-            runCatching { LiveIntervals(reseed = Duration.ZERO, probe = 1.seconds, heartbeat = 1.seconds) }.exceptionOrNull()?.message,
+            runCatching {
+                LiveIntervals(reseed = Duration.ZERO, discovery = 1.seconds, probe = 1.seconds, heartbeat = 1.seconds)
+            }.exceptionOrNull()?.message,
+        )
+        assertEquals(
+            "discovery must be positive",
+            runCatching {
+                LiveIntervals(reseed = 1.hours, discovery = Duration.ZERO, probe = 1.seconds, heartbeat = 1.seconds)
+            }.exceptionOrNull()?.message,
         )
         assertEquals(
             "heartbeat must be positive",
-            runCatching { LiveIntervals(reseed = 1.hours, probe = 1.seconds, heartbeat = Duration.ZERO) }.exceptionOrNull()?.message,
+            runCatching {
+                LiveIntervals(reseed = 1.hours, discovery = 1.seconds, probe = 1.seconds, heartbeat = Duration.ZERO)
+            }.exceptionOrNull()?.message,
         )
     }
 

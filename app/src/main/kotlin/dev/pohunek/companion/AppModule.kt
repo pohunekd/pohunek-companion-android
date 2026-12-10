@@ -170,7 +170,10 @@ val appModule = module {
         val runtime = get<RuntimeConfig>()
         HostDiscovery({ runtime.current().client }, { runtime.current().discovery }, get(ioDispatcher), get())
     }
-    single { KnownHosts(get(), get(), get(), discover = true) }
+    single {
+        val runtime = get<RuntimeConfig>()
+        KnownHosts(get(), get(), get(), { runtime.current().live }, discover = true)
+    }
     single {
         val runtime = get<RuntimeConfig>()
         SessionCommands({ runtime.current().client }, get(ioDispatcher), get())

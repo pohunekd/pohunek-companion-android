@@ -4,6 +4,7 @@ import dev.pohunek.companion.core.data.discovery.HostDiscovery
 import dev.pohunek.companion.core.data.live.FollowedHosts
 import dev.pohunek.companion.core.data.live.HostConnection
 import dev.pohunek.companion.core.data.live.HostRegistry
+import dev.pohunek.companion.core.data.live.LiveConfig
 import dev.pohunek.companion.core.domain.hosts.ConfiguredHost
 import dev.pohunek.companion.core.domain.hosts.IncompatibleHost
 import dev.pohunek.companion.core.domain.live.LiveMode
@@ -26,6 +27,8 @@ class KnownHosts(
     private val configured: HostsRepository,
     private val discovery: HostDiscovery,
     private val registry: HostRegistry,
+    /** The live configuration in force; its intervals hold the discover interval of the mode the loops run in. */
+    private val live: () -> LiveConfig,
     /** False for a graph whose hosts have no overlay, so discovery never runs. */
     private val discover: Boolean,
 ) {
@@ -59,7 +62,7 @@ class KnownHosts(
         }.distinctUntilChanged()
         val connected =
             combine(manual, registry.state) { hosts, feeds -> hosts.map { it.route }.filter { feeds[it]?.connection == HostConnection.Connected }.toSet() }
-        if (discover) launch { discovery.run(manual, connected) }
+        if (discover) launch { discovery.run(manual, connected, interval = { live().intervalsFor(mode).discovery }) }
         registry.run(followed, mode)
     }
 }

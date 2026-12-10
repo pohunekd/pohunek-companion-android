@@ -102,7 +102,6 @@ class AppConfig private constructor(
                 ),
                 values.liveConfig(),
                 DiscoveryConfig(
-                    interval = value(Tunable.DISCOVER_INTERVAL_SECS).seconds,
                     timeout = value(Tunable.DISCOVER_TIMEOUT_SECS).seconds,
                 ),
                 value(Tunable.LOG_MAX_BYTES),
@@ -129,11 +128,13 @@ class AppConfig private constructor(
         private fun Map<Tunable, Long>.liveConfig(): LiveConfig = LiveConfig(
             intervals = LiveIntervals(
                 reseed = getValue(Tunable.RESEED_INTERVAL_SECS).seconds,
+                discovery = getValue(Tunable.DISCOVER_INTERVAL_SECS).seconds,
                 probe = getValue(Tunable.LIVENESS_INTERVAL_MS).milliseconds,
                 heartbeat = getValue(Tunable.SUBSCRIBE_HEARTBEAT_MS).milliseconds,
             ),
             background = LiveIntervals(
                 reseed = getValue(Tunable.BACKGROUND_RESEED_INTERVAL_SECS).seconds,
+                discovery = getValue(Tunable.BACKGROUND_DISCOVER_INTERVAL_SECS).seconds,
                 probe = getValue(Tunable.BACKGROUND_PROBE_INTERVAL_MS).milliseconds,
                 heartbeat = getValue(Tunable.BACKGROUND_HEARTBEAT_MS).milliseconds,
             ),

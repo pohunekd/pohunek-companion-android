@@ -39,6 +39,9 @@
     <integer name="discover_interval_secs">60</integer>
     <string name="discover_interval_secs_help">How often each connected host is asked for the daemons on its overlay (host discovery); it is also asked when it connects.</string>
 
+    <integer name="background_discover_interval_secs">900</integer>
+    <string name="background_discover_interval_secs_help">How often each connected host is asked for the daemons on its overlay (host discovery) while the monitoring service runs and the app is not visible. It replaces the discovery interval above for as long as the app stays in the background, and it is asked once more when you return.</string>
+
     <integer name="discover_timeout_secs">20</integer>
     <string name="discover_timeout_secs_help">How long one host discovery exchange may take once connected. The daemon probes its peers before it answers, which takes longer than a list request.</string>
 

@@ -20,6 +20,7 @@ private val RESOURCES: Map<Tunable, TunableResources> = mapOf(
     Tunable.RESEED_INTERVAL_SECS to TunableResources(R.integer.reseed_interval_secs, R.string.reseed_interval_secs_help),
     Tunable.BACKGROUND_RESEED_INTERVAL_SECS to TunableResources(R.integer.background_reseed_interval_secs, R.string.background_reseed_interval_secs_help),
     Tunable.DISCOVER_INTERVAL_SECS to TunableResources(R.integer.discover_interval_secs, R.string.discover_interval_secs_help),
+    Tunable.BACKGROUND_DISCOVER_INTERVAL_SECS to TunableResources(R.integer.background_discover_interval_secs, R.string.background_discover_interval_secs_help),
     Tunable.DISCOVER_TIMEOUT_SECS to TunableResources(R.integer.discover_timeout_secs, R.string.discover_timeout_secs_help),
     Tunable.RECONNECT_INITIAL_MS to TunableResources(R.integer.reconnect_initial_ms, R.string.reconnect_initial_ms_help),
     Tunable.RECONNECT_MAX_MS to TunableResources(R.integer.reconnect_max_ms, R.string.reconnect_max_ms_help),
