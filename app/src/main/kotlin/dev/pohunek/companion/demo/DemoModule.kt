@@ -93,7 +93,7 @@ val demoModule = module {
                 { demoLive(runtime.current().live, idle) },
                 TimeSource.Monotonic,
                 get(),
-                { route, _ -> DemoHostTransport(route) },
+                { route, _, _ -> DemoHostTransport(route) },
             ),
             get(demoGraph),
         )
@@ -109,12 +109,12 @@ private fun Scope.demoFile(name: String): AtomicFile = AtomicFile(File(File(get<
 
 /** The demo's live configuration: [config] with a shorter idle threshold, so the idle showcase sessions show as Idle within seconds. */
 private fun demoLive(config: LiveConfig, idleThreshold: Duration): LiveConfig = LiveConfig(
-    reseedInterval = config.reseedInterval,
+    intervals = config.intervals,
+    background = config.background,
     reconnectInitial = config.reconnectInitial,
     reconnectMax = config.reconnectMax,
     backoffReset = config.backoffReset,
     liveness = config.liveness,
-    subscribeHeartbeat = config.subscribeHeartbeat,
     idleThreshold = idleThreshold,
     notificationPageSize = config.notificationPageSize,
     listPaging = config.listPaging,

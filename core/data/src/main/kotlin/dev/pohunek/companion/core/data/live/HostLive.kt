@@ -73,22 +73,27 @@ class LiveState(val store: SessionStore) {
 
 /**
  * Keeps one daemon's sessions current: subscribe first so no event is lost, seed on a second connection, apply the events that arrived
- * meanwhile, then stream. Every [LiveConfig.reseedInterval] the seed is taken again the same way. A broken stream ends the connection at
- * once; so do [Liveness.failures] failed re-seeds or health probes in a row, and a re-seed that finds a change no buffered event
- * explains when no event follows within [Liveness.retry] (a dead subscription the probes cannot see). On a host that advertises
- * `subscribe_heartbeat` the stream carries a heartbeat instead: a silence longer than the accepted interval plus [Liveness.timeout]
- * ends the connection, the probe is not run, and the re-seed suspicion is no longer needed. The loop then reconnects with a growing wait.
- * Collecting [updates] runs the loop until the collector is cancelled; each collection starts with a fresh failure count and reconciles
- * into [state].
+ * meanwhile, then stream. Every [LiveIntervals.reseed] of the mode the loop runs in the seed is taken again the same way. A broken stream
+ * ends the connection at once; so do [Liveness.failures] failed re-seeds or health probes in a row, and a re-seed that finds a change no
+ * buffered event explains when no event follows within [Liveness.retry] (a dead subscription the probes cannot see). On a host that
+ * advertises `subscribe_heartbeat` the stream carries a heartbeat instead: a silence longer than the accepted interval plus
+ * [Liveness.timeout] ends the connection, the probe is not run, and the re-seed suspicion is no longer needed. The loop then reconnects
+ * with a growing wait. Collecting [updates] runs the loop until the collector is cancelled; each collection starts with a fresh failure
+ * count and reconciles into [state].
  */
 @Suppress("TooManyFunctions") // The loop and its helpers share the wake channels and the connection state.
-class HostLive(
+class HostLive internal constructor(
     route: HostRoute,
     private val transport: HostTransport,
     private val config: LiveConfig,
     private val timeSource: TimeSource.WithComparableMarks,
     private val log: AppLog,
     private val state: LiveState = LiveState(route, timeSource, config.idleThreshold),
+    /**
+     * The intervals of the mode this loop runs in; the other values of [config] are the same in every mode. A loop is created by the
+     * factory, which resolves them from the mode, so the default only serves the tests of this module.
+     */
+    private val intervals: LiveIntervals = config.intervals,
 ) {
     private val hostKey = log.hostKeyField(route)
     private val refresh = Channel<Unit>(Channel.CONFLATED)
@@ -232,8 +237,8 @@ class HostLive(
             }
             val now = timeSource.markNow()
             // A session that arrived while the seed was fetched may sit in a project that seed did not list.
-            reseedDue = if (store.hasUnseededProject() || gapExplained) now else now + config.reseedInterval
-            probeDue = now + config.liveness.interval
+            reseedDue = if (store.hasUnseededProject() || gapExplained) now else now + intervals.reseed
+            probeDue = now + intervals.probe
             return true
         }
 
@@ -318,7 +323,7 @@ class HostLive(
                 probeDue = timeSource.markNow() + config.liveness.retry
             } else {
                 failedChecks = 0
-                probeDue = timeSource.markNow() + config.liveness.interval
+                probeDue = timeSource.markNow() + intervals.probe
             }
         }
 

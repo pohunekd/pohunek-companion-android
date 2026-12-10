@@ -1,5 +1,6 @@
 package dev.pohunek.companion.core.data.live
 
+import dev.pohunek.companion.core.domain.live.LiveMode
 import dev.pohunek.companion.core.domain.sessions.OwnerSession
 import dev.pohunek.companion.protocol.HostRoute
 import dev.pohunek.companion.protocol.VersionGap
@@ -79,11 +80,11 @@ class HostRegistry(private val factory: HostLiveFactory, private val lastSession
     val state: StateFlow<Map<HostRoute, HostFeed>> get() = feeds
 
     /**
-     * Runs the loop of every followed route [hosts] names until cancelled; a route that appears starts its loop and one that disappears
-     * stops it and drops its feed, unless it is retained: then the feed stays, not reported. A start begins with every followed feed
-     * connecting again. A [restart] stops every loop and starts it again with the configuration current by then.
+     * Runs the loop of every followed route [hosts] names, all of them in [mode], until cancelled; a route that appears starts its loop
+     * and one that disappears stops it and drops its feed, unless it is retained: then the feed stays, not reported. A start begins with
+     * every followed feed connecting again. A [restart] stops every loop and starts it again with the configuration current by then.
      */
-    suspend fun run(hosts: Flow<FollowedHosts>): Nothing = supervisorScope {
+    suspend fun run(hosts: Flow<FollowedHosts>, mode: LiveMode): Nothing = supervisorScope {
         val jobs = mutableMapOf<HostRoute, Job>()
         var started = generation.value
         try {
@@ -111,7 +112,7 @@ class HostRegistry(private val factory: HostLiveFactory, private val lastSession
                         }
                 }
                 for (route in wanted) {
-                    if (route !in jobs) jobs[route] = launch { follow(route) }
+                    if (route !in jobs) jobs[route] = launch { follow(route, mode) }
                 }
             }
             error("the host list flow never completes")
@@ -137,8 +138,8 @@ class HostRegistry(private val factory: HostLiveFactory, private val lastSession
         lives.values.forEach { it.networkAvailable() }
     }
 
-    private suspend fun follow(route: HostRoute) {
-        val live = factory.create(route, states.getOrPut(route) { factory.createState(route) })
+    private suspend fun follow(route: HostRoute, mode: LiveMode) {
+        val live = factory.create(route, states.getOrPut(route) { factory.createState(route) }, mode)
         lives[route] = live
         val restored = if (route in persisted && feeds.value[route] == null) lastSessions.restore(route) else null
         feeds.update { map ->

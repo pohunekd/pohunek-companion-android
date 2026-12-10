@@ -5,6 +5,7 @@ import dev.pohunek.companion.core.data.attach.ReattachPolicy
 import dev.pohunek.companion.core.data.discovery.DiscoveryConfig
 import dev.pohunek.companion.core.data.live.ListPaging
 import dev.pohunek.companion.core.data.live.LiveConfig
+import dev.pohunek.companion.core.data.live.LiveIntervals
 import dev.pohunek.companion.core.data.live.Liveness
 import dev.pohunek.companion.core.data.newsession.LaunchLookupPolicy
 import dev.pohunek.companion.core.domain.config.Tunable
@@ -97,26 +98,7 @@ class AppConfig private constructor(
                         giveUpAfter = value(Tunable.REATTACH_GIVE_UP_MS).milliseconds,
                     ),
                 ),
-                LiveConfig(
-                    reseedInterval = value(Tunable.RESEED_INTERVAL_SECS).seconds,
-                    reconnectInitial = value(Tunable.RECONNECT_INITIAL_MS).milliseconds,
-                    reconnectMax = value(Tunable.RECONNECT_MAX_MS).milliseconds,
-                    backoffReset = value(Tunable.BACKOFF_RESET_MS).milliseconds,
-                    liveness = Liveness(
-                        interval = value(Tunable.LIVENESS_INTERVAL_MS).milliseconds,
-                        timeout = value(Tunable.LIVENESS_TIMEOUT_MS).milliseconds,
-                        failures = value(Tunable.LIVENESS_FAILURES).toInt(),
-                        retry = value(Tunable.LIVENESS_RETRY_MS).milliseconds,
-                    ),
-                    subscribeHeartbeat = value(Tunable.SUBSCRIBE_HEARTBEAT_MS).milliseconds,
-                    idleThreshold = value(Tunable.IDLE_THRESHOLD_SECS).seconds,
-                    notificationPageSize = value(Tunable.NOTIFICATION_PAGE_SIZE).toInt(),
-                    listPaging = ListPaging(
-                        pageSize = value(Tunable.LIST_PAGE_SIZE).toInt(),
-                        maxItems = value(Tunable.LIST_WALK_MAX_ITEMS),
-                        maxBytes = value(Tunable.LIST_WALK_MAX_BYTES),
-                    ),
-                ),
+                values.liveConfig(),
                 DiscoveryConfig(
                     interval = value(Tunable.DISCOVER_INTERVAL_SECS).seconds,
                     timeout = value(Tunable.DISCOVER_TIMEOUT_SECS).seconds,
@@ -139,5 +121,34 @@ class AppConfig private constructor(
                 value(Tunable.NOTIFICATION_TAP_WAIT_MS).milliseconds,
             )
         }
+
+        /** The live loop tunables, in the interval set of the foreground and the one of the background. */
+        private fun Map<Tunable, Long>.liveConfig(): LiveConfig = LiveConfig(
+            intervals = LiveIntervals(
+                reseed = getValue(Tunable.RESEED_INTERVAL_SECS).seconds,
+                probe = getValue(Tunable.LIVENESS_INTERVAL_MS).milliseconds,
+                heartbeat = getValue(Tunable.SUBSCRIBE_HEARTBEAT_MS).milliseconds,
+            ),
+            background = LiveIntervals(
+                reseed = getValue(Tunable.BACKGROUND_RESEED_INTERVAL_SECS).seconds,
+                probe = getValue(Tunable.BACKGROUND_PROBE_INTERVAL_MS).milliseconds,
+                heartbeat = getValue(Tunable.BACKGROUND_HEARTBEAT_MS).milliseconds,
+            ),
+            reconnectInitial = getValue(Tunable.RECONNECT_INITIAL_MS).milliseconds,
+            reconnectMax = getValue(Tunable.RECONNECT_MAX_MS).milliseconds,
+            backoffReset = getValue(Tunable.BACKOFF_RESET_MS).milliseconds,
+            liveness = Liveness(
+                timeout = getValue(Tunable.LIVENESS_TIMEOUT_MS).milliseconds,
+                failures = getValue(Tunable.LIVENESS_FAILURES).toInt(),
+                retry = getValue(Tunable.LIVENESS_RETRY_MS).milliseconds,
+            ),
+            idleThreshold = getValue(Tunable.IDLE_THRESHOLD_SECS).seconds,
+            notificationPageSize = getValue(Tunable.NOTIFICATION_PAGE_SIZE).toInt(),
+            listPaging = ListPaging(
+                pageSize = getValue(Tunable.LIST_PAGE_SIZE).toInt(),
+                maxItems = getValue(Tunable.LIST_WALK_MAX_ITEMS),
+                maxBytes = getValue(Tunable.LIST_WALK_MAX_BYTES),
+            ),
+        )
     }
 }

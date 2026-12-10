@@ -6,6 +6,7 @@ import dev.pohunek.companion.core.data.live.HostConnection
 import dev.pohunek.companion.core.data.live.HostRegistry
 import dev.pohunek.companion.core.domain.hosts.ConfiguredHost
 import dev.pohunek.companion.core.domain.hosts.IncompatibleHost
+import dev.pohunek.companion.core.domain.live.LiveMode
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -46,8 +47,8 @@ class KnownHosts(
 
     suspend fun load() = configured.load()
 
-    /** Follows every host until cancelled: the configured ones and the present discovered ones are connected, the left ones kept. */
-    suspend fun run(): Nothing = coroutineScope {
+    /** Follows every host until cancelled, all of them in [mode]: the configured ones and the present discovered ones are connected, the left ones kept. */
+    suspend fun run(mode: LiveMode): Nothing = coroutineScope {
         val manual = configured.state.filterIsInstance<HostsState.Loaded>().map { it.hosts }
         val followed = combine(manual, discovery.state) { hosts, found ->
             FollowedHosts(
@@ -59,6 +60,6 @@ class KnownHosts(
         val connected =
             combine(manual, registry.state) { hosts, feeds -> hosts.map { it.route }.filter { feeds[it]?.connection == HostConnection.Connected }.toSet() }
         if (discover) launch { discovery.run(manual, connected) }
-        registry.run(followed)
+        registry.run(followed, mode)
     }
 }

@@ -18,6 +18,7 @@ enum class Tunable(val minimum: Long, val unit: TunableUnit, val maximum: Long =
     ATTACH_ATTEMPTS(1, TunableUnit.Count),
     ATTACH_RETRY_DELAY_MS(1, TunableUnit.Milliseconds),
     RESEED_INTERVAL_SECS(1, TunableUnit.Seconds),
+    BACKGROUND_RESEED_INTERVAL_SECS(1, TunableUnit.Seconds),
     DISCOVER_INTERVAL_SECS(1, TunableUnit.Seconds),
     DISCOVER_TIMEOUT_SECS(1, TunableUnit.Seconds),
     RECONNECT_INITIAL_MS(1, TunableUnit.Milliseconds),
@@ -25,10 +26,12 @@ enum class Tunable(val minimum: Long, val unit: TunableUnit, val maximum: Long =
     BACKOFF_RESET_MS(1, TunableUnit.Milliseconds),
     UNREACHABLE_GRACE_MS(1, TunableUnit.Milliseconds),
     LIVENESS_INTERVAL_MS(1, TunableUnit.Milliseconds),
+    BACKGROUND_PROBE_INTERVAL_MS(1, TunableUnit.Milliseconds),
     LIVENESS_TIMEOUT_MS(1, TunableUnit.Milliseconds),
     LIVENESS_FAILURES(1, TunableUnit.Count),
     LIVENESS_RETRY_MS(1, TunableUnit.Milliseconds),
     SUBSCRIBE_HEARTBEAT_MS(1, TunableUnit.Milliseconds),
+    BACKGROUND_HEARTBEAT_MS(1, TunableUnit.Milliseconds),
     ATTACH_LIVENESS_INTERVAL_MS(1, TunableUnit.Milliseconds),
     ATTACH_LIVENESS_TIMEOUT_MS(1, TunableUnit.Milliseconds),
     ATTACH_VIEWER_PROBE_INTERVAL_MS(1, TunableUnit.Milliseconds),
@@ -60,9 +63,10 @@ enum class Tunable(val minimum: Long, val unit: TunableUnit, val maximum: Long =
     /** True when a running live loop captured the value at its start, so a change needs the loops restarted to take effect. */
     val readByLiveLoops: Boolean
         get() = when (this) {
-            CONNECT_TIMEOUT_MS, REQUEST_TIMEOUT_MS, RESEED_INTERVAL_SECS, RECONNECT_INITIAL_MS, RECONNECT_MAX_MS, BACKOFF_RESET_MS,
-            LIVENESS_INTERVAL_MS, LIVENESS_TIMEOUT_MS, LIVENESS_FAILURES, LIVENESS_RETRY_MS, SUBSCRIBE_HEARTBEAT_MS, IDLE_THRESHOLD_SECS,
-            NOTIFICATION_PAGE_SIZE, LIST_PAGE_SIZE, LIST_WALK_MAX_ITEMS, LIST_WALK_MAX_BYTES,
+            CONNECT_TIMEOUT_MS, REQUEST_TIMEOUT_MS, RESEED_INTERVAL_SECS, BACKGROUND_RESEED_INTERVAL_SECS, RECONNECT_INITIAL_MS,
+            RECONNECT_MAX_MS, BACKOFF_RESET_MS, LIVENESS_INTERVAL_MS, BACKGROUND_PROBE_INTERVAL_MS, LIVENESS_TIMEOUT_MS, LIVENESS_FAILURES,
+            LIVENESS_RETRY_MS, SUBSCRIBE_HEARTBEAT_MS, BACKGROUND_HEARTBEAT_MS, IDLE_THRESHOLD_SECS, NOTIFICATION_PAGE_SIZE, LIST_PAGE_SIZE,
+            LIST_WALK_MAX_ITEMS, LIST_WALK_MAX_BYTES,
             -> true
             else -> false
         }
