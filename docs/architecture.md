@@ -135,8 +135,16 @@ a Pohunek release changes the protocol version, and the toolchain image and
   switch off and never crashes the app; a missing notification permission does not stop the service,
   because the platform only hides its notifications. A process the system kills ends the service
   without a callback: the reason is read from `ApplicationExitInfo`
-  at the next start (`monitoring.exit_reason`), and the service starts again from the switch. The
-  daily `dataSync` time limit is not handled yet (#356).
+  at the next start (`monitoring.exit_reason`), and the service starts again from the switch. Android 15
+  ends a `dataSync` service at its daily time limit (six hours in twenty-four) and
+  calls `Service.onTimeout`: the service then records the pause (`MonitoringRun`, process-wide), stops the
+  live loops so their sockets close instead of being cut off, marks the needs-you notifications as
+  possibly out of date, posts one notification that says monitoring is paused and how to resume it, and
+  calls `stopSelf` inside the seconds the platform allows, so the app is not killed for not stopping. A
+  paused monitoring shows in Settings as paused by the system with the time it happened, while the switch
+  stays on, because that is the owner's intent. Opening the app refills the limit, so the visible app
+  clears the pause, drops the paused notification and starts the service again; the limit is the system's
+  and nothing of it survives the process.
 - Needs-you notifications: while the service runs, each session the Needs-you section holds has one
   notification on its own high-importance channel (sound and vibration from the channel), in one group
   whose summary counts the waits; the title of the service notification counts them as well. The
