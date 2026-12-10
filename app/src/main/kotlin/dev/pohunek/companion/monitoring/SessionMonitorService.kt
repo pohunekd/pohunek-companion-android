@@ -52,7 +52,7 @@ class SessionMonitorService : Service() {
             return START_NOT_STICKY
         }
         notifier.createChannel()
-        needsYouNotifier.createChannel()
+        needsYouNotifier.createChannels()
         val registry = koin.get<HostRegistry>()
         // The waiting count is part of the title from the first frame, so a restart does not show a title without it.
         val summary = registry.state.value.values.monitoringSummary().copy(waiting = needsYou.waiting.value)

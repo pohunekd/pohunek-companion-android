@@ -160,6 +160,30 @@ private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> 
                 modifier = Modifier.testTag("Settings.monitoring"),
             )
         }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+            modifier = Modifier.fillMaxWidth().clickable { context.startActivity(notificationSettings(context)) }
+                .testTag("Settings.notifications"),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_notifications_title), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    stringResource(R.string.settings_notifications_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    stringResource(if (allowed) R.string.settings_notifications_allowed else R.string.settings_notifications_off),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (allowed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("Settings.notificationsStatus"),
+                )
+            }
+            TextButton(onClick = { context.startActivity(notificationSettings(context)) }) {
+                Text(stringResource(R.string.settings_notifications_open))
+            }
+        }
         state.monitoring.pause?.let { pause ->
             val line = when (pause.reason) {
                 MonitoringPauseReason.DAILY_LIMIT -> R.string.settings_monitoring_paused
