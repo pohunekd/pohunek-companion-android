@@ -82,7 +82,15 @@ class OwnerStateTest {
         id: String = "s-1",
         agentError: AgentErrorCondition? = null,
     ) = DaemonEvent.AgentState(
-        AgentStateUpdate(id, activity, StateSource.Screen, runtime, epoch, revision?.let { DecimalWire(it.toULong()) }, agentError),
+        AgentStateUpdate(
+            sessionId = id,
+            activity = activity,
+            source = StateSource.Screen,
+            runtime = runtime,
+            activityEpoch = epoch,
+            revision = revision?.let { DecimalWire(it.toULong()) },
+            agentError = agentError,
+        ),
     )
 
     private fun subagent(revision: Int, lifecycle: SubagentLifecycle) = SubagentInfo("sub-1", "claude", lifecycle, DecimalWire(revision.toULong()))

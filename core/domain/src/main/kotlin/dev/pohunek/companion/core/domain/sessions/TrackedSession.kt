@@ -77,7 +77,15 @@ internal class TrackedSession(var info: SessionInfo, var baseline: ActivityBasel
             last != null && last.sameSequence(next) && last.revision >= next.revision -> EventOutcome.Ignored(IgnoreReason.StaleRevision)
             else -> {
                 baseline = next
-                replaceSnapshot(info.copy(activity = update.activity, agentError = failedTurn(update)), now)
+                replaceSnapshot(
+                    info.copy(
+                        activity = update.activity,
+                        // The daemon sends a kind only on the blocked event that reported one; a later edge leaves it behind.
+                        blockedKind = update.blockedKind.takeIf { update.activity == AgentActivity.Blocked },
+                        agentError = failedTurn(update),
+                    ),
+                    now,
+                )
             }
         }
     }

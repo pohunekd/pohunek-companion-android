@@ -73,6 +73,18 @@ enum class AgentActivity(override val wire: String, override val isUnknown: Bool
 
 internal object AgentActivitySerializer : WireEnumSerializer<AgentActivity>("AgentActivity", AgentActivity.entries, AgentActivity.Unknown)
 
+/** What a blocked agent waits for, as the daemon reports it on `blocked_kind`; [Unknown] stands for a kind this client does not model. */
+@Serializable(with = BlockedKindSerializer::class)
+enum class BlockedKind(override val wire: String, override val isUnknown: Boolean = false) : WireEnum {
+    Permission("permission"),
+    Question("question"),
+    Auth("auth"),
+    Unspecified("unspecified"),
+    Unknown("", true),
+}
+
+internal object BlockedKindSerializer : WireEnumSerializer<BlockedKind>("BlockedKind", BlockedKind.entries, BlockedKind.Unknown)
+
 @Serializable(with = AgentErrorClassSerializer::class)
 enum class AgentErrorClass(override val wire: String, override val isUnknown: Boolean = false) : WireEnum {
     Credential("credential"),
@@ -169,6 +181,8 @@ data class SessionInfo(
     val state: SessionState,
     @SerialName("state_source") val stateSource: StateSource,
     val activity: AgentActivity? = null,
+    /** What the blocked agent waits for; present while [activity] is [AgentActivity.Blocked] and the daemon reported a kind. */
+    @SerialName("blocked_kind") val blockedKind: BlockedKind? = null,
     val subagents: List<SubagentInfo> = emptyList(),
     val background: SessionBackground? = null,
     /** Present from the failed turn until the next one; [activity] stays the closest existing state, `idle`. */

@@ -12,15 +12,32 @@ class NeedsYouDecisionTest {
         host: String = "a.example:1",
         waiting: String? = "2026-01-01T09:00:00Z",
         title: String = sessionId,
+        channel: NeedsYouChannel? = NeedsYouChannel.Other,
     ) = NeedsYouNotice(
         key = SessionKey(host, sessionId),
         waitingSince = waiting?.let(OffsetDateTime::parse),
         title = title,
         text = "$title on $host needs you",
+        channel = channel,
     )
 
     private val first = notice("one")
     private val second = notice("two")
+
+    @Test
+    fun `a wait whose kind changed moves to the other channel without reposting`() {
+        val permission = notice("one", channel = NeedsYouChannel.Permission)
+        val question = notice("one", channel = NeedsYouChannel.Question)
+        assertEquals(
+            listOf(NeedsYouAction.Move(question, NeedsYouChannel.Permission)),
+            needsYouChanges(listed = listOf(question), posted = listOf(permission)),
+        )
+        // A notification of the old single channel moves too, so the upgrade migrates it silently.
+        assertEquals(
+            listOf(NeedsYouAction.Move(question, null)),
+            needsYouChanges(listed = listOf(question), posted = listOf(permission.copy(channel = null))),
+        )
+    }
 
     @Test
     fun `a session entering Needs you posts once`() {

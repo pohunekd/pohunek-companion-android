@@ -4,9 +4,9 @@ import dev.pohunek.companion.core.domain.sessions.SessionKey
 import java.time.OffsetDateTime
 
 /**
- * One needs-you notification as the phone shows it: the session it stands for, the wait it was posted for, and the texts. [title] is
- * the session's display name; [text] names the host and what the session waits for. Both are the notification's only version, so the
- * lock screen shows them too.
+ * One needs-you notification as the phone shows it: the session it stands for, the wait it was posted for, its channel and the texts.
+ * [title] is the session's display name; [text] names the host and what the session waits for. Both are the notification's only version,
+ * so the lock screen shows them too. [channel] is null only for a notification the app posted before the channels of #355 existed.
  */
 data class NeedsYouNotice(
     val key: SessionKey,
@@ -14,6 +14,7 @@ data class NeedsYouNotice(
     val waitingSince: OffsetDateTime?,
     val title: String,
     val text: String,
+    val channel: NeedsYouChannel? = null,
 ) {
     /** True when both describe the same wait, so the owner was already told about it. */
     fun sameWaitAs(other: NeedsYouNotice): Boolean = key == other.key && sameWait(waitingSince, other.waitingSince)
@@ -33,6 +34,12 @@ sealed interface NeedsYouAction {
     /** The same wait is posted, but its texts changed: replace it silently. */
     data class Update(val notice: NeedsYouNotice) : NeedsYouAction
 
+    /**
+     * The kind of a waiting session changed, so its notification moves to another channel. The move stays silent unless the new channel is
+     * more important; [from] is null only for the channel of #353, whose notifications migrate silently.
+     */
+    data class Move(val notice: NeedsYouNotice, val from: NeedsYouChannel?) : NeedsYouAction
+
     /** The owner was told about this wait and hid the notification by opening the terminal: post it again silently. */
     data class Restore(val notice: NeedsYouNotice) : NeedsYouAction
 
@@ -50,7 +57,8 @@ sealed interface NeedsYouAction {
  *
  * A session that enters the listing posts once. A re-seed, a reconnect, a restarted service or a host that was away never alerts
  * again for a wait the owner was already told about: the posted wait is the same session key and the same [NeedsYouNotice.waitingSince].
- * A later wait of the same session posts, so it alerts again. A wait the owner hid by opening the terminal ([hushed], see
+ * A later wait of the same session posts, so it alerts again. A wait whose kind changed moves to another channel silently unless the new
+ * channel is more important. A wait the owner hid by opening the terminal ([hushed], see
  * [needsYouHushed]) comes back silently once the terminal is closed.
  */
 fun needsYouChanges(
@@ -69,6 +77,7 @@ fun needsYouChanges(
         when {
             shown == null -> actions += if (notice.key in hushed) NeedsYouAction.Restore(notice) else NeedsYouAction.Post(notice)
             !shown.sameWaitAs(notice) -> actions += NeedsYouAction.Post(notice)
+            shown.channel != notice.channel -> actions += NeedsYouAction.Move(notice, shown.channel)
             !shown.sameContentAs(notice) -> actions += NeedsYouAction.Update(notice)
         }
     }
@@ -115,6 +124,7 @@ fun needsYouRemembered(
         when (action) {
             is NeedsYouAction.Post -> next[action.notice.key] = action.notice
             is NeedsYouAction.Update -> next[action.notice.key] = action.notice
+            is NeedsYouAction.Move -> next[action.notice.key] = action.notice
             is NeedsYouAction.Restore -> next[action.notice.key] = action.notice
             is NeedsYouAction.Cancel -> if (action.key !in visible || action.key in onScreen) next.remove(action.key)
         }
@@ -143,6 +153,7 @@ fun needsYouHushed(
         when (action) {
             is NeedsYouAction.Post -> next.remove(action.notice.key)
             is NeedsYouAction.Update -> next.remove(action.notice.key)
+            is NeedsYouAction.Move -> next.remove(action.notice.key)
             is NeedsYouAction.Restore -> next.remove(action.notice.key)
             is NeedsYouAction.Cancel -> if (action.key in visible && action.key in onScreen) next.add(action.key) else next.remove(action.key)
         }
