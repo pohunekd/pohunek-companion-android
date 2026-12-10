@@ -149,6 +149,26 @@ RUN base="https://github.com/zajca/pohunek/releases/download/v${LEGACY_POHUNEK_V
     tar -xzf /tmp/dmn.tgz -C /opt/pohunek-legacy/daemon --strip-components=1; \
     rm /tmp/cli.tgz /tmp/dmn.tgz
 
+# The protocol-5 release v0.45.0, the last one before the daemon advertises
+# `subscribe_heartbeat` (v0.46.0), kept apart from the current release so that
+# `ui-agent start --showcase --old-host2` can run a host this app follows with the
+# `daemon.health` probe and the periodic re-seed instead of a heartbeat. Nothing
+# but that option puts it on PATH.
+ARG OLD_POHUNEK_VERSION=0.45.0
+ARG OLD_POHUNEK_CLI_SHA256=ebe949a7ab2304fb87dfcabaff0830fc40ef5d212b30ce85a5a700ac50a1dc0a
+ARG OLD_POHUNEK_DAEMON_SHA256=035b060aa1176748c4d9142e92d5f377c827f335e03296899f73caaf130cb9d5
+RUN base="https://github.com/zajca/pohunek/releases/download/v${OLD_POHUNEK_VERSION}"; \
+    cli="pohunek-cli-${OLD_POHUNEK_VERSION}-x86_64-unknown-linux-musl"; \
+    dmn="pohunek-daemon-${OLD_POHUNEK_VERSION}-x86_64-unknown-linux-musl"; \
+    curl -fsSL --retry 5 -o /tmp/cli.tgz "${base}/${cli}.tar.gz"; \
+    curl -fsSL --retry 5 -o /tmp/dmn.tgz "${base}/${dmn}.tar.gz"; \
+    echo "${OLD_POHUNEK_CLI_SHA256}  /tmp/cli.tgz" | sha256sum -c -; \
+    echo "${OLD_POHUNEK_DAEMON_SHA256}  /tmp/dmn.tgz" | sha256sum -c -; \
+    mkdir -p /opt/pohunek-old/cli /opt/pohunek-old/daemon; \
+    tar -xzf /tmp/cli.tgz -C /opt/pohunek-old/cli --strip-components=1; \
+    tar -xzf /tmp/dmn.tgz -C /opt/pohunek-old/daemon --strip-components=1; \
+    rm /tmp/cli.tgz /tmp/dmn.tgz
+
 ENV PATH=/opt/pohunek/cli:/opt/pohunek/daemon:/opt/java/bin:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/opt/android-sdk/emulator:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # Writable by whichever uid scripts/dev maps in: HOME is per container, the

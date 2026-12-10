@@ -47,7 +47,12 @@ The app speaks the Pohunek public protocol only, pinned to one Pohunek tag:
 the tag. The app follows the oldest release whose protocol window it speaks, so
 a host that upgrades to that release or newer keeps working; the pin moves when
 a Pohunek release changes the protocol version, and the toolchain image and
-`scripts/ui-agent` run the same tag so every feature is verified against it.
+`scripts/ui-agent` run the same tag so every feature is verified against it. The
+image also keeps two older releases, for the hosts the app must handle without
+being pinned to them: v0.35.2, the protocol-4 host it refuses, and v0.45.0, the
+last release whose daemon advertises no `subscribe_heartbeat`, so the probe and
+re-seed paths a heartbeat host never takes stay verifiable (`ui-agent start
+--showcase --legacy-host2` and `--old-host2`).
 
 - Attention isolation: on a host that reports `session_attention_isolation_supported`
   (read with `host.inspect {skip_runtime_probes: true}` on every seed), a session below a

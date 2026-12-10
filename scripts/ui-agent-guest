@@ -20,6 +20,8 @@ iso_host2="$run_dir/iso-host2"
 bridge2_pid_file="$run_dir/bridge2.pid"
 # Present while the second host runs the protocol-4 release of the legacy toolchain directory.
 legacy_host2_file="$run_dir/legacy-host2"
+# Present while the second host runs the v0.45.0 release of the old toolchain directory.
+old_host2_file="$run_dir/old-host2"
 up_status="$run_dir/up.status"
 bridge_pid_file="$run_dir/bridge.pid"
 stall_file="$run_dir/stall.since"
@@ -302,6 +304,9 @@ connect_phone() {
 cli=pohunek
 legacy_cli=/opt/pohunek-legacy/cli/pohunek
 legacy_daemon=/opt/pohunek-legacy/daemon/pohunekd
+old_cli=/opt/pohunek-old/cli/pohunek
+old_daemon=/opt/pohunek-old/daemon/pohunekd
+old_daemon_dir=/opt/pohunek-old/daemon
 
 synthetic_projects=(proj-alpha proj-beta proj-gamma)
 
@@ -761,12 +766,12 @@ finish_showcase() {
   done
 }
 
-start_daemon() { # EXTRA_SESSIONS SHOWCASE(0|1)
-  local extra="$1" showcase="$2" i line project daemon_bin failed=0 running=0
+start_daemon() { # EXTRA_SESSIONS SHOWCASE(0|1) [DAEMON_BIN]
+  local extra="$1" showcase="$2" daemon_bin="${3:-}" i line project failed=0 running=0
   local -a project_names=("${synthetic_projects[@]}") lines=("${synthetic_sessions[@]}")
   local create=create_synthetic_session
   [ "$showcase" -eq 0 ] || project_names=("${showcase_projects[@]}")
-  daemon_bin="$(command -v pohunekd)" || die "pohunekd is not in the toolchain image"
+  [ -n "$daemon_bin" ] || daemon_bin="$(command -v pohunekd)" || die "pohunekd is not in the toolchain image"
   mkdir -p "$iso/run" "$iso/state" "$iso/config" "$iso/data" "$iso/cache" "$iso/bin" "$iso/work"
   chmod 700 "$iso" "$iso/run"
   ln -sf "$daemon_bin" "$iso/bin/pohunekd"
@@ -917,13 +922,27 @@ start_legacy_host2() {
   select_host 1
 }
 
-# Replaces the legacy second host with the current release and its showcase sessions; the first host is not touched.
+# Starts the second host on the protocol-5 release v0.45.0 of the old toolchain directory, the last release before the daemon
+# advertises `subscribe_heartbeat`: it runs the second host's showcase sessions, so the app follows it with the `daemon.health`
+# probe and the periodic re-seed instead of a heartbeat.
+start_old_host2() {
+  [ -x "$old_daemon" ] && [ -x "$old_cli" ] || die "the v0.45.0 Pohunek release is not in the toolchain image"
+  select_host 2
+  # For this host only: the v0.45.0 CLI drives it and its worker binaries sit next to its daemon, not on PATH.
+  ( cli="$old_cli"; PATH="$old_daemon_dir:$PATH"; start_daemon 0 1 "$old_daemon" )
+  touch "$old_host2_file"
+  select_host 1
+}
+
+# Replaces the second host running an older release (`--legacy-host2` or `--old-host2`) with the current release and its
+# showcase sessions; the first host is not touched.
 upgrade_host2() {
-  [ -f "$legacy_host2_file" ] || die "the second host does not run the legacy release; start with --showcase --legacy-host2"
+  [ -f "$legacy_host2_file" ] || [ -f "$old_host2_file" ] ||
+    die "the second host does not run an older release; start with --showcase --legacy-host2 or --showcase --old-host2"
   select_host 2
   halt_daemon
   [ -n "$iso_host2" ] && rm -rf -- "$iso_host2"
-  rm -f "$legacy_host2_file"
+  rm -f "$legacy_host2_file" "$old_host2_file"
   start_daemon 0 1
   select_host 1
   echo "host2 upgraded"
@@ -1384,13 +1403,14 @@ status() {
     if [ -f "$stall_file" ]; then echo "stall=on since=$(cut -d" " -f1 "$stall_file")"; else echo "stall=off"; fi
   fi
   if [ "$DAEMON" = isolated ] && [ -d "$iso_host2" ]; then
-    local host2_daemon=down host2_bridge=down
+    local host2_daemon=down host2_bridge=down release=""
     local host2_cli="$cli"
-    [ ! -f "$legacy_host2_file" ] || host2_cli="$legacy_cli"
+    if [ -f "$legacy_host2_file" ]; then host2_cli="$legacy_cli" release=legacy-0.35.2; fi
+    if [ -f "$old_host2_file" ]; then host2_cli="$old_cli" release=old-0.45.0; fi
     if select_host 2 && iso_run "$host2_cli" health >/dev/null 2>&1; then host2_daemon=up; fi
     select_host 1
     if [ -f "$bridge2_pid_file" ] && kill -0 "$(cat "$bridge2_pid_file")" 2>/dev/null; then host2_bridge="127.0.0.1:$HOST2_PORT"; fi
-    echo "host2 daemon=isolated state=$host2_daemon bridge=$host2_bridge$([ ! -f "$legacy_host2_file" ] || echo ' release=legacy-0.35.2')"
+    echo "host2 daemon=isolated state=$host2_daemon bridge=$host2_bridge${release:+ release=$release}"
   fi
 }
 
@@ -2055,8 +2075,8 @@ pohunek_cli() {
 
 # Boots the device and starts the daemon and bridge; run in the background by
 # scripts/ui-agent, which polls the status file.
-up() { # EXTRA_SESSIONS SHOWCASE [LEGACY_HOST2 [ATTENTION_TREE [PROFILES [SUB_SESSIONS]]]]
-  local extra="${1:-0}" showcase="${2:-0}" legacy="${3:-0}" tree="${4:-0}" profiles="${5:-0}" subs="${6:-0}"
+up() { # EXTRA_SESSIONS SHOWCASE [LEGACY_HOST2 [ATTENTION_TREE [PROFILES [SUB_SESSIONS [OLD_HOST2]]]]]
+  local extra="${1:-0}" showcase="${2:-0}" legacy="${3:-0}" tree="${4:-0}" profiles="${5:-0}" subs="${6:-0}" old="${7:-0}"
   rm -f "$up_status"
   exec >"$run_dir/up.log" 2>&1
   trap 'rc=$?; if [ "$rc" -eq 0 ]; then echo ok >"$up_status"; else echo "failed: $(tail -n 5 "$run_dir/up.log" | tr "\n" " ")" >"$up_status"; fi' EXIT
@@ -2071,6 +2091,8 @@ up() { # EXTRA_SESSIONS SHOWCASE [LEGACY_HOST2 [ATTENTION_TREE [PROFILES [SUB_SE
     if [ "$showcase" -eq 1 ]; then
       if [ "$legacy" -eq 1 ]; then
         start_legacy_host2
+      elif [ "$old" -eq 1 ]; then
+        start_old_host2
       else
         select_host 2
         start_daemon 0 1

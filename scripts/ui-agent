@@ -4,7 +4,7 @@
 # touching the owner's desktop, phone, or daemon. All of it runs in one Podman
 # container per run (a slot), started through scripts/dev.
 #
-#   scripts/ui-agent start [--sessions N] [--showcase [--legacy-host2] [--attention-tree] [--profiles] [--sub-sessions]] [--device phone] [--owner-daemon]
+#   scripts/ui-agent start [--sessions N] [--showcase [--legacy-host2 | --old-host2] [--attention-tree] [--profiles] [--sub-sessions]] [--device phone] [--owner-daemon]
 #                                          claim a slot, boot, build, install, launch
 #   scripts/ui-agent install               build the debug APK and install it (fails if the device runs another build)
 #   scripts/ui-agent restart               install, then force-stop and launch the app again
@@ -50,7 +50,7 @@
 #   scripts/ui-agent net-drop | net-restore    cut and restore the app's path to the daemon
 #   scripts/ui-agent stall SECONDS|on|off  freeze the bridge without closing a socket (bytes stop, connects still complete), for SECONDS or until off
 #   scripts/ui-agent host-stop | host-start    stop and restart the isolated daemon
-#   scripts/ui-agent host2-upgrade         replace the legacy second host (start --showcase --legacy-host2) with the current Pohunek release
+#   scripts/ui-agent host2-upgrade         replace the second host of start --showcase --legacy-host2 or --old-host2 with the current Pohunek release
 #   scripts/ui-agent health                one daemon.health request sent from the device
 #   scripts/ui-agent device-uptime         seconds since the device booted (the clock of a recording's timestamps; isolated emulator runs only)
 #   scripts/ui-agent screen                text of the attached terminal's grid (debug build, a terminal open)
@@ -247,7 +247,7 @@ cleanup_failed_start() {
 }
 
 start() {
-  local sessions=0 showcase=0 legacy=0 tree=0 profiles=0 subs=0 device=emulator daemon=isolated slot name phone_adb="" deadline timeout state max_sessions
+  local sessions=0 showcase=0 legacy=0 old=0 tree=0 profiles=0 subs=0 device=emulator daemon=isolated slot name phone_adb="" deadline timeout state max_sessions
   while [ $# -gt 0 ]; do
     case "$1" in
       --sessions)
@@ -256,6 +256,7 @@ start() {
         shift 2 ;;
       --showcase) showcase=1; shift ;;
       --legacy-host2) legacy=1; shift ;;
+      --old-host2) old=1; shift ;;
       --attention-tree) tree=1; shift ;;
       --profiles) profiles=1; shift ;;
       --sub-sessions) subs=1; shift ;;
@@ -270,6 +271,8 @@ start() {
     die "--sessions and --showcase need the isolated daemon"
   [ "$sessions" -eq 0 ] || [ "$showcase" -eq 0 ] || die "--showcase and --sessions cannot be combined"
   [ "$legacy" -eq 0 ] || [ "$showcase" -eq 1 ] || die "--legacy-host2 needs --showcase"
+  [ "$old" -eq 0 ] || [ "$showcase" -eq 1 ] || die "--old-host2 needs --showcase"
+  [ "$legacy" -eq 0 ] || [ "$old" -eq 0 ] || die "--legacy-host2 and --old-host2 both name the second host; pick one"
   [ "$tree" -eq 0 ] || [ "$showcase" -eq 1 ] || die "--attention-tree needs --showcase"
   [ "$profiles" -eq 0 ] || [ "$showcase" -eq 1 ] || die "--profiles needs --showcase"
   [ "$subs" -eq 0 ] || [ "$showcase" -eq 1 ] || die "--sub-sessions needs --showcase"
@@ -293,7 +296,7 @@ start() {
   echo "slot=$slot container=$name"
 
   podman exec "$name" "$guest_script" init "$slot" "$device" "$daemon" $phone_adb
-  podman exec -d "$name" "$guest_script" up "$sessions" "$showcase" "$legacy" "$tree" "$profiles" "$subs"
+  podman exec -d "$name" "$guest_script" up "$sessions" "$showcase" "$legacy" "$tree" "$profiles" "$subs" "$old"
   # The device boots and the daemon starts while the APK builds.
   build_app
 
