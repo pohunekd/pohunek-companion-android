@@ -24,6 +24,10 @@ legacy_host2_file="$run_dir/legacy-host2"
 old_host2_file="$run_dir/old-host2"
 up_status="$run_dir/up.status"
 bridge_pid_file="$run_dir/bridge.pid"
+# The listener's own counters right after it started, so `relay_counters` can report
+# what the bridge relayed since then.
+bridge_baseline_file="$run_dir/bridge.baseline"
+bridge2_baseline_file="$run_dir/bridge2.baseline"
 stall_file="$run_dir/stall.since"
 emulator_pid_file="$run_dir/emulator.pid"
 daemon_log="$iso/daemon.log"
@@ -955,10 +959,10 @@ upgrade_host2() {
 # to the socket. The daemon itself never listens on TCP in the isolated run.
 start_bridge() {
   rm -f "$stall_file"
-  start_bridge_to "$BRIDGE_PORT" "$iso/run/pohunek/daemon.sock" "$bridge_pid_file" "$run_dir/bridge.log"
+  start_bridge_to "$BRIDGE_PORT" "$iso/run/pohunek/daemon.sock" "$bridge_pid_file" "$run_dir/bridge.log" "$bridge_baseline_file"
 }
 
-start_bridge_to() { # PORT SOCKET PID_FILE LOG
+start_bridge_to() { # PORT SOCKET PID_FILE LOG BASELINE_FILE
   (
     cd "$run_dir"
     setsid socat "TCP-LISTEN:$1,bind=127.0.0.1,reuseaddr,fork" "UNIX-CONNECT:$2" >"$4" 2>&1 </dev/null &
@@ -971,19 +975,63 @@ start_bridge_to() { # PORT SOCKET PID_FILE LOG
     sleep 0.1
   done
   adbd reverse "tcp:$1" "tcp:$1" >/dev/null
+  # The listener has read its own files by now, so this is where its `relayed`
+  # figures start counting.
+  io_counters "$(cat "$3")" >"$5"
+}
+
+# The bytes and read calls a process has accounted for: /proc/<pid>/io `rchar` and
+# `syscr`. The kernel adds a reaped child's accounting to its parent's, so a bridge
+# listener's figure carries every connection that already closed.
+io_counters() { # PID
+  awk '/^rchar: /{r = $2} /^syscr: /{s = $2} END {print r + 0, s + 0}' "/proc/$1/io" 2>/dev/null
+}
+
+# The relay counters of the bridge at PID_FILE, whose start baseline is in
+# BASELINE_FILE. The forked child of a connection is where that connection's bytes
+# are counted, and they start at zero there, so the children alone are what the
+# connections that are open right now carried; the listener holds its own startup
+# reads plus, once a child is reaped, all that child relayed, so it is the total
+# since the bridge started. Prints OPEN_BYTES OPEN_CHUNKS RELAYED_BYTES
+# RELAYED_CHUNKS, or nothing while the bridge is down.
+relay_counters() { # PID_FILE BASELINE_FILE
+  local pid base open now
+  local base_bytes base_chunks open_bytes open_chunks now_bytes now_chunks
+  [ -f "$1" ] || return 1
+  pid="$(cat "$1")"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+  base="$(cat "$2" 2>/dev/null)" || base="0 0"
+  # `|| true`: the listener always matches its own group, and the children are the
+  # ones worth counting; a bare pgrep would fail the pipe when only the listener is left.
+  open="$({ pgrep -g "$pid" 2>/dev/null || true; } | awk -v listener="$pid" '
+    $1 == listener { next }
+    {
+      file = "/proc/" $1 "/io"
+      while ((getline line < file) > 0) {
+        if (line ~ /^rchar: /) { sub(/^rchar: /, "", line); bytes += line }
+        else if (line ~ /^syscr: /) { sub(/^syscr: /, "", line); chunks += line }
+      }
+      close(file)
+    }
+    END { print bytes + 0, chunks + 0 }')" || return 1
+  now="$(io_counters "$pid")" || return 1
+  read -r base_bytes base_chunks <<<"$base"
+  read -r open_bytes open_chunks <<<"$open"
+  read -r now_bytes now_chunks <<<"$now"
+  echo "$open_bytes $open_chunks $((open_bytes + now_bytes - base_bytes)) $((open_chunks + now_chunks - base_chunks))"
 }
 
 # The second showcase host's bridge: its own port, never another slot's.
 start_host2_bridge() {
-  start_bridge_to "$HOST2_PORT" "$iso_host2/run/pohunek/daemon.sock" "$bridge2_pid_file" "$run_dir/bridge2.log"
+  start_bridge_to "$HOST2_PORT" "$iso_host2/run/pohunek/daemon.sock" "$bridge2_pid_file" "$run_dir/bridge2.log" "$bridge2_baseline_file"
 }
 
 stop_host2_bridge() {
   adbd reverse --remove "tcp:$HOST2_PORT" >/dev/null 2>&1 || true
   if [ -f "$bridge2_pid_file" ]; then
     kill -TERM -- "-$(cat "$bridge2_pid_file")" 2>/dev/null || true
-    rm -f "$bridge2_pid_file"
   fi
+  rm -f "$bridge2_pid_file" "$bridge2_baseline_file"
 }
 
 stop_bridge() {
@@ -996,8 +1044,8 @@ stop_bridge() {
     kill -TERM -- "-$pid" 2>/dev/null || true
     pkill -TERM -P "$pid" 2>/dev/null || true
     kill -TERM "$pid" 2>/dev/null || true
-    rm -f "$bridge_pid_file"
   fi
+  rm -f "$bridge_pid_file" "$bridge_baseline_file"
 }
 
 # Continues the bridge listener and its per-connection children and clears the
@@ -1964,6 +2012,51 @@ app_sockets() {
     $1 ~ /^[0-9]+:$/ && $8 == uid { print (st[$4] ? st[$4] : $4), addr($2), addr($3) }'
 }
 
+# Per host the bytes and read calls the bridge relayed, then the app's own
+# /proc/<pid>/io counters and its socket count. The bridge is the only place a byte
+# of a host's traffic is counted per host, and a chunk is one read call it relayed,
+# not a protocol message; nothing here is a battery figure, and nothing here
+# separates foreground from background traffic.
+stats() {
+  local package pid
+  require_isolated_run stats
+  package="$(config_value app_package)"
+  stats_host 1 "$bridge_pid_file" "$bridge_baseline_file" "$BRIDGE_PORT"
+  if [ -d "$iso_host2" ]; then stats_host 2 "$bridge2_pid_file" "$bridge2_baseline_file" "$HOST2_PORT"; fi
+  # The app's line last: a host whose bridge is down is still a fact worth printing.
+  pid="$(app_pid)"
+  [ -n "$pid" ] || die "the app is not running; scripts/ui-agent restart starts it"
+  stats_app "$package" "$pid"
+}
+
+stats_host() { # N PID_FILE BASELINE_FILE PORT
+  local counters open_bytes open_chunks relayed_bytes relayed_chunks
+  if counters="$(relay_counters "$2" "$3")"; then
+    read -r open_bytes open_chunks relayed_bytes relayed_chunks <<<"$counters"
+    echo "host=$1 bridge=127.0.0.1:$4 open_bytes=$open_bytes open_chunks=$open_chunks" \
+      "relayed_bytes=$relayed_bytes relayed_chunks=$relayed_chunks"
+  else
+    echo "host=$1 bridge=down"
+  fi
+}
+
+stats_app() { # PACKAGE PID
+  local io listing sockets
+  # `|| io=""`: an unreadable file ends in the message below, not in an adb error.
+  io="$(adbd shell "run-as $1 cat /proc/$2/io" </dev/null | tr -d '\r')" || io=""
+  case "$io" in *rchar:*) ;; *) die "cannot read /proc/$2/io of $1 through run-as" ;; esac
+  # The app's sockets are the same listing `sockets` prints, counted here.
+  listing="$(app_sockets)"
+  sockets="$(awk 'NF { n++ } END { print n + 0 }' <<<"$listing")"
+  # `%.0f`, not `%d`: the counters are lifetime totals, and `%d` truncates them
+  # through a signed int in some awks, which a run of a few GiB would hit.
+  echo "app package=$1 pid=$2 $(awk '
+    $1 == "rchar:" { r = $2 } $1 == "syscr:" { rc = $2 }
+    $1 == "wchar:" { w = $2 } $1 == "syscw:" { wc = $2 }
+    END { printf "read_bytes=%.0f read_calls=%.0f write_bytes=%.0f write_calls=%.0f", r, rc, w, wc }
+  ' <<<"$io") sockets=$sockets"
+}
+
 # One request line to the isolated daemon's socket and its reply line. The CLI has no
 # `notifications create`, so records are created on the wire.
 daemon_request() { # METHOD PARAMS_JSON
@@ -2186,6 +2279,7 @@ case "$cmd" in
   clipboard) load_run; clipboard_text ;;
   app-file) load_run; app_file "$@" ;;
   sockets) load_run; app_sockets ;;
+  stats) load_run; stats ;;
   pohunek) load_run; pohunek_cli "$@" ;;
   status) load_run; status ;;
   log) load_run; log_of "${1:-app}" ;;

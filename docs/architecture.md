@@ -174,7 +174,8 @@ re-seed paths a heartbeat host never takes stay verifiable (`ui-agent start
   follows the mode as well: every connected configured host is asked every `discover_interval_secs` while a screen is visible and every
   `background_discover_interval_secs` (900 s) in the background, so the background traffic is the heartbeat plus one discovery round per
   connected host per 900 s. The foreground intervals and their behaviour are untouched. Measured on the isolated emulator against a v0.46.0
-  daemon, over a 62 minute window and a 69 minute window normalised to an hour (the snapshots and the table are on #357): the background
+  daemon, over a 62 minute window and a 69 minute window normalised to an hour (the snapshots and the table are on #357,
+  the counters are the ones `scripts/ui-agent stats` prints: per host from its bridge, plus the app's own process totals): the background
   intervals cost 120 relayed chunks and 3.4 KB per host per hour, against 360 chunks
   and 10.1 KB when the background runs today's foreground values, and they cut what the app reads from 1.2 MB/h to 179 KB/h per host, because
   the old background paid a full `list` re-seed per host per minute and the background pays one per 900 s. Both measurements were taken while

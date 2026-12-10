@@ -45,6 +45,7 @@
 #   scripts/ui-agent app-file cat|put|rm PATH
 #                                          read (stdout), write (stdin) or remove a file below the app's files directory (run-as, debug build)
 #   scripts/ui-agent sockets               the app's open TCP connections in the device, as STATE LOCAL REMOTE lines
+#   scripts/ui-agent stats                 per host the bytes and read calls its bridge relayed, then the app's /proc/<pid>/io counters and socket count
 #   scripts/ui-agent pohunek ARGS...       the Pohunek CLI against the isolated daemon (session new|rename|stop|rm; notification create|list|watch)
 #   scripts/ui-agent rotate                toggle portrait and landscape
 #   scripts/ui-agent net-drop | net-restore    cut and restore the app's path to the daemon
@@ -401,6 +402,7 @@ case "${1:-}" in
     [ $# -eq 0 ] || die "unexpected drag argument: $1"
     guest drag "$src" "$src_n" "$dst" "$dst_n" $after ;;
   background | foreground | clipboard | sockets) guest "$1" ;;
+  stats) guest stats ;;
   notifications | service | kill-app) guest "$1" ;;
   notification-tap) guest notification-tap "${2:?notification id required}" "${3:-}" ;;
   notification-action)
