@@ -23,9 +23,9 @@ import kotlinx.coroutines.launch
  * Owns the process's live loops: once the configuration was accepted, while the app is visible or background monitoring is on, it runs
  * the loops of [hosts] and the [network] monitor, and stops them otherwise. Every consumer behind the loops reads the configuration in
  * force, so none of them may start while it is invalid. The session list reads the registry the loops fill and never starts or stops
- * them; the monitoring service only asks for them to stay on. A pause the system put monitoring in ends them too, so the
- * connections close cleanly instead of being cut off when the service stops. The demo graph runs its own registry in-process, so the real loops stay
- * off while the demo is active.
+ * them; the monitoring service only asks for them to stay on. A pause the system put monitoring in ends them
+ * too, so the connections close cleanly instead of being cut off when the service stops. The demo graph runs its
+ * own registry in-process, so the real loops stay off while the demo is active.
  */
 class LiveLoops(
     private val lifecycle: Lifecycle,

@@ -81,7 +81,12 @@ class NeedsYouNotifier(private val context: Context) {
      * next pass of the monitor re-renders the text, so the mark disappears on its own.
      */
     fun markStale() {
-        posted().forEach { notice -> show(notice, alert = false, stale = true) }
+        try {
+            posted().forEach { notice -> show(notice, alert = false, stale = true) }
+        } catch (denied: SecurityException) {
+            // The permission can be revoked between the check and the post; the marks are lost, the pause is not.
+            Log.w(TAG, "cannot mark the needs-you notifications as out of date: ${denied.message}")
+        }
     }
 
     /** Removes every needs-you notification and the summary, so nothing is left when monitoring stops. */

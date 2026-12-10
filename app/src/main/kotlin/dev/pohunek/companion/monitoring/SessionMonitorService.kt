@@ -84,13 +84,18 @@ class SessionMonitorService : Service() {
      */
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.i(TAG, "the system ended background monitoring at its daily time limit (type $fgsType)")
-        // Posted once per pause, so a sticky start that reaches the limit again only alerts when it really paused again.
-        if (koin.get<MonitoringRun>().pause(MonitoringPauseReason.DAILY_LIMIT)) notifier.showPaused()
-        koin.get<AppLog>().warn("monitoring.paused", listOf(LogField.errorCode("daily_limit")))
-        // What the owner was told still stands, but nothing watches the waits until the app opens again.
-        needsYouNotifier.markStale()
-        timedOut = true
-        stopSelf(startId)
+        try {
+            // Posted once per pause, so a sticky start that reaches the limit again only alerts when it really paused again.
+            if (koin.get<MonitoringRun>().pause(MonitoringPauseReason.DAILY_LIMIT)) notifier.showPaused()
+            koin.get<AppLog>().warn("monitoring.paused", listOf(LogField.errorCode("daily_limit")))
+            // What the owner was told still stands, but nothing watches the waits until the app opens again.
+            needsYouNotifier.markStale()
+        } finally {
+            // Android kills the process with a `RemoteServiceException` when the service outlives the seconds it allows, so the stop
+            // must happen even when telling the owner failed.
+            timedOut = true
+            stopSelf(startId)
+        }
     }
 
     override fun onDestroy() {
