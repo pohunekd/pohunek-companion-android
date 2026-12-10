@@ -938,6 +938,34 @@ start_old_host2() {
   select_host 1
 }
 
+# Stops the second showcase host's daemon, leaving the first host and both bridges as they are, so the app shows the
+# second host unreachable until `host2-start` brings it back.
+stop_host2() {
+  [ -d "$iso_host2" ] || die "no second host; start with --showcase"
+  select_host 2
+  halt_daemon
+  select_host 1
+  echo "host2 daemon stopped"
+}
+
+# Relaunches the second showcase host on the release its marker names, on the tree it already has: the marker picks the CLI and
+# the worker PATH, the tree's own `bin` the daemon binary, so the release under test and its sessions survive the restart.
+start_host2() {
+  [ -d "$iso_host2" ] || die "no second host; start with --showcase"
+  select_host 2
+  if [ -f "$legacy_host2_file" ]; then
+    [ -x "$legacy_cli" ] || die "the legacy Pohunek release is not in the toolchain image"
+    ( cli="$legacy_cli"; launch_daemon )
+  elif [ -f "$old_host2_file" ]; then
+    [ -x "$old_cli" ] && [ -x "$old_daemon" ] || die "the v0.45.0 Pohunek release is not in the toolchain image"
+    ( cli="$old_cli"; PATH="$old_daemon_dir:$PATH"; launch_daemon )
+  else
+    launch_daemon
+  fi
+  select_host 1
+  echo "host2 daemon started"
+}
+
 # Replaces the second host running an older release (`--legacy-host2` or `--old-host2`) with the current release and its
 # showcase sessions; the first host is not touched.
 upgrade_host2() {
@@ -2259,6 +2287,8 @@ case "$cmd" in
   net-restore) load_run; require_isolated net-restore; stop_bridge; start_bridge; echo "bridge up" ;;
   stall) load_run; require_isolated_run stall; stall "${1:-}" ;;
   host-stop) load_run; require_isolated host-stop; halt_daemon; echo "daemon stopped" ;;
+  host2-stop) load_run; require_isolated host2-stop; stop_host2 ;;
+  host2-start) load_run; require_isolated host2-start; start_host2 ;;
   host2-upgrade) load_run; require_isolated host2-upgrade; upgrade_host2 ;;
   host-start) load_run; require_isolated host-start; launch_daemon; echo "daemon started" ;;
   health) load_run; health ;;

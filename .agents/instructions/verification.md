@@ -139,7 +139,7 @@ scripts/ui-agent screenshot OUT.png | tree | find TAG | click TAG [N]
 scripts/ui-agent type TEXT [--enter] | key esc|ctrl-c|tab|up|down|left|right|enter
 scripts/ui-agent demo-mode on|off | night on|off (emulator status bar fixed; dark theme)
 scripts/ui-agent display WxH DPI|reset | font-scale F|reset | talkback on|off
-scripts/ui-agent rotate | net-drop | net-restore | stall SECONDS|on|off | host-stop | host-start | host2-upgrade
+scripts/ui-agent rotate | net-drop | net-restore | stall SECONDS|on|off | host-stop | host-start | host2-stop | host2-start | host2-upgrade
 scripts/ui-agent health | log [app|daemon|emulator]
 scripts/ui-agent screen | session-screen ID [--size]
 scripts/ui-agent record start | record stop OUT.mp4   # screenrecord, isolated emulator runs only
@@ -221,11 +221,11 @@ scripts/ui-agent pohunek ARGS...
   podman exec pohunek-ui-agent-slot-<slot> tail -n 40 /tmp/ui-agent/iso-host2/daemon.log
   ```
 
-  Its daemon cannot be restarted on its own (`host-start` and `host-stop` act on the first host,
-  `host2-upgrade` moves it to the current release), so a run that needs it again starts fresh.
-  `host2-upgrade` replaces that host, whichever of the
-  two older releases it runs, with the current release and its showcase sessions, leaving
-  the first host alone, so the app connects to it without user action. `--attention-tree` (with `--showcase`) adds to the
+  `host2-stop` and `host2-start` stop and relaunch that second host on the release its marker names
+  (`release=old-0.45.0`, `release=legacy-0.35.2`, or the current release of a plain `--showcase`), on the tree it
+  already has, so a run survives a second daemon that dies. `host2-upgrade` stays the way to
+  move that host to the current release: it replaces the host, whichever release it runs, with the current release and
+  its showcase sessions, leaving the first host alone, so the app connects to it without user action. `--attention-tree` (with `--showcase`) adds to the
   first host two idle manager sessions, `isolating-manager` with the metadata
   `pohunek.attention.children=isolate` and `plain-manager` without it, and a blocked
   worker spawned by each (created with the manager's `POHUNEK_SESSION_ID` and a fixed
