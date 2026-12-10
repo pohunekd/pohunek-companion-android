@@ -5,7 +5,6 @@ import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.content.Context
 import dev.pohunek.companion.R
-import dev.pohunek.companion.core.domain.notify.NeedsYouAction
 import dev.pohunek.companion.core.domain.notify.NeedsYouChannel
 
 /**
@@ -35,12 +34,6 @@ internal class NeedsYouChannels(private val context: Context) {
         if (manager.activeNotifications.any { it.notification.channelId == LEGACY_CHANNEL }) return
         manager.deleteNotificationChannel(LEGACY_CHANNEL)
     }
-
-    /** How loudly a channel alerts, 0 for a channel the system does not hold (the legacy one, or a kind a newer build posts). */
-    fun importance(channel: NeedsYouChannel?): Int = channel?.let { manager.getNotificationChannel(it.id)?.importance } ?: 0
-
-    /** A wait that moved alerts only when its new channel is more important; a wait of the single channel of #353 migrates silently. */
-    fun alertsOnMove(move: NeedsYouAction.Move): Boolean = importance(move.notice.channel) > importance(move.from)
 
     companion object {
         /** The channel group the kind channels belong to; the monitoring service's own channel stays outside it. */

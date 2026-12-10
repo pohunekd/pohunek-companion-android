@@ -64,7 +64,7 @@ class NeedsYouNotifier(private val context: Context) {
                 when (action) {
                     is NeedsYouAction.Post -> show(action.notice, alert = true, replace = true)
                     is NeedsYouAction.Update -> show(action.notice, alert = false)
-                    is NeedsYouAction.Move -> show(action.notice, alert = channels.alertsOnMove(action), replace = true)
+                    is NeedsYouAction.Move -> show(action.notice, alert = false, replace = true)
                     is NeedsYouAction.Restore -> show(action.notice, alert = false)
                     is NeedsYouAction.Cancel -> NotificationManagerCompat.from(context).cancel(tag(action.key), NOTICE_ID)
                 }

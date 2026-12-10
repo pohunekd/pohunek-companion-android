@@ -207,14 +207,15 @@ a Pohunek release changes the protocol version, and the toolchain image and
   The channels are one per kind of wait (#355), all high importance with sound, in one group "Sessions" and
   named by kind: permission prompt (which includes every `approval_required` record), question, sign-in and
   other (unspecified or a kind this build does not know). The kind comes from the session's `blocked_kind`, so
-  the channel follows what the daemon reported while the session is blocked; a wait whose kind changes moves to
-  the new channel silently unless that channel is more important, and the notifications of the single pre-#355
-  channel migrate silently and the old channel is deleted once empty, so a per-channel setting the owner made
-  is the only thing an upgrade can lose. The group summary stands for waits of several kinds, so it posts on
-  the channel of the first listed wait. Settings shows a Notifications entry under the monitoring switch that
-  says whether notifications are allowed and opens the system notification settings, where the channels can be
-  silenced per kind. The separate low-importance channel of the monitoring service itself (#417 has the
-  monitoring-lost channel) is unchanged. A tap on one of the notifications opens that session's terminal
+  the channel follows what the daemon reported while the session is blocked, and a wait whose kind changes moves to
+  the new channel silently, since the owner was told about it already. The notifications of the single #353 channel
+  move to the kind channels silently on the first pass after the upgrade, and that channel is deleted once no
+  notification of it is left; a per-channel setting the owner made is the only thing the change can lose. The
+  group summary stands for waits of several kinds, so it posts on the channel of the first listed wait. Settings
+  shows a Notifications entry under the monitoring switch that says whether notifications are allowed and opens
+  the system notification settings, where the channels can be silenced per kind. The separate low-importance
+  channel of the monitoring service itself is unchanged, and the quiet channel for a lost host is #417. A tap on
+  one of the notifications opens that session's terminal
   (#354): the content intent is explicit and immutable and carries only the host
   route and the session id, never a name or a text; the summary's tap, which stands for several
   sessions, says only that it opens the list. `MainActivity` (`singleTop`) reads the extras of the
@@ -229,7 +230,8 @@ a Pohunek release changes the protocol version, and the toolchain image and
   that just started reads its hosts and waits for the host's first answer, both bounded, and then
   opens the terminal, which says by itself what is wrong with a host that does not
   answer. Settings asks for the notification permission with the reason shown first; a refusal leaves
-  monitoring on and says that notifications are off, with a link to the system settings.
+  monitoring on, and the Notifications entry then says that notifications are off and opens the system
+  settings.
 - Attach: `session.attach` returns a one-shot `stream_id` (10 s TTL). A second
   TCP connection sends `{"attach":"<id>"}\n` and from then on carries raw PTY
   bytes: the snapshot repaint arrives first, and the bytes are never assumed to

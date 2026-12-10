@@ -217,7 +217,7 @@
     <string name="settings_monitoring_no_hosts">Add a host first.</string>
     <string name="settings_monitoring_paused">Paused by the system %1$s: Android ended its daily run of the service. Open the app to resume.</string>
     <string name="settings_monitoring_refused">Paused by the system %1$s: Android refused to start the service. Turn it off and on to retry.</string>
-    <string name="settings_monitoring_permission">Notifications are off for this app, so nothing tells you that monitoring runs or that a session needs you. Turn them on in the system settings.</string>
+    <string name="settings_monitoring_permission">Notifications are off for this app, so a session that needs you stays quiet and monitoring shows no sign.</string>
     <string name="settings_monitoring_permission_open">Open settings</string>
     <string name="settings_notifications_title">Notifications</string>
     <string name="settings_notifications_description">Choose per kind of wait whether the phone rings. The app posts nothing while notifications are off.</string>
