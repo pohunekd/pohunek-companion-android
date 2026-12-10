@@ -14,10 +14,17 @@ import dev.pohunek.companion.protocol.listAllPages
 import dev.pohunek.companion.protocol.sessionListWalk
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlin.time.Duration
 
 /** An open event subscription; [events] ends with a [dev.pohunek.companion.protocol.ProtocolClientException] and is collected once. */
 interface EventStream : AutoCloseable {
     val events: Flow<DaemonEvent>
+
+    /**
+     * The interval the daemon was asked to send a `heartbeat` at, or null when the host does not advertise `subscribe_heartbeat` (or the
+     * client asked for none), so nothing arrives on this stream unless a session changes.
+     */
+    val heartbeat: Duration? get() = null
 }
 
 /**
@@ -45,11 +52,15 @@ class TcpHostTransport(
     private val ioDispatcher: CoroutineDispatcher,
     private val notificationPageSize: Int,
     private val listPaging: ListPaging,
+    /** The heartbeat asked of a host that advertises one; the host's own range clamps it. */
+    private val subscribeHeartbeat: Duration,
 ) : HostTransport {
     override suspend fun subscribe(): EventStream {
-        val subscription = PohunekSubscription.open(route, config, ioDispatcher)
+        val subscription = PohunekSubscription.open(route, config, ioDispatcher, subscribeHeartbeat)
         return object : EventStream {
             override val events: Flow<DaemonEvent> get() = subscription.events
+
+            override val heartbeat: Duration? get() = subscription.heartbeat
 
             override fun close() = subscription.close()
         }

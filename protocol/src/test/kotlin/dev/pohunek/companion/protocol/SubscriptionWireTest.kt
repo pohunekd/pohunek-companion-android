@@ -14,6 +14,21 @@ class SubscriptionWireTest {
     }
 
     @Test
+    fun `subscribe request carries heartbeat_ms when one is asked for`() {
+        assertEquals(
+            """{"v":{"minimum":5,"maximum":5},"id":"android-subscribe","method":"subscribe","params":{"heartbeat_ms":10000}}""",
+            Requests.subscribe("android-subscribe", heartbeatMs = 10_000).toLine(),
+        )
+    }
+
+    @Test
+    fun `host inspect flags without subscribe heartbeat leave the interval null`() {
+        val flags = Wire.json.decodeFromString(HostFeatureFlags.serializer(), """{"session_attention_isolation_supported":true}""")
+        assertEquals(true, flags.sessionAttentionIsolationSupported)
+        assertNull(flags.subscribeHeartbeat)
+    }
+
+    @Test
     fun `lines that share a read with the acknowledgement stay queued in order`() {
         val queue = LineQueue()
         val chunk = (

@@ -33,11 +33,12 @@ Captured as received (keys sorted, pretty-printed):
   `session-set-metadata-response.json`, `session-set-metadata-clear-response.json`: the `ok` results the isolated daemon answered (a session with no other metadata, so the second has none; ids and
   timestamps are the synthetic ones of the run, working directories rewritten to `/work/...`, request ids to `req-1` and `req-2`).
 - `session-resume-request.jsonl`: the bare-id request line of the client's encoder (session id rewritten to `s-1`); the isolated daemon parsed it and answered with `session-resume-not-resumable-error.json`, the `runtime/agent_not_resumable` refusal of a stopped `shell` session. No session of the isolated daemon is resumable (none has a native session), so a successful `session.resume` result is not captured; its `{session}` body is the shape of `session.rename`.
-- `project-list-response.json`, `host-inspect-response.json`, `session-new-response.json`, `session-new-project-not-found-error.json`: the responses of
-  the `--showcase` daemon to `project.list` (params `{}`), `host.inspect` and `session.new` (a `claude` session in the `pohunek` project with a name and
+- `project-list-response.json`, `session-new-response.json`, `session-new-project-not-found-error.json`: the responses of the `--showcase` daemon to `project.list` (params `{}`), `session.new` (a `claude` session in the `pohunek` project with a name and
   an initial prompt, which the daemon applied) and to a `session.new` naming an unknown project (request ids rewritten to `req-1`, working directories to
   `/work/...`). `project-list-request.jsonl`, `host-inspect-request.jsonl` and `session-new-request.jsonl` are the request lines of the client's encoder that
   the daemon answered. The daemon does not answer while the client has closed its write side, so hold the input open (`(printf ...; sleep 10) | socat - TCP:...`).
+- `host-inspect-response.json`: `host.inspect` from the isolated `pohunekd` 0.46.0, the tag the app pins, captured the same way as the `--showcase` responses
+  above, so it carries the flags that daemon added (`subscribe_heartbeat`, whose `{min_ms, max_ms}` the app now reads before subscribing).
 - `host-discover-netbird-cli-missing-response.json`: the `discovery/netbird_cli_missing` envelope (code and class as documented in
   `docs/public-api.md`; the `msg` and `recover` text were captured from 0.35.2). The isolated 0.41 daemon answers `host.discover` with an empty
   list, so this file is kept with `"v":5` and not recaptured.
@@ -60,8 +61,8 @@ Captured as received (keys sorted, pretty-printed):
   `/data/worktrees/...`; `project-actions-request.jsonl`, `project-action-request.jsonl` and `session-new-branch-request.jsonl` are the
   request lines of the client's encoder that the daemon answered.
 
-- `heartbeat.json`: one `heartbeat` event of a `subscribe` that asked for `heartbeat_ms: 1000` on the isolated `pohunekd` 0.46.0; the
-  client asks for no heartbeat, so this is a shape the app decodes without ever subscribing to it.
+- `heartbeat.json`: one `heartbeat` event of a `subscribe` that asked for `heartbeat_ms: 1000` on the isolated `pohunekd` 0.46.0. The
+  app asks for the same event itself on a host that advertises `subscribe_heartbeat` (see `host-inspect-response.json`).
 
 Built from captured payloads, because the isolated daemon cannot be made to
 emit them (`--dev-subprocess` has no agent with a native session, and the

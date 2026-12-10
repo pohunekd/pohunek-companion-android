@@ -7,11 +7,13 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.ClosedByInterruptException
 import java.nio.channels.SocketChannel
+import kotlin.time.Duration
 
 @Serializable
 private data class SubscribeResult(val subscribed: Boolean)
@@ -40,7 +42,15 @@ class PohunekSubscription private constructor(
 ) : AutoCloseable {
     private val lines = LineQueue()
     private val readBuffer = ByteBuffer.allocate(READ_BUFFER_BYTES)
+    private val decoder = ResponseDecoder()
     private var collected = false
+
+    /**
+     * The interval the daemon was asked to send a `heartbeat` at, or null when it does not advertise the capability (or the caller
+     * asked for none). Set before [open] returns, so the live loop can tell which liveness signal this subscription carries.
+     */
+    var heartbeat: Duration? = null
+        private set
 
     /**
      * Decoded events in arrival order. The flow never completes normally: an end of stream, a read failure, a framing error or an
@@ -61,8 +71,23 @@ class PohunekSubscription private constructor(
         }
     }
 
+    /**
+     * Asks the daemon whether it advertises a heartbeat range and subscribes with [heartbeatMs] inside it. Both exchanges run on this
+     * connection before it turns into the event stream, so a host's range is read once per connection and no second connection is
+     * opened. A host without the capability is subscribed without a heartbeat.
+     */
+    private suspend fun negotiateHeartbeat(interval: Duration) {
+        val flags = request(Requests.hostInspectFlags(INSPECT_REQUEST_ID), HostFeatureFlags.serializer())
+        heartbeat = flags.heartbeatToRequest(interval)
+    }
+
     private suspend fun acknowledge() {
-        val request = Requests.subscribe(REQUEST_ID)
+        val result = request(Requests.subscribe(REQUEST_ID, heartbeat?.inWholeMilliseconds), SubscribeResult.serializer())
+        if (!result.subscribed) throw ProtocolClientException.MalformedResponse("the daemon did not confirm the subscription")
+    }
+
+    /** Writes [request] and returns its decoded `ok` payload; the response is read on the same blocking channel as the events. */
+    private suspend fun <T> request(request: Request, serializer: KSerializer<T>): T {
         val line = LineFramer.encode(request.toLine())
         val response = withTimeoutOrNull(config.requestTimeout) {
             runInterruptible(ioDispatcher) {
@@ -70,8 +95,7 @@ class PohunekSubscription private constructor(
                 nextLine()
             }
         } ?: throw ProtocolClientException.RequestTimeout(config.requestTimeout.inWholeMilliseconds)
-        val result = ResponseDecoder().decode(response, REQUEST_ID).decodeResult(SubscribeResult.serializer())
-        if (!result.subscribed) throw ProtocolClientException.MalformedResponse("the daemon did not confirm the subscription")
+        return decoder.decode(response, request.id).decodeResult(serializer)
     }
 
     private fun write(line: ByteArray) {
@@ -110,13 +134,23 @@ class PohunekSubscription private constructor(
 
     companion object {
         private const val REQUEST_ID = "android-subscribe"
+        private const val INSPECT_REQUEST_ID = "android-subscribe-inspect"
         private const val READ_BUFFER_BYTES = 8192
 
-        /** Connects to [route] and subscribes; closes the connection when the daemon does not confirm. */
-        suspend fun open(route: HostRoute, config: ClientConfig, ioDispatcher: CoroutineDispatcher): PohunekSubscription {
+        /**
+         * Connects to [route] and subscribes, asking for a `heartbeat` every [heartbeat] on a host that advertises the capability; closes
+         * the connection when the daemon does not confirm.
+         */
+        suspend fun open(
+            route: HostRoute,
+            config: ClientConfig,
+            ioDispatcher: CoroutineDispatcher,
+            heartbeat: Duration,
+        ): PohunekSubscription {
             val subscription = PohunekSubscription(PohunekConnection.openChannel(route, config, ioDispatcher), config, ioDispatcher)
             var acknowledged = false
             try {
+                subscription.negotiateHeartbeat(heartbeat)
                 subscription.acknowledge()
                 acknowledged = true
             } finally {

@@ -121,7 +121,7 @@ sealed interface DaemonEvent {
         override val name: String get() = EventNames.SUBSCRIPTION_LAGGED
     }
 
-    /** The stream was quiet for the `heartbeat_ms` the subscriber asked for; this client asks for none, so it never sees one. */
+    /** The stream was quiet for the `heartbeat_ms` the subscriber asked for; every forwarded event, a heartbeat included, restarts the quiet interval. */
     data object Heartbeat : DaemonEvent {
         override val name: String get() = EventNames.HEARTBEAT
     }

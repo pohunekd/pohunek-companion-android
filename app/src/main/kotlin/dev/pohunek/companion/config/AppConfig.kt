@@ -108,6 +108,7 @@ class AppConfig private constructor(
                         failures = value(Tunable.LIVENESS_FAILURES).toInt(),
                         retry = value(Tunable.LIVENESS_RETRY_MS).milliseconds,
                     ),
+                    subscribeHeartbeat = value(Tunable.SUBSCRIBE_HEARTBEAT_MS).milliseconds,
                     idleThreshold = value(Tunable.IDLE_THRESHOLD_SECS).seconds,
                     notificationPageSize = value(Tunable.NOTIFICATION_PAGE_SIZE).toInt(),
                     listPaging = ListPaging(

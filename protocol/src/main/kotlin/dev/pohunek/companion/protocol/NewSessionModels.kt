@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /** One entry of `project.list`; `id` is the handle `session.new` takes and `label` the display name. Only the fields the app uses are decoded. */
 @Serializable
@@ -93,7 +95,29 @@ data class HostCapabilities(
 @Serializable
 data class HostFeatureFlags(
     @SerialName("session_attention_isolation_supported") val sessionAttentionIsolationSupported: Boolean = false,
+    /** The `heartbeat_ms` range `subscribe` accepts; absent on a daemon that predates the heartbeat. */
+    @SerialName("subscribe_heartbeat") val subscribeHeartbeat: HeartbeatRange? = null,
 )
+
+/** The `{min_ms, max_ms}` range of `heartbeat_ms` a host accepts on `subscribe`; the daemon refuses a value outside it. */
+@Serializable
+data class HeartbeatRange(
+    @SerialName("min_ms") val minMs: Long,
+    @SerialName("max_ms") val maxMs: Long,
+)
+
+/**
+ * The `heartbeat_ms` to put in `subscribe`, given what the caller wants: null when it wants none, when the host does not advertise
+ * `subscribe_heartbeat` (an older daemon, which ignores the params and sends no heartbeat), or when the advertised range cannot be
+ * honoured (below one millisecond or inverted) — a broken range costs the probe path, never the connection. Otherwise [interval] moved
+ * into the host's range, so the daemon never refuses it.
+ */
+fun HostFeatureFlags.heartbeatToRequest(interval: Duration?): Duration? {
+    // A range the daemon could not honour is no capability; asking outside a real one would lose the connection.
+    val range = subscribeHeartbeat?.takeIf { it.minMs >= 1 && it.maxMs >= it.minMs } ?: return null
+    if (interval == null) return null
+    return interval.coerceIn(range.minMs.milliseconds, range.maxMs.milliseconds)
+}
 
 /**
  * One entry of `project.actions`. [provider] stays a string so that a kind a newer daemon adds does not break the list; a template is
