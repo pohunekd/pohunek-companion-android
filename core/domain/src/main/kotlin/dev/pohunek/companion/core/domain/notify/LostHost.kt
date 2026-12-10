@@ -34,7 +34,7 @@ data class LostHostNotice(val route: String, val title: String, val text: String
 
 /** What monitoring does with the notifications about the hosts it cannot reach. */
 sealed interface LostHostAction {
-    /** The host stayed unreachable for longer than the threshold and the owner was not told about this outage yet. */
+    /** The host stayed unreachable for the threshold or longer and the owner was not told about this outage yet. */
     data class Post(val host: MonitoredHost) : LostHostAction
 
     /** The host is reachable again, or is not followed any more: its notification goes. */
@@ -42,7 +42,8 @@ sealed interface LostHostAction {
 }
 
 /**
- * What to post and cancel so that one notification stands for each followed host that monitoring could not reach for longer than
+ * What to post and cancel so that one notification stands for each followed host that monitoring could not reach for the threshold or
+ * longer.
  * [threshold].
  *
  * [told] holds the title the owner was told about for each host in its current outage, including a notification the owner dismissed:

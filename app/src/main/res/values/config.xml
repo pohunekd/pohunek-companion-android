@@ -109,7 +109,7 @@
     <string name="detail_value_max_chars_help">The longest value the session details screen shows before its middle is replaced by an ellipsis. Copying always takes the full value.</string>
 
     <integer name="notification_text_max_chars">120</integer>
-    <string name="notification_text_max_chars_help">The longest text a needs-you notification shows before it is cut with an ellipsis: the session name in the title, and the host and the wait in the text.</string>
+    <string name="notification_text_max_chars_help">The longest text a notification shows before it is cut with an ellipsis: the session or host name in the title, and the host and the wait in the text.</string>
 
     <integer name="notification_page_size">200</integer>
     <string name="notification_page_size_help">How many records are requested per page when the attention notifications are read. The page is halved while the daemon reports it as too large, and a page of one that is still too large fails the read.</string>

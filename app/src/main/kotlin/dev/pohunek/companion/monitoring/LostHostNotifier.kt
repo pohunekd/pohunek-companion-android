@@ -42,13 +42,17 @@ class LostHostNotifier(private val context: Context) {
         route to extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
     }.toMap()
 
-    /** Posts the notification of [notice]; a post for a route already on screen replaces it without a sound. */
-    fun post(notice: LostHostNotice) {
-        if (!MonitoringNotifier.allowed(context)) return
-        try {
+    /** Posts the notification of [notice]; a post for a route already on screen replaces it without a sound. False when it was dropped. */
+    fun post(notice: LostHostNotice): Boolean {
+        // Nothing shows while the owner has the channel off or has not let the app notify, and a post that shows nothing must not count as
+        // one the owner was told about: the next pass after the channel or the permission is on posts what is still down.
+        if (!enabled() || !MonitoringNotifier.allowed(context)) return false
+        return try {
             NotificationManagerCompat.from(context).notify(tag(notice.route), NOTICE_ID, notification(notice))
+            true
         } catch (denied: SecurityException) {
             Log.w(TAG, "cannot show the lost-host notification: ${denied.message}")
+            false
         }
     }
 

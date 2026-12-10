@@ -23,10 +23,10 @@ import kotlinx.coroutines.flow.combine
 import kotlin.time.Duration
 
 /**
- * Keeps one notification on screen for each followed host that background monitoring could not reach for longer than the configured
- * threshold, and removes it when the host is reachable again. Every pass takes the registry's feeds and the configured hosts and applies
+ * Keeps one notification on screen for each followed host that background monitoring could not reach for the configured threshold or
+ * longer, and removes it when the host is reachable again. Every pass takes the registry's feeds and the configured hosts and applies
  * the decision of [lostHostChanges]: one notification per host and outage, none for a host that was never reached since the app started,
- * and nothing at all while the owner has the channel turned off.
+ * and nothing posted while the owner has the channel turned off or the app may not notify.
  *
  * Reachability is the session list's own rule, [link] under the unreachable grace, so a reconnect that the list still shows as connected
  * is no outage; and it is what the live loops of the same service report, so nothing here polls a daemon. A host that stays down
@@ -53,8 +53,6 @@ class LostHostMonitor(
     private fun apply(pass: Pass) {
         // Nothing is decided before the hosts are known: an empty list would cancel the notifications of a process that just started.
         val followed = pass.known?.hosts ?: return
-        // Nothing is posted on a channel the owner turned off; a notification already on screen stays, and comes back with the channel.
-        if (!notifier.enabled()) return
         val config = runtime.current()
         val grace = config.display.unreachableGrace
         val monitored = followed.map { host ->
@@ -64,18 +62,24 @@ class LostHostMonitor(
         val actions = lostHostChanges(monitored, told, config.lostHostThreshold)
         if (actions.isEmpty()) return
         val texts = LostHostTexts(context, config.display.notificationTextMaxChars)
+        val applied = mutableListOf<LostHostAction>()
         for (action in actions) {
             when (action) {
-                is LostHostAction.Post -> notifier.post(texts.notice(action.host))
-                is LostHostAction.Cancel -> notifier.cancel(action.route)
+                // A post the phone dropped, on a channel the owner turned off or without the permission, is not one the owner was told
+                // about: the next pass after either is on posts again, and the log does not claim it.
+                is LostHostAction.Post -> if (notifier.post(texts.notice(action.host))) applied += action
+                is LostHostAction.Cancel -> {
+                    notifier.cancel(action.route)
+                    applied += action
+                }
             }
         }
-        told = lostHostTold(told, actions)
+        told = lostHostTold(told, applied)
         log.debug(
             "lost_host.apply",
             listOf(
-                LogField.number("posted", actions.count { it is LostHostAction.Post }.toLong()),
-                LogField.number("cancelled", actions.count { it is LostHostAction.Cancel }.toLong()),
+                LogField.number("posted", applied.count { it is LostHostAction.Post }.toLong()),
+                LogField.number("cancelled", applied.count { it is LostHostAction.Cancel }.toLong()),
             ),
         )
     }

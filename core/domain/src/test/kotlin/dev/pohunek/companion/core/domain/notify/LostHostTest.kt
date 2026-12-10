@@ -38,6 +38,11 @@ class LostHostTest {
     fun `a host the owner was told about posts nothing while it stays down`() {
         val due = lostFor("a", threshold + 1.minutes)
         assertTrue(lostHostChanges(listOf(due), toldOf(due), threshold).isEmpty())
+
+        // Below the threshold the notification stays too: the owner was told, and the host is not back.
+        val told = toldOf(due)
+        val short = MonitoredHost("a", due.title, HostReach.Unreachable(threshold - 1.seconds))
+        assertTrue(lostHostChanges(listOf(short), told, threshold).isEmpty())
     }
 
     @Test

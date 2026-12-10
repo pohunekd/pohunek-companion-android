@@ -108,7 +108,8 @@ class SessionMonitorService : Service() {
         // A notification for a wait would lie once nothing watches it; the next start reconciles what it finds. The system's pause keeps
         // them, marked as possibly out of date, because the app may not be opened again for hours.
         if (!timedOut) needsYouNotifier.clear()
-        // Nothing watches the hosts once monitoring stops, so a notification about one would lie; the next start posts what still holds.
+        // Nothing watches the hosts once monitoring stops, so a notification about one would lie. The system's pause clears them too: a host
+        // can recover unobserved while the service waits for the next day, and the next start posts what still holds.
         lostHostNotifier.clear()
         super.onDestroy()
     }
