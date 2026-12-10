@@ -75,6 +75,8 @@ class LostHostMonitor(
             }
         }
         told = lostHostTold(told, applied)
+        // One line per pass that changed something: a post the phone drops is reapplied every pass, and logging those would be noise.
+        if (applied.isEmpty()) return
         log.debug(
             "lost_host.apply",
             listOf(

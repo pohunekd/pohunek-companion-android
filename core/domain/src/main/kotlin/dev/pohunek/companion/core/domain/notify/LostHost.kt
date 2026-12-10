@@ -42,9 +42,8 @@ sealed interface LostHostAction {
 }
 
 /**
- * What to post and cancel so that one notification stands for each followed host that monitoring could not reach for the threshold or
+ * What to post and cancel so that one notification stands for each followed host that monitoring could not reach for [threshold] or
  * longer.
- * [threshold].
  *
  * [told] holds the title the owner was told about for each host in its current outage, including a notification the owner dismissed:
  * nothing is posted for it again, but a host the session list now calls something else is posted once more, replacing the same
