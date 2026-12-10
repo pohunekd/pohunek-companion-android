@@ -27,9 +27,9 @@ import kotlinx.coroutines.launch
  * turns off, the demo starts or the configuration stops being accepted. A start is only made while the app is visible, so no
  * background-start exemption is needed.
  *
- * Android ends a `dataSync` foreground service at its daily time limit and refills the limit when the app comes to the foreground, so a
- * pause the service recorded ends as soon as the app is visible again: the pause is cleared and the service started, which is what
- * opening the app after the limit did.
+ * Android ends a `dataSync` foreground service at its daily time limit and refills the limit when the app comes to the foreground, so
+ * when the app is visible again the service is started again, which is what opening the app after the limit did. The service clears the
+ * pause and its notification once it runs, so a start the system still refuses leaves both in place and nothing claims monitoring works.
  *
  * A start the system refuses records a pause and keeps the switch on, because the switch is the owner's intent; Settings then shows
  * monitoring as paused by the system with the reason. The refusal is only retried once the app was hidden and visible again, so a start
@@ -68,14 +68,9 @@ class MonitoringServiceController(
                         notifier.clearPaused()
                         stopService()
                     }
-                    // Visible: the system refilled the limit, so the pause is over and the service starts again. A start the system
-                    // refuses records the pause in refused(), and the unchanged inputs keep it from being retried until the app is
-                    // hidden and visible again.
-                    appVisible -> {
-                        run.resume()
-                        notifier.clearPaused()
-                        startService()
-                    }
+                    // Visible: the system refilled the limit, so a start is allowed again. The service clears the pause itself once it
+                    // runs, so a start the system still refuses keeps the pause and Settings shows why nothing is monitored.
+                    appVisible -> startService()
                     // Monitoring stays on with the app hidden: the running service keeps the live loops alive.
                     else -> Unit
                 }
@@ -83,10 +78,10 @@ class MonitoringServiceController(
         }
     }
 
-    /** Records a start the system refused, [reason] naming it, as a pause: the switch stays on and Settings says the system paused it. */
+    /** Records a start the system refused, [reason] naming it: the switch stays on and Settings says the system paused monitoring. */
     fun refused(reason: String) {
         log.warn("monitoring.start_refused", listOf(LogField.errorCode(reason)))
-        run.pause(MonitoringPauseReason.START_REFUSED)
+        run.refusedStart()
     }
 
     private fun startService() {

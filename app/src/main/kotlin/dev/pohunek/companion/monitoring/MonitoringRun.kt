@@ -37,7 +37,15 @@ class MonitoringRun(private val clock: Clock) {
         return true
     }
 
-    /** Clears the pause: the app is visible again, which resets the system's limit, or the service runs again. */
+    /**
+     * Records a start the system refused. It replaces the reason of a pause an earlier limit left, so Settings names what keeps
+     * monitoring from running now, and the switch staying on with no service is never shown as running.
+     */
+    fun refusedStart() {
+        state.value = MonitoringPause(MonitoringPauseReason.START_REFUSED, clock.instant())
+    }
+
+    /** Clears the pause: the service runs, so the system no longer holds monitoring, or nothing wants it running at all. */
     fun resume() {
         state.value = null
     }
