@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -95,29 +96,35 @@ private fun SettingsContent(
             )
         },
     ) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxWidth().testTag("Settings.list"), verticalArrangement = Arrangement.spacedBy(spacing.md)) {
-            item { Outcome(state.outcome) }
-            item {
-                Row(Modifier.padding(horizontal = spacing.gutter), horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                    OutlinedButton(onClick = {
-                        onEvent(SettingsEvent.ResetAll)
-                    }, enabled = state.anyOverride && !state.saving, modifier = Modifier.testTag("Settings.resetAll")) {
-                        Text(stringResource(R.string.settings_reset_all))
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            // Outside the list, so a save from a row below the fold still reports its outcome on screen.
+            Outcome(state.outcome)
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f).testTag("Settings.list"),
+                verticalArrangement = Arrangement.spacedBy(spacing.md),
+            ) {
+                item {
+                    Row(Modifier.padding(horizontal = spacing.gutter), horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                        OutlinedButton(onClick = {
+                            onEvent(SettingsEvent.ResetAll)
+                        }, enabled = state.anyOverride && !state.saving, modifier = Modifier.testTag("Settings.resetAll")) {
+                            Text(stringResource(R.string.settings_reset_all))
+                        }
                     }
                 }
-            }
-            item { MonitoringSection(state, onEvent) }
-            item { LogsSection(state, onEvent) }
-            items(state.items, key = { it.tunable.key }) { item ->
-                TunableRow(item, state.saving, onEvent)
-                HorizontalDivider()
-            }
-            item {
-                Text(
-                    stringResource(R.string.settings_about),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAbout).padding(spacing.gutter).testTag("Settings.about"),
-                )
+                item { MonitoringSection(state, onEvent) }
+                item { LogsSection(state, onEvent) }
+                items(state.items, key = { it.tunable.key }) { item ->
+                    TunableRow(item, state.saving, onEvent)
+                    HorizontalDivider()
+                }
+                item {
+                    Text(
+                        stringResource(R.string.settings_about),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAbout).padding(spacing.gutter).testTag("Settings.about"),
+                    )
+                }
             }
         }
     }
