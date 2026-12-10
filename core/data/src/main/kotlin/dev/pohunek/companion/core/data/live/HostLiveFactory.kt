@@ -1,11 +1,13 @@
 package dev.pohunek.companion.core.data.live
 
+import dev.pohunek.companion.core.domain.live.LiveMode
 import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.protocol.HostRoute
 import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
 
-/** Creates the live loop of a host; the configuration is read when a loop is created, so a new loop uses the current one. */
+/** Creates the live loop of a host; the configuration is read when a loop is created, so a new loop uses the current one, with the
+ * intervals of the [LiveMode] it runs in. */
 class HostLiveFactory(
     private val live: () -> LiveConfig,
     private val timeSource: TimeSource.WithComparableMarks,
@@ -19,8 +21,8 @@ class HostLiveFactory(
     /** The state a route's loops share; the registry keeps it for as long as the route is followed. */
     fun createState(route: HostRoute): LiveState = LiveState(route, timeSource, live().idleThreshold)
 
-    fun create(route: HostRoute, state: LiveState): HostLive {
-        val config = live()
+    fun create(route: HostRoute, state: LiveState, mode: LiveMode): HostLive {
+        val config = live().forMode(mode)
         return HostLive(route, transport(route, config), config, timeSource, log, state)
     }
 }

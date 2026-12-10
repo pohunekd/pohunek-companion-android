@@ -5,7 +5,8 @@ import dev.pohunek.companion.NetworkMonitor
 import dev.pohunek.companion.config.ConfigState
 import dev.pohunek.companion.config.RuntimeConfig
 import dev.pohunek.companion.core.data.hosts.KnownHosts
-import dev.pohunek.companion.core.domain.live.liveLoopsRun
+import dev.pohunek.companion.core.domain.live.LiveMode
+import dev.pohunek.companion.core.domain.live.liveLoopsMode
 import dev.pohunek.companion.demo.DemoMode
 import dev.pohunek.companion.monitoring.MonitoringPause
 import kotlinx.coroutines.CoroutineDispatcher
@@ -50,18 +51,19 @@ class LiveLoops(
             val accepted = runtime.state.map { it is ConfigState.Valid }
             combine(visible, monitoringOn, accepted, demo.active, pause) { appVisible, monitoring, configAccepted, inDemo, paused ->
                 // A pause the system put monitoring in keeps nothing alive: it would only hold sockets open until the process is gone.
-                liveLoopsRun(appVisible && !inDemo, monitoring && !inDemo && paused == null, configAccepted)
-            }.distinctUntilChanged().collectLatest { run -> if (run) runLoops() }
+                liveLoopsMode(appVisible && !inDemo, monitoring && !inDemo && paused == null, configAccepted)
+            }.distinctUntilChanged().collectLatest { mode -> if (mode != null) runLoops(mode) }
         }
     }
 
     /**
-     * Runs until the rule stops holding; returning starts the loops again, so every start reconnects and re-seeds at once. The hosts
-     * file is read here, not by a screen: a process the system restarted for the monitoring service has no screen to read it.
+     * Runs until the rule stops holding or the mode changes; returning starts the loops again, so every start reconnects and re-seeds at
+     * once with the intervals of [mode]. The hosts file is read here, not by a screen: a process the system restarted for the monitoring
+     * service has no screen to read it.
      */
-    private suspend fun runLoops(): Unit = coroutineScope {
+    private suspend fun runLoops(mode: LiveMode): Unit = coroutineScope {
         hosts.load()
         launch { network.run() }
-        hosts.run()
+        hosts.run(mode)
     }
 }

@@ -4,6 +4,7 @@ import androidx.lifecycle.Lifecycle
 import dev.pohunek.companion.config.ConfigState
 import dev.pohunek.companion.config.RuntimeConfig
 import dev.pohunek.companion.core.data.hosts.KnownHosts
+import dev.pohunek.companion.core.domain.live.LiveMode
 import dev.pohunek.companion.core.domain.live.demoLoopsRun
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +49,6 @@ class DemoLoops(
     /** Runs until the rule stops holding; returning starts the loops again, so every start seeds the list at once. */
     private suspend fun runLoops() {
         hosts.load()
-        hosts.run()
+        hosts.run(LiveMode.Foreground)
     }
 }
