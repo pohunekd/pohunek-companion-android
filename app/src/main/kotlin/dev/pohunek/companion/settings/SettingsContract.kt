@@ -2,6 +2,7 @@ package dev.pohunek.companion.settings
 
 import android.net.Uri
 import dev.pohunek.companion.core.domain.config.Tunable
+import dev.pohunek.companion.monitoring.MonitoringPause
 
 /** One tunable in the form: [text] is what is entered, [saved] the value in force, [error] why the entered text is refused. */
 data class TunableItem(
@@ -27,6 +28,11 @@ data class MonitoringState(
     val shown: Boolean = false,
     val on: Boolean = false,
     val enabled: Boolean = false,
+    /**
+     * How the system paused monitoring although the switch is on, or null while it did not; the switch stays on, because it is the
+     * owner's intent, and the section says why nothing is monitored and how to resume it.
+     */
+    val pause: MonitoringPause? = null,
     /** Why the last change of the switch could not be stored, when it could not. */
     val problem: String? = null,
 )

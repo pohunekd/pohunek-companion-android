@@ -73,6 +73,36 @@ class MonitoringNotifier(private val context: Context) {
         .addAction(R.drawable.ic_close, context.getString(R.string.monitoring_notification_stop), stop())
         .build()
 
+    /**
+     * Posts the reason monitoring stopped: Android ended the service at its daily time limit. The service notifies once per pause, and
+     * the notification stays until monitoring runs again, so the owner learns why nothing watches the sessions any more.
+     */
+    fun showPaused() {
+        if (!allowed(context)) return
+        try {
+            NotificationManagerCompat.from(context).notify(PAUSED_NOTIFICATION_ID, pausedNotification())
+        } catch (denied: SecurityException) {
+            Log.w(TAG, "cannot show the monitoring paused notification: ${denied.message}")
+        }
+    }
+
+    /** Removes the pause: monitoring runs again, so the notification would lie. */
+    fun clearPaused() {
+        NotificationManagerCompat.from(context).cancel(PAUSED_NOTIFICATION_ID)
+    }
+
+    /** The notification that says the system paused monitoring and how to resume it; it is not ongoing, so the owner may dismiss it. */
+    private fun pausedNotification(): Notification = NotificationCompat.Builder(context, CHANNEL)
+        .setSmallIcon(R.drawable.ic_monitoring)
+        .setContentTitle(context.getString(R.string.monitoring_paused_title))
+        .setContentText(context.getString(R.string.monitoring_paused_text))
+        .setAutoCancel(true)
+        .setShowWhen(false)
+        .setCategory(NotificationCompat.CATEGORY_SERVICE)
+        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .setContentIntent(open())
+        .build()
+
     /** The sessions that wait for the owner come first: the title counts them, and the host lines stay in the text. */
     private fun title(summary: MonitoringSummary): String = if (summary.waiting > 0) {
         context.resources.getQuantityString(R.plurals.needs_you_notification_summary_title, summary.waiting, summary.waiting)
@@ -101,6 +131,9 @@ class MonitoringNotifier(private val context: Context) {
     companion object {
         /** The one notification the app posts: it shows whether monitoring runs. */
         const val NOTIFICATION_ID: Int = 1
+
+        /** The notification that says the system paused monitoring; it is never the service's own. */
+        private const val PAUSED_NOTIFICATION_ID: Int = 4
 
         /** True while the app may post notifications: Android 13 and later gate even a foreground service's notification on it. */
         fun allowed(context: Context): Boolean =

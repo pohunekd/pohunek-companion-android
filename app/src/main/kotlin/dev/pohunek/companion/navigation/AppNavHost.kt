@@ -136,7 +136,7 @@ private fun settingsViewModel(runtime: RuntimeConfig): SettingsViewModel {
     val koin = remember { KoinPlatform.getKoin() }
     return viewModel(
         factory = viewModelFactory {
-            initializer { SettingsViewModel(runtime, koin.get(), koin.get(), koin.get(), koin.get(), koin.get(), koin.get()) }
+            initializer { SettingsViewModel(runtime, koin.get(), koin.get(), koin.get(), koin.get(), koin.get(), koin.get(), koin.get()) }
         },
     )
 }

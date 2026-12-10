@@ -131,12 +131,25 @@ a Pohunek release changes the protocol version, and the toolchain image and
   notification is on a low-importance channel without sound and says how many
   hosts are monitored and how many are reachable, or that no host is reachable while the overlay is
   down; its Stop action turns the switch off. Android 14 and later let the owner swipe the
-  notification away, and the service keeps running. A start the system refuses is logged, turns the
-  switch off and never crashes the app; a missing notification permission does not stop the service,
+  notification away, and the service keeps running. A start the system refuses is logged and
+  recorded as a pause, with the switch left on because it is the owner's intent and with the reason shown in
+  Settings as paused by the system; it is retried once the app was hidden and visible again, so a refusal
+  cannot loop, and it never crashes the app. A missing notification permission does not stop the service,
   because the platform only hides its notifications. A process the system kills ends the service
   without a callback: the reason is read from `ApplicationExitInfo`
-  at the next start (`monitoring.exit_reason`), and the service starts again from the switch. The
-  daily `dataSync` time limit is not handled yet (#356).
+  at the next start (`monitoring.exit_reason`), and the service starts again from the switch. Android 15
+  ends a `dataSync` service at its daily time limit (six hours in twenty-four) and
+  calls `Service.onTimeout`: the service then records the pause (`MonitoringRun`, process-wide), stops the
+  live loops so their sockets close instead of being cut off, marks the needs-you notifications as
+  possibly out of date, posts one notification that says monitoring is paused and how to resume it, and
+  calls `stopSelf` inside the seconds the platform allows, so the app is not killed for not stopping. A
+  paused monitoring shows in Settings as paused by the system with the time it happened and why, while the switch
+  stays on, because that is the owner's intent. Opening the app refills the limit, so the visible app starts the
+  service again; the service clears the pause and drops the paused notification when it runs, so a start the
+  system still refuses keeps both and the pause is never claimed resolved while nothing monitors. Turning the
+  switch off (or the demo starting, or the configuration becoming invalid) clears the pause with the
+  notification, so no state outlives what it describes. The limit is the system's and nothing of it survives
+  the process.
 - Needs-you notifications: while the service runs, each session the Needs-you section holds has one
   notification on its own high-importance channel (sound and vibration from the channel), in one group
   whose summary counts the waits; the title of the service notification counts them as well. The

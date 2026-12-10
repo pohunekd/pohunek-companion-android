@@ -9,7 +9,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import dev.pohunek.companion.config.ConfigState
 import dev.pohunek.companion.config.RuntimeConfig
-import dev.pohunek.companion.core.data.settings.MonitoringStoreException
 import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogField
 import dev.pohunek.companion.core.domain.log.warn
@@ -18,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -27,22 +27,30 @@ import kotlinx.coroutines.launch
  * turns off, the demo starts or the configuration stops being accepted. A start is only made while the app is visible, so no
  * background-start exemption is needed.
  *
- * A refused start turns the switch off, so every screen shows monitoring as not running: it is logged, never thrown. A missing
- * notification permission does not stop the service: the platform only hides its notifications, and Settings says they are off.
+ * Android ends a `dataSync` foreground service at its daily time limit and refills the limit when the app comes to the foreground, so
+ * when the app is visible again the service is started again, which is what opening the app after the limit did. The service clears the
+ * pause and its notification once it runs, so a start the system still refuses leaves both in place and nothing claims monitoring works.
+ *
+ * A start the system refuses records a pause and keeps the switch on, because the switch is the owner's intent; Settings then shows
+ * monitoring as paused by the system with the reason. The refusal is only retried once the app was hidden and visible again, so a start
+ * the system refuses right away cannot loop. The refusal is logged, never thrown. A missing notification permission does not stop the
+ * service: the platform only hides its notifications, and Settings says they are off.
  */
 class MonitoringServiceController(
     private val context: Context,
     private val monitoring: MonitoringSetting,
+    private val run: MonitoringRun,
     private val demo: DemoMode,
     private val runtime: RuntimeConfig,
     private val lifecycle: Lifecycle,
     private val log: AppLog,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val notifier by lazy { MonitoringNotifier(context) }
 
     private var started = false
 
-    /** Starts following the switch, the demo and the app's visibility. Calling it again does nothing. */
+    /** Starts following the switch, the demo, the app's visibility and the system's pause. Calling it again does nothing. */
     fun start() {
         if (started) return
         started = true
@@ -50,26 +58,30 @@ class MonitoringServiceController(
         val accepted = runtime.state.map { it is ConfigState.Valid }
         scope.launch {
             combine(monitoring.on, demo.active, visible, accepted) { on, inDemo, appVisible, configAccepted ->
-                Start(on && !inDemo && configAccepted, appVisible)
-            }.collect { (want, appVisible) ->
+                Start(wanted = on && !inDemo && configAccepted, appVisible = appVisible)
+            }.distinctUntilChanged().collect { (want, appVisible) ->
                 when {
-                    !want -> stopService()
+                    // Nothing wants monitoring: the switch is off, the demo runs or no configuration is accepted. A pause the system
+                    // recorded would only leave a line in Settings nothing acts on, so it goes with the notification.
+                    !want -> {
+                        run.resume()
+                        notifier.clearPaused()
+                        stopService()
+                    }
+                    // Visible: the system refilled the limit, so a start is allowed again. The service clears the pause itself once it
+                    // runs, so a start the system still refuses keeps the pause and Settings shows why nothing is monitored.
                     appVisible -> startService()
+                    // Monitoring stays on with the app hidden: the running service keeps the live loops alive.
+                    else -> Unit
                 }
             }
         }
     }
 
-    /** Records a start the system refused, [reason] naming it, and turns the switch off; the switch then stops the service. */
+    /** Records a start the system refused, [reason] naming it: the switch stays on and Settings says the system paused monitoring. */
     fun refused(reason: String) {
         log.warn("monitoring.start_refused", listOf(LogField.errorCode(reason)))
-        scope.launch {
-            try {
-                monitoring.set(false)
-            } catch (failure: MonitoringStoreException) {
-                Log.w(TAG, "cannot store the monitoring switch: ${failure.message}")
-            }
-        }
+        run.refusedStart()
     }
 
     private fun startService() {

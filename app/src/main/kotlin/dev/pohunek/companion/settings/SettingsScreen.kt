@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -49,6 +50,7 @@ import dev.pohunek.companion.core.domain.config.TunableUnit
 import dev.pohunek.companion.core.mvi.CollectEffect
 import dev.pohunek.companion.core.ui.theme.PohunekTheme
 import dev.pohunek.companion.monitoring.MonitoringNotifier
+import dev.pohunek.companion.monitoring.MonitoringPauseReason
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onOpenAbout: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -156,6 +158,21 @@ private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> 
                 },
                 enabled = state.monitoring.enabled,
                 modifier = Modifier.testTag("Settings.monitoring"),
+            )
+        }
+        state.monitoring.pause?.let { pause ->
+            val line = when (pause.reason) {
+                MonitoringPauseReason.DAILY_LIMIT -> R.string.settings_monitoring_paused
+                MonitoringPauseReason.START_REFUSED -> R.string.settings_monitoring_refused
+            }
+            Text(
+                stringResource(
+                    line,
+                    DateUtils.getRelativeTimeSpanString(pause.at.toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("Settings.monitoringPaused"),
             )
         }
         if (!state.monitoring.enabled) {

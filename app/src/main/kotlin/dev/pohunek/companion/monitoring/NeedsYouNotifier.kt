@@ -75,6 +75,20 @@ class NeedsYouNotifier(private val context: Context) {
         return true
     }
 
+    /**
+     * Marks every needs-you notification that is on screen as possibly out of date, which is what they are once the system paused
+     * monitoring: nothing watches the waits until the owner opens the app. The waiting time and the tap stay those of the wait. The
+     * next pass of the monitor re-renders the text, so the mark disappears on its own.
+     */
+    fun markStale() {
+        try {
+            posted().forEach { notice -> show(notice, alert = false, stale = true) }
+        } catch (denied: SecurityException) {
+            // The permission can be revoked between the check and the post; the marks are lost, the pause is not.
+            Log.w(TAG, "cannot mark the needs-you notifications as out of date: ${denied.message}")
+        }
+    }
+
     /** Removes every needs-you notification and the summary, so nothing is left when monitoring stops. */
     fun clear() {
         val manager = NotificationManagerCompat.from(context)
@@ -84,12 +98,12 @@ class NeedsYouNotifier(private val context: Context) {
 
     // The check is [MonitoringNotifier.allowed], which lint does not follow into this method; [apply] catches a SecurityException too.
     @SuppressLint("MissingPermission")
-    private fun show(notice: NeedsYouNotice, alert: Boolean) {
+    private fun show(notice: NeedsYouNotice, alert: Boolean, stale: Boolean = false) {
         if (!MonitoringNotifier.allowed(context)) return
         val manager = NotificationManagerCompat.from(context)
         // The flag below silences a repost of the same tag, so a wait that must alert drops the standing notification first.
         if (alert) manager.cancel(tag(notice.key), NOTICE_ID)
-        manager.notify(tag(notice.key), NOTICE_ID, notification(notice, alert))
+        manager.notify(tag(notice.key), NOTICE_ID, notification(notice, alert, stale))
     }
 
     /** The group summary counts the waiting sessions and stays silent: the per-session notification already alerted. One alone needs no summary. */
@@ -112,8 +126,8 @@ class NeedsYouNotifier(private val context: Context) {
         manager.notify(SUMMARY_TAG, SUMMARY_ID, summary)
     }
 
-    private fun notification(notice: NeedsYouNotice, alert: Boolean): Notification = base(notice.title)
-        .setContentText(notice.text)
+    private fun notification(notice: NeedsYouNotice, alert: Boolean, stale: Boolean): Notification = base(notice.title)
+        .setContentText(if (stale) context.getString(R.string.needs_you_notification_stale, notice.text) else notice.text)
         // One tap opens this session's terminal; the intent carries its host and id only.
         .setContentIntent(NotificationTap.session(context, notice.key))
         .setGroup(GROUP)

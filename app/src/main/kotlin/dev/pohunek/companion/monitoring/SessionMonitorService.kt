@@ -11,6 +11,9 @@ import androidx.core.app.ServiceCompat
 import dev.pohunek.companion.config.ConfigState
 import dev.pohunek.companion.config.RuntimeConfig
 import dev.pohunek.companion.core.data.live.HostRegistry
+import dev.pohunek.companion.core.domain.log.AppLog
+import dev.pohunek.companion.core.domain.log.LogField
+import dev.pohunek.companion.core.domain.log.warn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,6 +38,9 @@ class SessionMonitorService : Service() {
     private val needsYouNotifier by lazy { koin.get<NeedsYouNotifier>() }
     private var watched: Job? = null
     private var needsYouStarted: Job? = null
+
+    /** True while [onTimeout] stops the service: that stop keeps the needs-you notifications, marked as possibly out of date. */
+    private var timedOut = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -65,13 +71,38 @@ class SessionMonitorService : Service() {
         }
         watch(registry)
         if (needsYouStarted == null) needsYouStarted = scope.launch { needsYou.run() }
+        // The service runs, so the system did not pause monitoring: clear what a sticky start of an older process left behind.
+        koin.get<MonitoringRun>().resume()
+        notifier.clearPaused()
         return START_STICKY
+    }
+
+    /**
+     * Android ends a `dataSync` foreground service at its daily time limit (Android 15) and gives it a few seconds to stop itself;
+     * without this the process is killed with a `RemoteServiceException` and the app looks crashed. The pause is recorded and the owner
+     * told before the stop, and the live loops stop with it, closing the connections cleanly.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.i(TAG, "the system ended background monitoring at its daily time limit (type $fgsType)")
+        try {
+            // Posted once per pause, so a sticky start that reaches the limit again only alerts when it really paused again.
+            if (koin.get<MonitoringRun>().pause(MonitoringPauseReason.DAILY_LIMIT)) notifier.showPaused()
+            koin.get<AppLog>().warn("monitoring.paused", listOf(LogField.errorCode("daily_limit")))
+            // What the owner was told still stands, but nothing watches the waits until the app opens again.
+            needsYouNotifier.markStale()
+        } finally {
+            // Android kills the process with a `RemoteServiceException` when the service outlives the seconds it allows, so the stop
+            // must happen even when telling the owner failed.
+            timedOut = true
+            stopSelf(startId)
+        }
     }
 
     override fun onDestroy() {
         scope.cancel()
-        // A notification for a wait would lie once nothing watches it; the next start reconciles what it finds.
-        needsYouNotifier.clear()
+        // A notification for a wait would lie once nothing watches it; the next start reconciles what it finds. The system's pause keeps
+        // them, marked as possibly out of date, because the app may not be opened again for hours.
+        if (!timedOut) needsYouNotifier.clear()
         super.onDestroy()
     }
 
