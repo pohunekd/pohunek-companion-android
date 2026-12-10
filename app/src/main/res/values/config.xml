@@ -33,6 +33,9 @@
     <integer name="reseed_interval_secs">60</integer>
     <string name="reseed_interval_secs_help">How often the session list is read again from each daemon to correct what the event stream missed.</string>
 
+    <integer name="background_reseed_interval_secs">900</integer>
+    <string name="background_reseed_interval_secs_help">How often the session list is read again from each daemon while the monitoring service runs and the app is not visible. It replaces the re-seed interval above for as long as the app stays in the background, and the list is read once more when you return to it.</string>
+
     <integer name="discover_interval_secs">60</integer>
     <string name="discover_interval_secs_help">How often each connected host is asked for the daemons on its overlay (host discovery); it is also asked when it connects.</string>
 
@@ -54,6 +57,9 @@
     <integer name="liveness_interval_ms">10000</integer>
     <string name="liveness_interval_ms_help">How often a health probe detects a silently dead connection to a daemon. A dead connection is noticed within this, plus the failures needed times the probe timeout, plus the retry waits between them.</string>
 
+    <integer name="background_probe_interval_ms">120000</integer>
+    <string name="background_probe_interval_ms_help">How often a health probe detects a silently dead connection to a daemon that does not send heartbeats while the monitoring service runs and the app is not visible. It replaces the probe interval above for as long as the app stays in the background; a host that advertises subscribe_heartbeat is checked by its heartbeat instead and is never probed.</string>
+
     <integer name="liveness_timeout_ms">5000</integer>
     <string name="liveness_timeout_ms_help">How long one health probe, connecting included, may take before it counts as failed.</string>
 
@@ -65,6 +71,9 @@
 
     <integer name="subscribe_heartbeat_ms">10000</integer>
     <string name="subscribe_heartbeat_ms_help">How often the event stream of a host that advertises subscribe_heartbeat should stay quiet before the daemon sends a heartbeat. A stream that delivers neither a heartbeat nor any other event within this plus the liveness timeout is taken as dead. A host that advertises a range clamps the value to it; a host without the capability is checked by the health probe instead.</string>
+
+    <integer name="background_heartbeat_ms">30000</integer>
+    <string name="background_heartbeat_ms_help">How often the daemon of a host that advertises subscribe_heartbeat sends a heartbeat while the monitoring service runs and the app is not visible. It replaces the heartbeat interval above for as long as the app stays in the background, and the subscription is asked again when you return. A host that advertises a range clamps the value to it.</string>
 
     <integer name="attach_liveness_interval_ms">5000</integer>
     <string name="attach_liveness_interval_ms_help">How often an attached terminal checks that its connection is alive. Applies to the next terminal you open.</string>
