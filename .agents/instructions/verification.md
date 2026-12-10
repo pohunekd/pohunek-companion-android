@@ -171,9 +171,10 @@ scripts/ui-agent pohunek ARGS...
   `config/dev.toml`): the emulator, the daemon and the tooling hold about 300
   tasks, a live synthetic session costs 9 (`session_tasks`), and a slot keeps
   `session_task_headroom` tasks free. `max_live_sessions` is sized against them,
-  and a `pohunek session new` that would leave less than the headroom free is
-  refused with one line naming the budget, before the daemon records a session
-  whose worker it could not spawn (#404).
+  and a `pohunek session new` or `pohunek session resume` (a stopped session
+  started again) that would leave less than the headroom free is refused with one
+  line naming the budget, before the daemon records a session it could not give a
+  worker (#404, #411).
 - **Start.** `start` boots the emulator from a quick-boot snapshot (created once
   per AVD in the `pohunek-companion-android-avd` volume, keyed by system image,
   emulator build, cores, RAM, and screen) in the slot's own copy of that AVD

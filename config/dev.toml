@@ -24,10 +24,11 @@ pids_limit = 4096
 # #371 on a slot with the emulator up: a live synthetic session costs 9 (a
 # `pohunek-session` worker of 8 threads and its `sh` child), and the emulator, the
 # daemon and the tooling hold about 300. `max_live_sessions` is sized against them,
-# and `scripts/ui-agent pohunek session new` refuses a creation that would leave
-# fewer than the headroom free (#404): the daemon records a session before it
-# spawns its worker, so a cgroup without room keeps a session whose runtime never
-# started, and enough of them run the emulator out of tasks with it.
+# and `scripts/ui-agent pohunek session new` and `... session resume` refuse a
+# creation or a re-start that would leave fewer than the headroom free (#404,
+# #411): the daemon records a session before it spawns its worker, so a cgroup
+# without room answers with worker failures (`EAGAIN`) and enough of them run the
+# emulator out of tasks with it.
 session_tasks = 9
 session_task_headroom = 300
 
