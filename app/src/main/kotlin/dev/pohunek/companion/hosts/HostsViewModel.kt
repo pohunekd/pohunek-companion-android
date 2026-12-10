@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 class HostsViewModel(
     private val hosts: HostsRepository,
     private val layouts: LayoutRepository,
-    registry: HostRegistry,
+    private val registry: HostRegistry,
     discovery: HostDiscovery,
     private val demoMode: DemoMode,
 ) : BaseViewModel<HostsScreenState, HostsEvent, HostsEffect>(HostsScreenState()) {
@@ -77,6 +77,7 @@ class HostsViewModel(
                 demoMode.leave()
                 sendEffect(HostsEffect.DemoChanged)
             }
+            HostsEvent.LocalNetworkGranted -> registry.networkAvailable()
         }
     }
 

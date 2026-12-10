@@ -58,6 +58,9 @@ sealed interface HostsEvent {
     data object TryDemo : HostsEvent
 
     data object LeaveDemo : HostsEvent
+
+    /** The owner granted the local network permission: end the reconnect waits early, so the hosts retry now. */
+    data object LocalNetworkGranted : HostsEvent
 }
 
 sealed interface HostsEffect {

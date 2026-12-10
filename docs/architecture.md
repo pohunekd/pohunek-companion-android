@@ -31,6 +31,14 @@ Open folder, iOS (out of scope for now).
 - applicationId `dev.pohunek.companion`.
 - minSdk 33 (Android 13).
 - compileSdk and targetSdk: the latest stable release at M1.
+- Local network permission (Android 17, API 37): the platform drops a socket to an address it counts as local
+  (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, link-local, multicast) unless the app holds
+  `ACCESS_LOCAL_NETWORK`; the drop is enforced whatever the target SDK, so the permission is declared and the
+  Hosts screen asks for it once while it is missing. The check covers every host, because the NetBird overlay
+  address is in `100.64.0.0/10` too. A connect failure while the grant is missing is reported as
+  `local_network_blocked` instead of a bare timeout: the packets never left the phone, so the app names the
+  phone-side cause rather than blaming the host. Below API 37 the permission does not exist and nothing is
+  asked (`LocalNetworkPermission.enforced`).
 
 ## Protocol boundary
 

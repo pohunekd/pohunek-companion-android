@@ -192,7 +192,9 @@
     <string name="host_version_newer">Runs a newer Pohunek (protocol %1$d). Update the app.</string>
     <string name="host_version_unknown">Runs a Pohunek this app cannot talk to (different protocol). Upgrade Pohunek to 0.41 or newer, or update the app.</string>
     <string name="host_state_refused">Connection refused (%1$s): %2$s</string>
-    <string name="host_state_local_network">Android drops this host without the local network permission; allow it for Pohunek Companion in the app's permissions</string>
+    <string name="host_state_local_network">Android drops this host without the local network permission; allow it for Pohunek Companion in the app\'s permissions</string>
+    <string name="hosts_local_network">Android blocks this app from the local network, which covers your LAN and the NetBird overlay, until you allow it.</string>
+    <string name="hosts_local_network_allow">Allow</string>
     <string name="host_state_not_reported">Not reported by discovery</string>
     <string name="hosts_discovered_header">Discovered hosts</string>
     <string name="hosts_discovered_incompatible">Incompatible daemon (protocol %1$d)</string>
