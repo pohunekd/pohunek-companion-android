@@ -2,6 +2,7 @@ package dev.pohunek.companion.core.domain.notify
 
 import dev.pohunek.companion.core.domain.sessions.SessionKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.OffsetDateTime
@@ -12,15 +13,47 @@ class NeedsYouDecisionTest {
         host: String = "a.example:1",
         waiting: String? = "2026-01-01T09:00:00Z",
         title: String = sessionId,
+        channel: NeedsYouChannel? = NeedsYouChannel.Other,
     ) = NeedsYouNotice(
         key = SessionKey(host, sessionId),
         waitingSince = waiting?.let(OffsetDateTime::parse),
         title = title,
         text = "$title on $host needs you",
+        channel = channel,
     )
 
     private val first = notice("one")
     private val second = notice("two")
+
+    @Test
+    fun `a wait whose kind changed moves to the other channel without reposting`() {
+        val permission = notice("one", channel = NeedsYouChannel.Permission)
+        val question = notice("one", channel = NeedsYouChannel.Question)
+        assertEquals(
+            listOf(NeedsYouAction.Move(question, NeedsYouChannel.Permission)),
+            needsYouChanges(listed = listOf(question), posted = listOf(permission)),
+        )
+        // A notification of the old single channel moves too, so the upgrade migrates it silently.
+        assertEquals(
+            listOf(NeedsYouAction.Move(question, null)),
+            needsYouChanges(listed = listOf(question), posted = listOf(permission.copy(channel = null))),
+        )
+    }
+
+    @Test
+    fun `a move alerts only towards a channel that is louder than the one left`() {
+        val loudness = mapOf(NeedsYouChannel.Permission to 4, NeedsYouChannel.Question to 2)
+        val importance: (NeedsYouChannel?) -> Int = { loudness[it] ?: 0 }
+        fun move(from: NeedsYouChannel?, to: NeedsYouChannel) =
+            NeedsYouAction.Move(notice("one", channel = to), from).alertsOnMove(importance)
+
+        // The owner silenced questions, so a question that turns into a permission prompt rings once.
+        assertTrue(move(NeedsYouChannel.Question, NeedsYouChannel.Permission))
+        assertFalse(move(NeedsYouChannel.Permission, NeedsYouChannel.Question))
+        assertFalse(move(NeedsYouChannel.Permission, NeedsYouChannel.Auth))
+        // The migration of the single channel of #353 never rings, whatever the kind channels are set to.
+        assertFalse(move(null, NeedsYouChannel.Permission))
+    }
 
     @Test
     fun `a session entering Needs you posts once`() {

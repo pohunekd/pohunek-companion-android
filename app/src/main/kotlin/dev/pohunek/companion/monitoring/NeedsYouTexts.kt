@@ -3,6 +3,7 @@ package dev.pohunek.companion.monitoring
 import android.content.Context
 import dev.pohunek.companion.R
 import dev.pohunek.companion.core.domain.notify.NeedsYouNotice
+import dev.pohunek.companion.core.domain.notify.needsYouChannel
 import dev.pohunek.companion.core.domain.sessions.HostedSession
 import dev.pohunek.companion.core.domain.sessions.clipDisplay
 import dev.pohunek.companion.core.domain.sessions.sessionDisplayName
@@ -21,5 +22,6 @@ class NeedsYouTexts(private val context: Context, private val maxChars: Int) {
             context.getString(R.string.needs_you_notification_text, session.hostLabel, context.getString(R.string.needs_you_notification_wait)),
             maxChars,
         ),
+        channel = needsYouChannel(session.session),
     )
 }

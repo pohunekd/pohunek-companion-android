@@ -203,9 +203,22 @@ a Pohunek release changes the protocol version, and the toolchain image and
   the text, sanitized and cut to `notification_text_max_chars`. The notification and its group summary
   are public, so the lock screen shows the same content as the shade; Android shows a public notification in full even where the
   device hides sensitive content, so that setting does not redact these, while the system's other lock-screen controls (hiding
-  notifications on the lock screen) still apply. The app adds no setting of its own. Per-kind channels
-  are #355. A tap on one of them opens that session's terminal (#354): the content intent is explicit
-  and immutable and carries only the host
+  notifications on the lock screen) still apply. The app adds no setting of its own for quiet hours or per-host rules.
+  The channels are one per kind of wait (#355), all high importance with sound, in one group "Sessions" and
+  named by kind: permission prompt (which includes every `approval_required` record), question, sign-in and
+  other (unspecified or a kind this build does not know). The kind comes from the session's `blocked_kind`, so
+  the channel follows what the daemon reported while the session is blocked. A wait whose kind changes moves to the
+  new channel silently, since the owner was told about it already, unless the channel it moves to alerts louder
+  than the one it left: a wait that turns into a kind the owner did turn up rings once. The notifications of the single #353 channel
+  move to the kind channels silently on the first pass after the upgrade, and that channel is deleted once no
+  notification of it is left; a per-channel setting the owner made is the only thing the change can lose. The
+  group summary counts waits of several kinds, so it posts on the loudest channel among them: it never alerts, and
+  silencing one kind does not hide the count while a louder kind waits. Settings
+  shows a Notifications entry under the monitoring switch that says whether notifications are allowed and opens
+  the system notification settings, where the channels can be silenced per kind. The separate low-importance
+  channel of the monitoring service itself is unchanged, and the quiet channel for a lost host is #417. A tap on
+  one of the notifications opens that session's terminal
+  (#354): the content intent is explicit and immutable and carries only the host
   route and the session id, never a name or a text; the summary's tap, which stands for several
   sessions, says only that it opens the list. `MainActivity` (`singleTop`) reads the extras of the
   intent it starts or resumes with, and takes them out of it once read, so a recreation of the same
@@ -219,7 +232,8 @@ a Pohunek release changes the protocol version, and the toolchain image and
   that just started reads its hosts and waits for the host's first answer, both bounded, and then
   opens the terminal, which says by itself what is wrong with a host that does not
   answer. Settings asks for the notification permission with the reason shown first; a refusal leaves
-  monitoring on and says that notifications are off, with a link to the system settings.
+  monitoring on, and the Notifications entry then says that notifications are off and opens the system
+  settings.
 - Attach: `session.attach` returns a one-shot `stream_id` (10 s TTL). A second
   TCP connection sends `{"attach":"<id>"}\n` and from then on carries raw PTY
   bytes: the snapshot repaint arrives first, and the bytes are never assumed to

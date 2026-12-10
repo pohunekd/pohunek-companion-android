@@ -2,6 +2,7 @@
 // Repository: https://github.com/pohunekd/pohunek-companion, MIT, Copyright (c) 2026 pohunekd. See THIRD_PARTY_NOTICES.md.
 package dev.pohunek.companion.core.domain.sessions
 
+import dev.pohunek.companion.protocol.NotificationKind
 import dev.pohunek.companion.protocol.NotificationRecord
 import java.time.OffsetDateTime
 
@@ -36,5 +37,15 @@ internal class AttentionSet {
             waiting[sessionId] = listOfNotNull(waiting[sessionId], parseTimestamp(record.createdAt)).minOrNull()
         }
         return waiting
+    }
+
+    /** Per session id with an open record, the kinds of its records; a session without one is absent. */
+    fun kindsBySession(): Map<String, Set<NotificationKind>> {
+        val kinds = HashMap<String, MutableSet<NotificationKind>>()
+        for (record in records.values) {
+            val sessionId = record.sessionId ?: continue
+            kinds.getOrPut(sessionId) { HashSet() } += record.kind
+        }
+        return kinds
     }
 }

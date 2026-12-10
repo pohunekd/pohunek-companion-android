@@ -4,7 +4,6 @@ package dev.pohunek.companion.monitoring
 
 import android.annotation.SuppressLint
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Bundle
@@ -13,7 +12,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.pohunek.companion.R
 import dev.pohunek.companion.core.domain.notify.NeedsYouAction
+import dev.pohunek.companion.core.domain.notify.NeedsYouChannel
 import dev.pohunek.companion.core.domain.notify.NeedsYouNotice
+import dev.pohunek.companion.core.domain.notify.alertsOnMove
 import dev.pohunek.companion.core.domain.sessions.SessionKey
 import java.time.OffsetDateTime
 
@@ -28,12 +29,11 @@ import java.time.OffsetDateTime
  */
 class NeedsYouNotifier(private val context: Context) {
     private val manager: NotificationManager = context.getSystemService(NotificationManager::class.java)
+    private val channels = NeedsYouChannels(context)
 
-    /** Creates the channel. A channel lives as long as the install, so only the first call has an effect. */
-    fun createChannel() {
-        val channel = NotificationChannel(CHANNEL, context.getString(R.string.needs_you_channel_name), NotificationManager.IMPORTANCE_HIGH)
-        channel.description = context.getString(R.string.needs_you_channel_description)
-        manager.createNotificationChannel(channel)
+    /** Creates the channel group and the channel of every kind. A channel lives as long as the install, so only the first call has an effect. */
+    fun createChannels() {
+        channels.create()
     }
 
     /** The needs-you notifications that are on screen now, newest last; what the owner dismissed is not among them. */
@@ -48,26 +48,30 @@ class NeedsYouNotifier(private val context: Context) {
             waitingSince = extras.getString(EXTRA_WAITING_SINCE)?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() },
             title = shown.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
             text = shown.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+            // Null for a notification of the old single channel (or one a newer build posted), which moves it on the next pass.
+            channel = NeedsYouChannel.fromId(shown.notification.channelId),
         )
     }
 
     /**
-     * Applies what the decision returned and keeps the summary in step with it, [waiting] being how many sessions need the owner now.
+     * Applies what the decision returned and keeps the summary in step with it, [waiting] being the sessions that need the owner now.
      * Without the notification permission nothing is shown and nothing throws, and the next pass after it is granted posts the waits:
      * [false] tells the caller that nothing was shown, so nothing counts as told.
      */
-    fun apply(actions: List<NeedsYouAction>, waiting: Int): Boolean {
+    fun apply(actions: List<NeedsYouAction>, waiting: List<NeedsYouNotice>): Boolean {
         if (!MonitoringNotifier.allowed(context)) return false
         try {
             for (action in actions) {
                 when (action) {
-                    is NeedsYouAction.Post -> show(action.notice, alert = true)
+                    is NeedsYouAction.Post -> show(action.notice, alert = true, replace = true)
                     is NeedsYouAction.Update -> show(action.notice, alert = false)
+                    is NeedsYouAction.Move -> show(action.notice, alert = action.alertsOnMove(channels::importance), replace = true)
                     is NeedsYouAction.Restore -> show(action.notice, alert = false)
                     is NeedsYouAction.Cancel -> NotificationManagerCompat.from(context).cancel(tag(action.key), NOTICE_ID)
                 }
             }
             showSummary(waiting)
+            channels.deleteLegacyWhenEmpty()
         } catch (denied: SecurityException) {
             Log.w(TAG, "cannot show the needs-you notifications: ${denied.message}")
             return false
@@ -94,28 +98,33 @@ class NeedsYouNotifier(private val context: Context) {
         val manager = NotificationManagerCompat.from(context)
         posted().forEach { manager.cancel(tag(it.key), NOTICE_ID) }
         manager.cancel(SUMMARY_TAG, SUMMARY_ID)
+        channels.deleteLegacyWhenEmpty()
     }
 
     // The check is [MonitoringNotifier.allowed], which lint does not follow into this method; [apply] catches a SecurityException too.
     @SuppressLint("MissingPermission")
-    private fun show(notice: NeedsYouNotice, alert: Boolean, stale: Boolean = false) {
+    private fun show(notice: NeedsYouNotice, alert: Boolean, stale: Boolean = false, replace: Boolean = false) {
         if (!MonitoringNotifier.allowed(context)) return
         val manager = NotificationManagerCompat.from(context)
-        // The flag below silences a repost of the same tag, so a wait that must alert drops the standing notification first.
-        if (alert) manager.cancel(tag(notice.key), NOTICE_ID)
+        // The flag below silences a repost of the same tag, so a wait that must alert and a move to another channel drop the standing
+        // notification first.
+        if (alert || replace) manager.cancel(tag(notice.key), NOTICE_ID)
         manager.notify(tag(notice.key), NOTICE_ID, notification(notice, alert, stale))
     }
 
     /** The group summary counts the waiting sessions and stays silent: the per-session notification already alerted. One alone needs no summary. */
     @SuppressLint("MissingPermission")
-    private fun showSummary(waiting: Int) {
+    private fun showSummary(waiting: List<NeedsYouNotice>) {
         val manager = NotificationManagerCompat.from(context)
-        if (waiting < 2 || !MonitoringNotifier.allowed(context)) {
+        if (waiting.size < 2 || !MonitoringNotifier.allowed(context)) {
             manager.cancel(SUMMARY_TAG, SUMMARY_ID)
             return
         }
-        val title = context.resources.getQuantityString(R.plurals.needs_you_notification_summary_title, waiting, waiting)
-        val summary = base(title)
+        val title = context.resources.getQuantityString(R.plurals.needs_you_notification_summary_title, waiting.size, waiting.size)
+        // The summary counts waits of several kinds, so it lives on the loudest channel among them: it is never the thing that alerts (the
+        // per-session notifications do that), but silencing one kind must not hide the count while a louder kind waits.
+        val channel = waiting.maxByOrNull { channels.importance(it.channel) }?.channel
+        val summary = base(title, channel)
             .setContentIntent(NotificationTap.list(context))
             .setGroup(GROUP)
             .setGroupSummary(true)
@@ -126,7 +135,7 @@ class NeedsYouNotifier(private val context: Context) {
         manager.notify(SUMMARY_TAG, SUMMARY_ID, summary)
     }
 
-    private fun notification(notice: NeedsYouNotice, alert: Boolean, stale: Boolean): Notification = base(notice.title)
+    private fun notification(notice: NeedsYouNotice, alert: Boolean, stale: Boolean): Notification = base(notice.title, notice.channel)
         .setContentText(if (stale) context.getString(R.string.needs_you_notification_stale, notice.text) else notice.text)
         // One tap opens this session's terminal; the intent carries its host and id only.
         .setContentIntent(NotificationTap.session(context, notice.key))
@@ -147,7 +156,10 @@ class NeedsYouNotifier(private val context: Context) {
         .build()
 
     /** What every notification of this kind shares: the icon and the channel; every one sets its own content intent. */
-    private fun base(title: String): NotificationCompat.Builder = NotificationCompat.Builder(context, CHANNEL)
+    private fun base(title: String, channel: NeedsYouChannel?): NotificationCompat.Builder = NotificationCompat.Builder(
+        context,
+        (channel ?: NeedsYouChannel.Other).id,
+    )
         .setSmallIcon(R.drawable.ic_monitoring)
         .setContentTitle(title)
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -157,9 +169,6 @@ class NeedsYouNotifier(private val context: Context) {
     private fun tag(key: SessionKey): String = "$TAG_PREFIX${key.host}/${key.sessionId}"
 
     companion object {
-        /** The channel of the needs-you notifications, separate from the one the service shows itself in. */
-        const val CHANNEL: String = "needs_you"
-
         /** The group the per-session notifications belong to; the summary carries the same. */
         private const val GROUP = "needs_you"
 

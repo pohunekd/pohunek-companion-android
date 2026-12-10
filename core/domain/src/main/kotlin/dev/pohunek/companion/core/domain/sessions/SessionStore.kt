@@ -3,6 +3,7 @@
 package dev.pohunek.companion.core.domain.sessions
 
 import dev.pohunek.companion.protocol.DaemonEvent
+import dev.pohunek.companion.protocol.NotificationKind
 import dev.pohunek.companion.protocol.NotificationRecord
 import dev.pohunek.companion.protocol.SessionInfo
 import java.time.OffsetDateTime
@@ -78,7 +79,8 @@ data class ReconcileReport(
 
 /**
  * A session with the state the owner sees; [waitingSince] is when its longest-open attention notification was created. An
- * [attentionIsolated] session keeps its [ownerState] on its own row but never counts as needing the owner.
+ * [attentionIsolated] session keeps its [ownerState] on its own row but never counts as needing the owner. [attentionKinds] are the kinds
+ * of its open attention records, so a channel can tell a permission record from a question.
  */
 data class OwnerSession(
     val info: SessionInfo,
@@ -90,6 +92,7 @@ data class OwnerSession(
      * group it has while its last turn is not failed.
      */
     val stateWithoutTurnError: OwnerState = ownerState,
+    val attentionKinds: Set<NotificationKind> = emptySet(),
 ) {
     /** Whether the session belongs in Needs you and its counts. */
     val needsOwner: Boolean get() = ownerState == OwnerState.NeedsOwner && !attentionIsolated
@@ -143,11 +146,13 @@ class SessionStore(val host: String, private val timeSource: TimeSource.WithComp
     /** Every session with its owner state now, in seed-then-arrival order. */
     fun ownerSessions(): List<OwnerSession> {
         val waiting = attention.waitingBySession()
-        return sessions.values.map { ownerSession(it, waiting) }
+        val kinds = attention.kindsBySession()
+        return sessions.values.map { ownerSession(it, waiting, kinds) }
     }
 
     /** Owner state of one session now; null for an unknown session. */
-    fun ownerState(sessionId: String): OwnerState? = sessions[key(sessionId)]?.let { ownerSession(it, attention.waitingBySession()).ownerState }
+    fun ownerState(sessionId: String): OwnerState? =
+        sessions[key(sessionId)]?.let { ownerSession(it, attention.waitingBySession(), attention.kindsBySession()).ownerState }
 
     /** When the longest-open attention notification of [sessionId] was created; null without one or when no timestamp parses. */
     fun waitingSince(sessionId: String): OffsetDateTime? = attention.waitingBySession()[sessionId]
@@ -284,11 +289,22 @@ class SessionStore(val host: String, private val timeSource: TimeSource.WithComp
         return info.copy(projectLabel = projectLabel, agentDisplayName = agentLabel)
     }
 
-    private fun ownerSession(tracked: TrackedSession, waiting: Map<String, OffsetDateTime?>): OwnerSession {
+    private fun ownerSession(
+        tracked: TrackedSession,
+        waiting: Map<String, OffsetDateTime?>,
+        kinds: Map<String, Set<NotificationKind>>,
+    ): OwnerSession {
         val info = tracked.info
         val base = deriveOwnerState(info, openAttention = info.id in waiting, idleFor = tracked.idleSince?.elapsedNow(), idleThreshold = idleThreshold)
         val isolated = attentionIsolationSupported && isolatingAncestor(info) { sessions[key(it)]?.info } != null
-        return OwnerSession(info, if (showsTurnError(base, info)) OwnerState.TurnFailed else base, waiting[info.id], isolated, base)
+        return OwnerSession(
+            info = info,
+            ownerState = if (showsTurnError(base, info)) OwnerState.TurnFailed else base,
+            waitingSince = waiting[info.id],
+            attentionIsolated = isolated,
+            attentionKinds = kinds[info.id].orEmpty(),
+            stateWithoutTurnError = base,
+        )
     }
 }
 

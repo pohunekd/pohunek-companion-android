@@ -85,7 +85,7 @@ class NeedsYouMonitor(
         val remembered = needsYouTold(listed, active, told, silent)
         val actions = needsYouChanges(listed, remembered, silent, visible, hushed)
         val after = needsYouRemembered(remembered, actions, visible, active)
-        val shown = notifier.apply(actions, waiting = after.size)
+        val shown = notifier.apply(actions, after)
         told = if (shown) after else active
         hushed = if (shown) needsYouHushed(listed, actions, visible, active, silent, hushed) else hushed
         waitingCount.value = listing.needsYou.size
@@ -98,6 +98,7 @@ class NeedsYouMonitor(
     private fun List<NeedsYouAction>.byType(withShown: Boolean): List<LogField> = listOfNotNull(
         LogField.number("posted", count { it is NeedsYouAction.Post }.toLong()),
         LogField.number("updated", count { it is NeedsYouAction.Update }.toLong()),
+        LogField.number("moved", count { it is NeedsYouAction.Move }.toLong()),
         LogField.number("restored", count { it is NeedsYouAction.Restore }.toLong()),
         LogField.number("cancelled", count { it is NeedsYouAction.Cancel }.toLong()),
         // Without the notification permission the decision stands but the phone shows none of it.

@@ -331,15 +331,18 @@ generated_session() {
 # Showcase dataset (`start --showcase`): synthetic projects and sessions of two
 # synthetic agent profiles that run a harmless shell program, on two synthetic
 # hosts (two isolated daemons). Each line is `name|project|agent|state|meta`
-# with state one of working, blocked, idle, stopped (ended), shell (a plain
-# shell, no activity), demo (the scripted showcase-demo program, which reports
-# working) or failed (a program that sits at its prompt and reports an OSC 7501
-# `state=error` record, so the daemon holds an `agent_error` for it).
+# with state one of working, blocked, blocked-permission, blocked-question, idle,
+# stopped (ended), shell (a plain shell, no activity), demo (the scripted
+# showcase-demo program, which reports working) or failed (a program that sits at
+# its prompt and reports an OSC 7501 `state=error` record, so the daemon holds an
+# `agent_error` for it). The blocked-permission and blocked-question sessions
+# report their kind over OSC 7501, so the app tells a permission prompt from a
+# question.
 showcase_projects=(pohunek pohunek-companion ripgrep neovim tokio zed)
 showcase_template_project=pohunek-companion
 showcase_sessions=(
-  "review-pr-1412|ripgrep|claude|blocked|work.link.provider=github work.link.kind=pr work.link.id=1412 work.link.url=https://github.com/BurntSushi/ripgrep/pull/1412 work.role=reviewer"
-  "fix-flaky-pty-test|pohunek|codex|blocked|work.link.provider=github work.link.kind=issue work.link.id=388 work.link.url=https://github.com/zajca/pohunek/issues/388 work.role=implementer"
+  "review-pr-1412|ripgrep|claude|blocked-permission|work.link.provider=github work.link.kind=pr work.link.id=1412 work.link.url=https://github.com/BurntSushi/ripgrep/pull/1412 work.role=reviewer"
+  "fix-flaky-pty-test|pohunek|codex|blocked-question|work.link.provider=github work.link.kind=issue work.link.id=388 work.link.url=https://github.com/zajca/pohunek/issues/388 work.role=implementer"
   "bump-tokio-1.48|tokio|claude|demo|work.link.provider=github work.link.kind=pr work.link.id=7210 work.link.url=https://github.com/tokio-rs/tokio/pull/7210 work.role=implementer"
   "bump-axum-0.8|tokio|claude|failed|work.link.provider=github work.link.kind=pr work.link.id=7231 work.link.url=https://github.com/tokio-rs/tokio/pull/7231 work.role=implementer"
   "docs-install-guide|pohunek-companion|claude|working|work.link.provider=github work.link.kind=issue work.link.id=200 work.link.url=https://github.com/pohunekd/pohunek-companion/issues/200 work.role=implementer"
@@ -456,17 +459,24 @@ write_showcase_agents() {
   chmod 700 "$iso/config/pohunek" "$agents" "$agents/manifests"
   cat >"$iso/bin/showcase-agent" <<'EOF'
 #!/bin/sh
-# The first input line names the screen to draw: working, blocked, idle, demo or
-# failed. The failed screen sits at its prompt like a real agent after a turn
-# that ended on a provider error, and reports that turn to the daemon with an
-# OSC 7501 record: `msg` is the base64 of `rate limit exceeded: retry after
-# 30s`, which the daemon classifies into the closed `rate_limit` class.
+# The first input line names the screen to draw: working, blocked, blocked-permission,
+# blocked-question, idle, demo or failed. The blocked-permission and blocked-question
+# screens also report the kind the program waits for over OSC 7501, so the daemon
+# holds a blocked record that names it. The failed screen sits at its prompt like a
+# real agent after a turn that ended on a provider error, and reports that turn to
+# the daemon with an OSC 7501 record: `msg` is the base64 of `rate limit exceeded:
+# retry after 30s`, which the daemon classifies into the closed `rate_limit` class.
 stty -echo 2>/dev/null
 IFS= read -r screen
 case $screen in
     working) printf '~ Showcase task running (42s elapsed)\n' ;;
     demo) exec "$(dirname "$0")/showcase-demo" ;;
     blocked) printf 'Approval needed: apply the showcase patch?\n  1. Approve\n  2. Decline\nAnswer with 1 or 2\n' ;;
+    blocked-permission | blocked-question)
+        printf 'Approval needed: apply the showcase patch?\n  1. Approve\n  2. Decline\nAnswer with 1 or 2\n'
+        esc=$(printf '\033')
+        printf '%s]7501;state=blocked:app=showcase:kind=%s%s\\' "$esc" "${screen#blocked-}" "$esc"
+        ;;
     failed)
         printf '~ Showcase task failed (rate limit)\n\n> \n'
         esc=$(printf '\033')
@@ -677,7 +687,7 @@ create_showcase_session() { # `name|project|agent|state|meta`
   local name project agent state meta kv out
   IFS='|' read -r name project agent state meta <<<"$1"
   local -a args=(session new --agent "$agent" --name "$name" --project "$project" --json)
-  case $state in working | blocked | idle | stopped | demo | failed) args+=(--input "${state/stopped/idle}") ;; esac
+  case $state in working | blocked | blocked-* | idle | stopped | demo | failed) args+=(--input "${state/stopped/idle}") ;; esac
   for kv in $meta; do args+=(--meta "$kv"); done
   out=$(iso_run "$cli" "${args[@]}") ||
     { echo "$name: $(jq -r '.err.msg // empty' <<<"$out")" >&2; return 1; }
@@ -692,7 +702,7 @@ create_blocked_in_order() {
   gap="$(config_value showcase_blocked_gap_secs)"; positive_int showcase_blocked_gap_secs "$gap"
   for line in "${host_sessions[@]}"; do
     IFS='|' read -r name _ _ state _ <<<"$line"
-    [ "$state" = blocked ] || continue
+    case $state in blocked | blocked-*) ;; *) continue ;; esac
     create_showcase_session "$line"
     blocked=0
     for i in $(seq 1 100); do
@@ -716,11 +726,20 @@ finish_showcase() {
     ready=1
     for line in "${host_sessions[@]}"; do
       IFS='|' read -r name _ _ state _ <<<"$line"
-      case $state in working | blocked | idle | stopped | demo | failed) ;; *) continue ;; esac
+      case $state in working | blocked | blocked-* | idle | stopped | demo | failed) ;; *) continue ;; esac
       want=${state/stopped/idle}
       want=${want/demo/working}
       want=${want/failed/idle}
+      # The daemon reports a blocked session as `blocked`, whatever kind it waits for.
+      want=${want%%-*}
       [ "$(jq -r --arg n "$name" '.ok[] | select(.name == $n) | .activity // "none"' <<<"$list")" = "$want" ] || ready=0
+      # The kind the session waits for is what the notification channel follows, so a lost
+      # OSC 7501 kind fails the showcase instead of posting on the wrong channel.
+      case $state in
+        blocked-permission | blocked-question)
+          [ "$(jq -r --arg n "$name" '.ok[] | select(.name == $n) | .blocked_kind // "none"' <<<"$list")" = "${state#blocked-}" ] || ready=0
+          ;;
+      esac
       # The failed-turn session only counts once the daemon actually holds the
       # reported error, so a dropped OSC 7501 record fails the showcase instead
       # of silently removing the only failed turn.
@@ -763,7 +782,7 @@ start_daemon() { # EXTRA_SESSIONS SHOWCASE(0|1)
   if [ "$showcase" -eq 1 ]; then
     lines=()
     for line in "${host_sessions[@]}"; do
-      [ "$(cut -d'|' -f4 <<<"$line")" = blocked ] || lines+=("$line")
+      case "$(cut -d'|' -f4 <<<"$line")" in blocked | blocked-*) ;; *) lines+=("$line") ;; esac
     done
     create=create_showcase_session
     write_showcase_agents
