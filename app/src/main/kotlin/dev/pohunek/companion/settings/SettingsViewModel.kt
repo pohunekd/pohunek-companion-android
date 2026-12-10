@@ -18,6 +18,7 @@ import dev.pohunek.companion.core.domain.log.info
 import dev.pohunek.companion.core.domain.log.warn
 import dev.pohunek.companion.core.mvi.BaseViewModel
 import dev.pohunek.companion.demo.DemoMode
+import dev.pohunek.companion.monitoring.MonitoringRun
 import dev.pohunek.companion.monitoring.MonitoringSetting
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -33,6 +34,7 @@ class SettingsViewModel(
     private val log: AppLog,
     private val exporter: LogExporter,
     private val monitoring: MonitoringSetting,
+    private val monitoringRun: MonitoringRun,
     private val hosts: KnownHosts,
     private val demo: DemoMode,
 ) : BaseViewModel<SettingsState, SettingsEvent, SettingsEffect>(initialState(runtime)) {
@@ -41,19 +43,22 @@ class SettingsViewModel(
     init {
         viewModelScope.launch {
             monitoringState().collect { switch ->
-                updateState { it.copy(monitoring = it.monitoring.copy(shown = switch.shown, on = switch.on, enabled = switch.enabled)) }
+                updateState {
+                    it.copy(monitoring = it.monitoring.copy(shown = switch.shown, on = switch.on, enabled = switch.enabled, pausedAt = switch.pausedAt))
+                }
             }
         }
     }
 
     /**
      * The switch as it is now: absent in demo mode, disabled with every host gone while it is off. A switch that is on stays usable
-     * with every host gone, so the owner can turn the service off instead of only from its notification.
+     * with every host gone, so the owner can turn the service off instead of only from its notification. A pause the system put
+     * monitoring in keeps the switch on: the switch is the owner's intent, and opening the app resumes monitoring.
      */
-    private fun monitoringState() = combine(monitoring.on, hosts.state, demo.active) { on, configured, inDemo ->
+    private fun monitoringState() = combine(monitoring.on, hosts.state, demo.active, monitoringRun.paused) { on, configured, inDemo, paused ->
         val hostConfigured = (configured as? HostsState.Loaded)?.hosts?.isNotEmpty() == true
         val running = on && !inDemo
-        MonitoringState(shown = !inDemo, on = running, enabled = !inDemo && (hostConfigured || running))
+        MonitoringState(shown = !inDemo, on = running, enabled = !inDemo && (hostConfigured || running), pausedAt = paused)
     }
 
     override fun onEvent(event: SettingsEvent) {

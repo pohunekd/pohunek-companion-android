@@ -27,12 +27,17 @@ import kotlinx.coroutines.launch
  * turns off, the demo starts or the configuration stops being accepted. A start is only made while the app is visible, so no
  * background-start exemption is needed.
  *
+ * Android ends a `dataSync` foreground service at its daily time limit and refills the limit when the app comes to the foreground, so a
+ * pause the service recorded ends as soon as the app is visible again: the pause is cleared and the service started, which is what
+ * opening the app after the limit did.
+ *
  * A refused start turns the switch off, so every screen shows monitoring as not running: it is logged, never thrown. A missing
  * notification permission does not stop the service: the platform only hides its notifications, and Settings says they are off.
  */
 class MonitoringServiceController(
     private val context: Context,
     private val monitoring: MonitoringSetting,
+    private val run: MonitoringRun,
     private val demo: DemoMode,
     private val runtime: RuntimeConfig,
     private val lifecycle: Lifecycle,
@@ -42,17 +47,19 @@ class MonitoringServiceController(
 
     private var started = false
 
-    /** Starts following the switch, the demo and the app's visibility. Calling it again does nothing. */
+    /** Starts following the switch, the demo, the app's visibility and the system's pause. Calling it again does nothing. */
     fun start() {
         if (started) return
         started = true
         val visible = lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
         val accepted = runtime.state.map { it is ConfigState.Valid }
         scope.launch {
-            combine(monitoring.on, demo.active, visible, accepted) { on, inDemo, appVisible, configAccepted ->
-                Start(on && !inDemo && configAccepted, appVisible)
-            }.collect { (want, appVisible) ->
+            combine(monitoring.on, demo.active, visible, accepted, run.paused) { on, inDemo, appVisible, configAccepted, paused ->
+                Start(wanted = on && !inDemo && configAccepted, appVisible = appVisible, paused = paused != null)
+            }.collect { (want, appVisible, paused) ->
                 when {
+                    // Visible again: the system refilled the limit, so the pause is over and the service may start again.
+                    paused -> if (appVisible) run.resume() else stopService()
                     !want -> stopService()
                     appVisible -> startService()
                 }
@@ -85,8 +92,8 @@ class MonitoringServiceController(
         context.stopService(Intent(context, SessionMonitorService::class.java))
     }
 
-    /** Whether the service should run at all, and whether the app is visible enough for its start to be allowed. */
-    private data class Start(val wanted: Boolean, val appVisible: Boolean)
+    /** Whether the service should run at all, whether the app is visible enough for its start to be allowed, and whether the system paused it. */
+    private data class Start(val wanted: Boolean, val appVisible: Boolean, val paused: Boolean)
 
     companion object {
         private const val TAG = "Pohunek"

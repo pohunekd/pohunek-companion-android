@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -156,6 +157,17 @@ private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> 
                 },
                 enabled = state.monitoring.enabled,
                 modifier = Modifier.testTag("Settings.monitoring"),
+            )
+        }
+        state.monitoring.pausedAt?.let { pausedAt ->
+            Text(
+                stringResource(
+                    R.string.settings_monitoring_paused,
+                    DateUtils.getRelativeTimeSpanString(pausedAt.toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("Settings.monitoringPaused"),
             )
         }
         if (!state.monitoring.enabled) {
