@@ -7,8 +7,8 @@ import dev.pohunek.companion.config.RuntimeConfig
 import dev.pohunek.companion.core.data.hosts.KnownHosts
 import dev.pohunek.companion.core.domain.live.liveLoopsRun
 import dev.pohunek.companion.demo.DemoMode
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
@@ -32,8 +32,9 @@ class LiveLoops(
     private val hosts: KnownHosts,
     private val network: NetworkMonitor,
     private val demo: DemoMode,
+    private val main: CoroutineDispatcher,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + main)
 
     private var started = false
 
