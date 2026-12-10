@@ -63,6 +63,9 @@
     <integer name="liveness_retry_ms">2000</integer>
     <string name="liveness_retry_ms_help">How long to wait before the next health probe or re-seed after one failed. Shorter than the probe interval, so a lossy link is checked again soon.</string>
 
+    <integer name="subscribe_heartbeat_ms">10000</integer>
+    <string name="subscribe_heartbeat_ms_help">How often the event stream of a host that advertises subscribe_heartbeat should stay quiet before the daemon sends a heartbeat. A stream that delivers neither a heartbeat nor any other event within this plus the liveness timeout is taken as dead. A host that advertises a range clamps the value to it; a host without the capability is checked by the health probe instead.</string>
+
     <integer name="attach_liveness_interval_ms">5000</integer>
     <string name="attach_liveness_interval_ms_help">How often an attached terminal checks that its connection is alive. Applies to the next terminal you open.</string>
 
