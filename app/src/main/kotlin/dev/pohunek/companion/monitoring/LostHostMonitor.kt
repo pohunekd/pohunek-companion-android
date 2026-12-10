@@ -86,12 +86,15 @@ class LostHostMonitor(
 
     /** What monitoring knows about the feed: the session list's own rule, so a host in the unreachable grace counts as reachable. */
     private fun reachOf(feed: HostFeed, grace: Duration): HostReach {
-        val downSince = feed.downSince ?: return HostReach.Unknown
+        // A host with no list from this run of the app has not been reached yet, whatever the link says about the grace.
+        if (feed.sessions == null) return HostReach.Unknown
+        val link = feed.link(grace)
+        val downSince = feed.downSince
         return when {
-            // Without a list from this host nothing is known about it in this run of the app, whatever the grace says.
-            feed.sessions == null -> HostReach.Unknown
-            feed.link(grace).reachable -> HostReach.Reachable
-            else -> HostReach.Unreachable(downSince.elapsedNow())
+            link.reachable -> HostReach.Reachable
+            downSince != null -> HostReach.Unreachable(downSince.elapsedNow())
+            // Neither reachable nor away: its loop has not reported since it started, so nothing is known about the host.
+            else -> HostReach.Unknown
         }
     }
 
