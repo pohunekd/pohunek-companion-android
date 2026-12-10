@@ -7,12 +7,12 @@
   {
     "id": "search",
     "caption": "Tap the search icon and the field takes the whole bar; the list narrows to the sessions that match, on every host.",
-    "alt": "Pohunek Companion session list in the dark theme with the bottom bar expanded into a full-width search field holding the query tokio, over the two sessions of two hosts that match it."
+    "alt": "Pohunek Companion session list in the dark theme with the bottom bar expanded into a full-width search field holding the query tokio, over the three sessions of two hosts that match it."
   },
   {
     "id": "filters",
     "caption": "Narrow the list from the bottom bar by state, project or host; here one project is shown with its ended sessions.",
-    "alt": "Pohunek Companion session list in the dark theme with the bottom filter bar showing a search icon, a State chip with a count of four, a project chip and a Host chip, over the sessions of that one project including an ended one."
+    "alt": "Pohunek Companion session list in the dark theme filtered to one project, whose sessions include an ended one; the bottom filter bar is scrolled so the State chip at its left is cut off, showing the project chip, the Host chip and the clear button."
   },
   {
     "id": "project-picker",
