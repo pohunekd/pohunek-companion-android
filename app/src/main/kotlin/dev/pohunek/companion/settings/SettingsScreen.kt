@@ -179,9 +179,17 @@ private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> 
                     color = if (allowed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("Settings.notificationsStatus"),
                 )
+                if (!allowed) {
+                    Text(
+                        stringResource(R.string.settings_monitoring_permission),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("Settings.monitoringPermission"),
+                    )
+                }
             }
             TextButton(onClick = { context.startActivity(notificationSettings(context)) }) {
-                Text(stringResource(R.string.settings_notifications_open))
+                Text(stringResource(R.string.settings_monitoring_permission_open))
             }
         }
         state.monitoring.pause?.let { pause ->
@@ -206,19 +214,6 @@ private fun MonitoringSection(state: SettingsState, onEvent: (SettingsEvent) -> 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("Settings.monitoringUnavailable"),
             )
-        }
-        if (state.monitoring.on && !allowed) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.settings_monitoring_permission),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.weight(1f).testTag("Settings.monitoringPermission"),
-                )
-                TextButton(onClick = { context.startActivity(notificationSettings(context)) }) {
-                    Text(stringResource(R.string.settings_monitoring_permission_open))
-                }
-            }
         }
         state.monitoring.problem?.let {
             Text(

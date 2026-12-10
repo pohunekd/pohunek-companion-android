@@ -223,7 +223,6 @@
     <string name="settings_notifications_description">Choose per kind of wait whether the phone rings. The app posts nothing while notifications are off.</string>
     <string name="settings_notifications_allowed">Allowed</string>
     <string name="settings_notifications_off">Off</string>
-    <string name="settings_notifications_open">Open notification settings</string>
     <plurals name="monitoring_notification_title">
         <item quantity="one">Monitoring %1$d host</item>
         <item quantity="other">Monitoring %1$d hosts</item>
