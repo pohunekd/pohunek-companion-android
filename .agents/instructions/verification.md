@@ -415,12 +415,11 @@ scripts/ui-agent pohunek ARGS...
   reachable. Is NetBird connected?" while none is connected), and `app-file cat monitoring.json` reads
   `{"version":1,"enabled":true}`. `background` then keeps the loops running on the background intervals: the `sockets` connections
   are new ones (the mode change restarts every loop) and the log shows one `live.connecting` and one `live.seeded` per host at that
-  moment instead of the foreground re-seed, with `background`/`foreground` each costing one reconnect and one re-seed per host.
-  `kill-app` keeps the service, its
-  notification and the connection, and `net-drop`/`net-restore` switch the notification text between the counted and the unreachable
-  one within the liveness bound. The notification's action row (`android:id/action0`, "Stop") is pressed by
-  `notification-action 1 "Stop"`, which ends the service, the connection, the record (`notifications` `[]`) and the switch
-  (`monitoring.json` off). With the switch off, `background` closes the connections as before.
+  moment instead of a `live.reseeded` on the old stream, with `background`/`foreground` each costing one reconnect and one re-seed
+  per host. `kill-app` keeps the service, its notification and the connection, and `net-drop`/`net-restore` switch the notification
+  text between the counted and the unreachable one within the liveness bound. The notification's action row (`android:id/action0`,
+  "Stop") is pressed by `notification-action 1 "Stop"`, which ends the service, the connection, the record (`notifications` `[]`) and
+  the switch (`monitoring.json` off). With the switch off, `background` closes the connections as before.
   Revoking the notification permission (`permission revoke notifications`) removes the app's notifications and keeps the service, the
   connections and the switch (`monitoring.json` still on); Settings shows `Settings.monitoringPermission` with the button
   `settings_monitoring_permission_open`, which opens this app's notification settings, and granting it again posts the waiting
