@@ -5,6 +5,10 @@
 # even when an earlier one fails; each result is printed with its own exit code and the script exits non-zero if
 # any gate failed.
 #
+# The Gradle gates need the staged libghostty-vt, so the run verifies it first and
+# builds it when it is missing or stale (scripts/build-libghostty-vt, as CI does),
+# instead of letting assembleDebug fail on the missing directory (#33).
+#
 # A gate that failed because Gradle could not acquire a plugin or a module
 # dependency from a repository is a repository failure: the plugin marker, the
 # module metadata and the artifact are pure network reads, so a rate limit (HTTP
@@ -125,6 +129,27 @@ run_gate() {
       ;;
   esac
 }
+
+# The app does not compile without libghostty-vt, and a fresh worktree has no
+# vendor/libghostty-vt: without this step the assembleDebug gate fails with an
+# opaque CMake error that names neither the missing directory nor its build
+# (#33). Verify the staged output against its manifest and the pins, and build it
+# when it is missing or stale, as CI and scripts/ui-agent do. The verify needs no
+# build and passes with a current output, so only a fresh or stale worktree pays
+# the fetch and the build (network, about a minute).
+ensure_libghostty_vt() {
+  if ./scripts/build-libghostty-vt --verify >/dev/null 2>&1; then
+    echo "== prerequisite: libghostty-vt verified (scripts/build-libghostty-vt --verify)" >&2
+    return 0
+  fi
+  echo "== prerequisite: libghostty-vt is missing or stale; running scripts/build-libghostty-vt (about a minute)" >&2
+  ./scripts/build-libghostty-vt >&2 || {
+    echo "gates: scripts/build-libghostty-vt failed; the assembleDebug gate needs the staged libghostty-vt" >&2
+    exit 1
+  }
+}
+
+ensure_libghostty_vt
 
 for name in "${run_names[@]}"; do
   run_gate "$name"
