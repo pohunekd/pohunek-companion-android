@@ -286,7 +286,7 @@ private fun Outcome(outcome: SaveOutcome?) {
     when (outcome) {
         null -> Unit
         is SaveOutcome.Saved -> Text(
-            stringResource(if (outcome.restartedConnections) R.string.settings_saved_restarted else R.string.settings_saved_next_round),
+            stringResource(if (outcome.restartedConnections) R.string.settings_saved_restarted else R.string.settings_saved_running),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = spacing.gutter, vertical = spacing.sm).testTag("Settings.saved"),
         )

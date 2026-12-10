@@ -376,14 +376,14 @@ re-seed paths a heartbeat host never takes stay verifiable (`ui-agent start
   default still reaches the rest). `RuntimeConfig` merges them over the defaults
   and consumers read the value in force when they use it. Save checks the whole
   set, writes it and restarts the live loops when a value a running loop captured
-  at its start changed, so that change applies at once to the connections; a value
-  the loops read each round reaches them at their next round, and attach settings
-  apply to the next terminal opened. Overrides that
-  stop validating, or an unreadable file, show the configuration error screen
-  with an action that discards them. Nothing that reads the values in force runs
-  before a configuration was accepted: the live loops and the monitoring service
-  wait for it, so an unreadable file shows that screen instead of ending the
-  process in a loop.
+  at its start changed, so that change applies at once to the connections; a
+  value the loops read each round reaches them at their next round, and attach
+  settings apply to the next terminal opened. Overrides that stop validating, or
+  an unreadable file, show the configuration error screen with an action that
+  discards them. Nothing that reads the values in force runs before a
+  configuration was accepted: the live loops and the monitoring service wait for
+  it, so an unreadable file shows that screen instead of ending the process in a
+  loop.
 - **App data** (hosts, layout, settings and recent projects) is JSON written with
   kotlinx-serialization through `AtomicFile` in the app's files directory. An
   unreadable file is shown as an error and never overwritten.

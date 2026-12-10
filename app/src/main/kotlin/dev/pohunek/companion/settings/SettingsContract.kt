@@ -17,7 +17,7 @@ data class TunableItem(
 sealed interface SaveOutcome {
     /**
      * Every entered value is stored. [restartedConnections] is true when a value a running live loop captured at its start changed,
-     * so the save restarted the loops; otherwise the loops read the new values at their next round.
+     * so the save restarted the loops; otherwise they keep running and the values apply as they are used.
      */
     data class Saved(val restartedConnections: Boolean) : SaveOutcome
 
