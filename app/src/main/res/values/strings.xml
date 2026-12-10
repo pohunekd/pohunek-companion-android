@@ -205,7 +205,8 @@
     <string name="settings_title">Settings</string>
     <string name="settings_back">Back</string>
     <string name="settings_save">Save</string>
-    <string name="settings_saved">Saved. The live connections were restarted and use the new values.</string>
+    <string name="settings_saved_restarted">Saved. The live connections were restarted.</string>
+    <string name="settings_saved_running">Saved. The live connections were not restarted; the new values apply as they are used.</string>
     <string name="settings_refused">Not saved:</string>
     <string name="settings_storage_failed">Cannot save the settings: %1$s</string>
     <string name="settings_reset">Reset to default</string>

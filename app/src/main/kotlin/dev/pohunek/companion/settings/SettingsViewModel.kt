@@ -25,8 +25,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The form over every tunable. Edits stay in the form until Save; Save checks the whole set (with the same rules as the start-up check),
- * stores the values that differ from the defaults and restarts the live loops so that they read the new values. It also holds the
- * background-monitoring switch, which takes effect at once rather than on Save.
+ * stores the values that differ from the defaults and, when a value a running live loop captured at its start changed, restarts the loops
+ * so that they read the new values. It also holds the background-monitoring switch, which takes effect at once rather than on Save.
  */
 class SettingsViewModel(
     private val runtime: RuntimeConfig,
@@ -128,13 +128,14 @@ class SettingsViewModel(
             ApplyResult.Applied -> {
                 val effective = defaults + overrides
                 // A restart drops the connections, so only a change a running loop captured at its start triggers one.
-                if (Tunable.entries.any { it.readByLiveLoops && before.getValue(it) != effective.getValue(it) }) registry.restart()
+                val restarted = Tunable.entries.any { it.readByLiveLoops && before.getValue(it) != effective.getValue(it) }
+                if (restarted) registry.restart()
                 logChanges(before, effective)
                 updateState { state ->
                     checked(
                         state.copy(
                             items = state.items.map { it.copy(saved = effective.getValue(it.tunable), text = effective.getValue(it.tunable).toString()) },
-                            outcome = SaveOutcome.Saved,
+                            outcome = SaveOutcome.Saved(restartedConnections = restarted),
                         ),
                     )
                 }

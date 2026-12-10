@@ -285,8 +285,8 @@ private fun Outcome(outcome: SaveOutcome?) {
     val spacing = PohunekTheme.spacing
     when (outcome) {
         null -> Unit
-        SaveOutcome.Saved -> Text(
-            stringResource(R.string.settings_saved),
+        is SaveOutcome.Saved -> Text(
+            stringResource(if (outcome.restartedConnections) R.string.settings_saved_restarted else R.string.settings_saved_running),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = spacing.gutter, vertical = spacing.sm).testTag("Settings.saved"),
         )
