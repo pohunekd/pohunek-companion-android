@@ -82,7 +82,7 @@ class LiveState(val store: SessionStore) {
  * count and reconciles into [state].
  */
 @Suppress("TooManyFunctions") // The loop and its helpers share the wake channels and the connection state.
-class HostLive(
+class HostLive internal constructor(
     route: HostRoute,
     private val transport: HostTransport,
     private val config: LiveConfig,
@@ -90,8 +90,8 @@ class HostLive(
     private val log: AppLog,
     private val state: LiveState = LiveState(route, timeSource, config.idleThreshold),
     /**
-     * The intervals of the mode this loop runs in; the other values of [config] are the same in every mode. It defaults to the ones of a
-     * loop with a screen visible, which is what a loop outside the monitoring service is.
+     * The intervals of the mode this loop runs in; the other values of [config] are the same in every mode. A loop is created by the
+     * factory, which resolves them from the mode, so the default only serves the tests of this module.
      */
     private val intervals: LiveIntervals = config.intervals,
 ) {

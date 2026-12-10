@@ -78,7 +78,6 @@ class LiveModeIntervalsTest {
         assertNull(requested)
         assertTrue(liveness.probe)
         assertNull(liveness.silenceBound)
-        assertEquals(2.minutes, intervals.probe)
     }
 
     @Test

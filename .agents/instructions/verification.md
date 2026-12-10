@@ -413,7 +413,10 @@ scripts/ui-agent pohunek ARGS...
   `dev.pohunek.companion/.monitoring.SessionMonitorService` with `foreground` true and types `data_sync`, `notifications` shows one
   record on the `monitoring` channel (importance 2, `ongoing`, "Monitoring N hosts", "C connected, U unreachable", or "No host
   reachable. Is NetBird connected?" while none is connected), and `app-file cat monitoring.json` reads
-  `{"version":1,"enabled":true}`. `background` then leaves the `sockets` connection established, `kill-app` keeps the service, its
+  `{"version":1,"enabled":true}`. `background` then keeps the loops running on the background intervals: the `sockets` connections
+  are new ones (the mode change restarts every loop) and the log shows one `live.connecting` and one `live.seeded` per host at that
+  moment instead of the foreground re-seed, with `background`/`foreground` each costing one reconnect and one re-seed per host.
+  `kill-app` keeps the service, its
   notification and the connection, and `net-drop`/`net-restore` switch the notification text between the counted and the unreachable
   one within the liveness bound. The notification's action row (`android:id/action0`, "Stop") is pressed by
   `notification-action 1 "Stop"`, which ends the service, the connection, the record (`notifications` `[]`) and the switch
