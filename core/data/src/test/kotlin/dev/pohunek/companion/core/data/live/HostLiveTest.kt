@@ -1,5 +1,6 @@
 package dev.pohunek.companion.core.data.live
 
+import dev.pohunek.companion.core.domain.live.LiveMode
 import dev.pohunek.companion.core.domain.log.AppLog
 import dev.pohunek.companion.core.domain.log.LogField
 import dev.pohunek.companion.core.domain.log.LogLevel
@@ -683,5 +684,27 @@ class HostLiveTest {
         assertTrue(again.any { it.second == LiveUpdate.Connected })
         assertEquals(0, again.count { it.second is LiveUpdate.Sessions })
         second.cancel()
+    }
+
+    @Test
+    fun `a loop of the background re-seeds on the background interval, not on the foreground one`() = runTest {
+        val transport = FakeTransport()
+        transport.seed = { listOf(session("s-1")) }
+        val updates = mutableListOf<Pair<Long, LiveUpdate>>()
+        val intervals = config.intervalsFor(LiveMode.Background)
+        val job = launch {
+            HostLive(route, transport, config, testScheduler.timeSource, NoLog, intervals = intervals)
+                .updates().collect { updates += currentTime to it }
+        }
+        runCurrent()
+
+        advanceTimeBy(config.intervals.reseed)
+        runCurrent()
+        assertEquals(0, updates.count { it.second == LiveUpdate.Reseeded })
+
+        advanceTimeBy(intervals.reseed)
+        runCurrent()
+        assertEquals(1, updates.count { it.second == LiveUpdate.Reseeded })
+        job.cancel()
     }
 }

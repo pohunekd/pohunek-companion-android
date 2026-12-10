@@ -140,7 +140,7 @@ val appModule = module {
                 { runtime.current().live },
                 TimeSource.Monotonic,
                 get(),
-                { route, live ->
+                { route, live, intervals ->
                     LocalNetworkGuardTransport(
                         route,
                         TcpHostTransport(
@@ -149,7 +149,7 @@ val appModule = module {
                             io,
                             live.notificationPageSize,
                             live.listPaging,
-                            live.intervals.heartbeat,
+                            intervals.heartbeat,
                         ),
                         { LocalNetworkPermission.granted(context) },
                     )

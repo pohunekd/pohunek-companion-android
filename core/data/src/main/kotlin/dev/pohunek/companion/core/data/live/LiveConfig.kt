@@ -85,23 +85,4 @@ class LiveConfig(
         LiveMode.Foreground -> intervals
         LiveMode.Background -> background
     }
-
-    /**
-     * This configuration as a loop of [mode] runs it: in the background the periodic work becomes the background intervals, so the loop
-     * re-seeds rarely, probes rarely (or not at all when the host sends a heartbeat) and asks for a longer heartbeat.
-     */
-    fun forMode(mode: LiveMode): LiveConfig = when (mode) {
-        LiveMode.Foreground -> this
-        LiveMode.Background -> LiveConfig(
-            intervals = background,
-            background = background,
-            reconnectInitial = reconnectInitial,
-            reconnectMax = reconnectMax,
-            backoffReset = backoffReset,
-            liveness = liveness,
-            idleThreshold = idleThreshold,
-            notificationPageSize = notificationPageSize,
-            listPaging = listPaging,
-        )
-    }
 }

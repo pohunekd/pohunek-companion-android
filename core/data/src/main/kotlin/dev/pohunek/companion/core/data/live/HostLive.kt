@@ -90,6 +90,11 @@ class HostLive(
     private val timeSource: TimeSource.WithComparableMarks,
     private val log: AppLog,
     private val state: LiveState = LiveState(route, timeSource, config.idleThreshold),
+    /**
+     * The intervals of the mode this loop runs in; the other values of [config] are the same in every mode. It defaults to the ones of a
+     * loop with a screen visible, which is what a loop outside the monitoring service is.
+     */
+    private val intervals: LiveIntervals = config.intervals,
 ) {
     private val hostKey = log.hostKeyField(route)
     private val refresh = Channel<Unit>(Channel.CONFLATED)
@@ -233,8 +238,8 @@ class HostLive(
             }
             val now = timeSource.markNow()
             // A session that arrived while the seed was fetched may sit in a project that seed did not list.
-            reseedDue = if (store.hasUnseededProject() || gapExplained) now else now + config.intervals.reseed
-            probeDue = now + config.intervals.probe
+            reseedDue = if (store.hasUnseededProject() || gapExplained) now else now + intervals.reseed
+            probeDue = now + intervals.probe
             return true
         }
 
@@ -319,7 +324,7 @@ class HostLive(
                 probeDue = timeSource.markNow() + config.liveness.retry
             } else {
                 failedChecks = 0
-                probeDue = timeSource.markNow() + config.intervals.probe
+                probeDue = timeSource.markNow() + intervals.probe
             }
         }
 

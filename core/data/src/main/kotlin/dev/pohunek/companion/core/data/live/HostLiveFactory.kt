@@ -12,8 +12,8 @@ class HostLiveFactory(
     private val live: () -> LiveConfig,
     private val timeSource: TimeSource.WithComparableMarks,
     private val log: AppLog,
-    /** Builds the transport of one route's loop. */
-    private val transport: (HostRoute, LiveConfig) -> HostTransport,
+    /** Builds the transport of one route's loop, with the heartbeat it may ask the host for. */
+    private val transport: (HostRoute, LiveConfig, LiveIntervals) -> HostTransport,
 ) {
     /** The current time on the clock the loops use. */
     fun now(): ComparableTimeMark = timeSource.markNow()
@@ -22,7 +22,16 @@ class HostLiveFactory(
     fun createState(route: HostRoute): LiveState = LiveState(route, timeSource, live().idleThreshold)
 
     fun create(route: HostRoute, state: LiveState, mode: LiveMode): HostLive {
-        val config = live().forMode(mode)
-        return HostLive(route, transport(route, config), config, timeSource, log, state)
+        val config = live()
+        val intervals = config.intervalsFor(mode)
+        return HostLive(
+            route = route,
+            transport = transport(route, config, intervals),
+            config = config,
+            timeSource = timeSource,
+            log = log,
+            state = state,
+            intervals = intervals,
+        )
     }
 }

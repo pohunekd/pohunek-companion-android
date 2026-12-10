@@ -32,85 +32,68 @@ class LiveModeIntervalsTest {
     )
 
     @Test
-    fun `the foreground intervals are the ones the file spells out`() {
-        assertEquals(foreground, config.intervalsFor(LiveMode.Foreground))
+    fun `a loop with a screen visible runs the foreground intervals the file spells out`() {
+        val intervals = config.intervalsFor(LiveMode.Foreground)
+        assertTrue(intervals === foreground)
+        assertEquals(60.seconds, intervals.reseed)
+        assertEquals(10.seconds, intervals.probe)
+        assertEquals(10.seconds, intervals.heartbeat)
     }
 
     @Test
-    fun `the background intervals are the background ones`() {
-        assertEquals(background, config.intervalsFor(LiveMode.Background))
-    }
-
-    @Test
-    fun `the background loop keeps every value that is not a periodic interval`() {
-        val loop = config.forMode(LiveMode.Background)
-        assertEquals(15.minutes, loop.intervals.reseed)
-        assertEquals(2.minutes, loop.intervals.probe)
-        assertEquals(30.seconds, loop.intervals.heartbeat)
-        assertEquals(config.reconnectInitial, loop.reconnectInitial)
-        assertEquals(config.reconnectMax, loop.reconnectMax)
-        assertEquals(config.backoffReset, loop.backoffReset)
-        assertEquals(config.liveness.timeout, loop.liveness.timeout)
-        assertEquals(config.liveness.failures, loop.liveness.failures)
-        assertEquals(config.liveness.retry, loop.liveness.retry)
-        assertEquals(config.idleThreshold, loop.idleThreshold)
-        assertEquals(config.notificationPageSize, loop.notificationPageSize)
-        assertEquals(config.listPaging, loop.listPaging)
-    }
-
-    @Test
-    fun `the foreground loop is unchanged`() {
-        val loop = config.forMode(LiveMode.Foreground)
-        assertEquals(60.seconds, loop.intervals.reseed)
-        assertEquals(10.seconds, loop.intervals.probe)
-        assertEquals(10.seconds, loop.intervals.heartbeat)
-        assertTrue(loop.intervals === foreground && loop.background === background)
+    fun `a loop of the background runs the background intervals`() {
+        val intervals = config.intervalsFor(LiveMode.Background)
+        assertTrue(intervals === background)
+        assertEquals(15.minutes, intervals.reseed)
+        assertEquals(2.minutes, intervals.probe)
+        assertEquals(30.seconds, intervals.heartbeat)
     }
 
     @Test
     fun `a host that advertises heartbeats is checked by the background heartbeat and never probed`() {
-        val loop = config.forMode(LiveMode.Background)
-        val requested = heartbeatHost(minMs = 1_000, maxMs = 90_000).heartbeatToRequest(loop.intervals.heartbeat)
-        val liveness = SubscriptionLiveness(requested, loop.liveness)
+        val intervals = config.intervalsFor(LiveMode.Background)
+        val requested = heartbeatHost(minMs = 1_000, maxMs = 90_000).heartbeatToRequest(intervals.heartbeat)
+        val liveness = SubscriptionLiveness(requested, config.liveness)
 
         assertEquals(30.seconds, requested)
         assertFalse(liveness.probe)
-        assertEquals(30.seconds + loop.liveness.timeout, liveness.silenceBound)
+        assertEquals(30.seconds + config.liveness.timeout, liveness.silenceBound)
     }
 
     @Test
     fun `the background heartbeat is clamped into the range the host advertises`() {
-        val loop = config.forMode(LiveMode.Background)
-        val slowestAccepted = heartbeatHost(minMs = 1_000, maxMs = 20_000).heartbeatToRequest(loop.intervals.heartbeat)
+        val intervals = config.intervalsFor(LiveMode.Background)
+        val slowestAccepted = heartbeatHost(minMs = 1_000, maxMs = 20_000).heartbeatToRequest(intervals.heartbeat)
         assertEquals(20.seconds, slowestAccepted)
-        val fastestAccepted = heartbeatHost(minMs = 45_000, maxMs = 90_000).heartbeatToRequest(loop.intervals.heartbeat)
+        val fastestAccepted = heartbeatHost(minMs = 45_000, maxMs = 90_000).heartbeatToRequest(intervals.heartbeat)
         assertEquals(45.seconds, fastestAccepted)
     }
 
     @Test
     fun `a host without the capability keeps the probe on the background interval`() {
-        val loop = config.forMode(LiveMode.Background)
-        val requested = HostFeatureFlags().heartbeatToRequest(loop.intervals.heartbeat)
-        val liveness = SubscriptionLiveness(requested, loop.liveness)
+        val intervals = config.intervalsFor(LiveMode.Background)
+        val requested = HostFeatureFlags().heartbeatToRequest(intervals.heartbeat)
+        val liveness = SubscriptionLiveness(requested, config.liveness)
 
         assertNull(requested)
         assertTrue(liveness.probe)
         assertNull(liveness.silenceBound)
-        assertEquals(2.minutes, loop.intervals.probe)
+        assertEquals(2.minutes, intervals.probe)
     }
 
     @Test
     fun `a range the daemon could not honour falls back to the probe`() {
-        val loop = config.forMode(LiveMode.Background)
+        val intervals = config.intervalsFor(LiveMode.Background)
         for (range in listOf(HeartbeatRange(minMs = 0, maxMs = 10_000), HeartbeatRange(minMs = 10_000, maxMs = 1_000))) {
-            val requested = HostFeatureFlags(subscribeHeartbeat = range).heartbeatToRequest(loop.intervals.heartbeat)
-            assertTrue(SubscriptionLiveness(requested, loop.liveness).probe)
+            val requested = HostFeatureFlags(subscribeHeartbeat = range).heartbeatToRequest(intervals.heartbeat)
+            assertTrue(SubscriptionLiveness(requested, config.liveness).probe)
         }
-        assertTrue(SubscriptionLiveness(heartbeatHost(minMs = 1, maxMs = 90_000).heartbeatToRequest(loop.intervals.heartbeat), loop.liveness).probe.not())
+        val honoured = heartbeatHost(minMs = 1, maxMs = 90_000).heartbeatToRequest(intervals.heartbeat)
+        assertFalse(SubscriptionLiveness(honoured, config.liveness).probe)
     }
 
     @Test
-    fun `an interval below one millisecond and a non-positive background interval are refused`() {
+    fun `a non-positive interval is refused`() {
         assertEquals(
             "reseed must be positive",
             runCatching { LiveIntervals(reseed = Duration.ZERO, probe = 1.seconds, heartbeat = 1.seconds) }.exceptionOrNull()?.message,

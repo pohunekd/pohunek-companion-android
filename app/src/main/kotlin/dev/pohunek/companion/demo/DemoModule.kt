@@ -93,7 +93,7 @@ val demoModule = module {
                 { demoLive(runtime.current().live, idle) },
                 TimeSource.Monotonic,
                 get(),
-                { route, _ -> DemoHostTransport(route) },
+                { route, _, _ -> DemoHostTransport(route) },
             ),
             get(demoGraph),
         )
