@@ -6,8 +6,10 @@ import dev.pohunek.companion.protocol.HostRoute
 import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
 
-/** Creates the live loop of a host; the configuration is read when a loop is created, so a new loop uses the current one, with the
- * intervals of the [LiveMode] it runs in. */
+/**
+ * Creates the live loop of a host; the configuration is read when a loop is created, so a new loop uses the current one, with the intervals
+ * of the [LiveMode] it runs in.
+ */
 class HostLiveFactory(
     private val live: () -> LiveConfig,
     private val timeSource: TimeSource.WithComparableMarks,

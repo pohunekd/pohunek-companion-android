@@ -73,14 +73,13 @@ class LiveState(val store: SessionStore) {
 
 /**
  * Keeps one daemon's sessions current: subscribe first so no event is lost, seed on a second connection, apply the events that arrived
- * meanwhile, then stream. Every [LiveIntervals.reseed] of the mode the loop runs in the seed is taken again the same way. A broken
- * stream ends the connection at
- * once; so do [Liveness.failures] failed re-seeds or health probes in a row, and a re-seed that finds a change no buffered event
- * explains when no event follows within [Liveness.retry] (a dead subscription the probes cannot see). On a host that advertises
- * `subscribe_heartbeat` the stream carries a heartbeat instead: a silence longer than the accepted interval plus [Liveness.timeout]
- * ends the connection, the probe is not run, and the re-seed suspicion is no longer needed. The loop then reconnects with a growing wait.
- * Collecting [updates] runs the loop until the collector is cancelled; each collection starts with a fresh failure count and reconciles
- * into [state].
+ * meanwhile, then stream. Every [LiveIntervals.reseed] of the mode the loop runs in the seed is taken again the same way. A broken stream
+ * ends the connection at once; so do [Liveness.failures] failed re-seeds or health probes in a row, and a re-seed that finds a change no
+ * buffered event explains when no event follows within [Liveness.retry] (a dead subscription the probes cannot see). On a host that
+ * advertises `subscribe_heartbeat` the stream carries a heartbeat instead: a silence longer than the accepted interval plus
+ * [Liveness.timeout] ends the connection, the probe is not run, and the re-seed suspicion is no longer needed. The loop then reconnects
+ * with a growing wait. Collecting [updates] runs the loop until the collector is cancelled; each collection starts with a fresh failure
+ * count and reconciles into [state].
  */
 @Suppress("TooManyFunctions") // The loop and its helpers share the wake channels and the connection state.
 class HostLive(
