@@ -265,14 +265,14 @@ a Pohunek release changes the protocol version, and the toolchain image and
   `unreachable_grace_ms`, so a reconnect the list still shows as connected is no outage, and the feeds are the
   live loops of the same service, so nothing polls a daemon for it. What to do is one pure rule,
   `lostHostChanges` in `:core:domain`: one notification per host and outage, removed as soon as the host is
-  reachable again or is not followed any more, and none for a host that has not answered since the app started,
+  reachable again or is not followed any more, and none for a host the app has not reached since it started,
   because nothing is known about a connection that was never there. A host that comes back and drops again is a
   new outage and posts again, and a notification the owner dismissed is kept as told, so one outage never alerts
   twice; a host the session list now calls something else is posted once more, which replaces the same
-  notification without a sound. A pass does nothing before the configured hosts are known and nothing for a host
-  whose feed has not reported yet, so a process that just started neither posts nor drops a notification. Nothing
-  is posted while the owner has the channel off, and a channel keeps the importance it was created with, so a
-  later start of the service never undoes the owner's choice. The notification is quiet, names the host as the
+  notification without a sound. A pass does nothing before the configured hosts are known, and a host without a
+  list from this run of the app keeps whatever the owner was told, so a process that just started neither posts
+  nor drops a notification. Nothing is posted while the owner has the channel off, and a channel keeps the
+  importance it was created with, so a later start of the service never undoes the owner's choice. The notification is quiet, names the host as the
   session list does and says how long monitoring has not reached it; a tap opens the app, whose list and Hosts
   screen say why. Stopping monitoring, and its pause at the system's daily time limit, removes these
   notifications, because nothing watches the hosts then.

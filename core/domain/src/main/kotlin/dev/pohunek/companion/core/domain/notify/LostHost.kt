@@ -8,10 +8,13 @@ sealed interface HostReach {
     /** The host answers, or it was away for so short a while that the session list still shows it as connected. */
     data object Reachable : HostReach
 
-    /** Monitoring has not reached the host for [downFor]; [seen] is false for a host that never answered since the app started. */
-    data class Unreachable(val downFor: Duration, val seen: Boolean) : HostReach
+    /** Monitoring has not reached the host for [downFor]. */
+    data class Unreachable(val downFor: Duration) : HostReach
 
-    /** Nothing yet: the host is followed but its loop has not reported how it stands, as in a process that just started. */
+    /**
+     * Nothing from this host yet in this run of the app, as after a start while it is down: nothing to post, because a silence this long
+     * says nothing, and whatever the owner was told stays until the host answers.
+     */
     data object Unknown : HostReach
 }
 
@@ -45,13 +48,13 @@ sealed interface LostHostAction {
  * [told] holds the title the owner was told about for each host in its current outage, including a notification the owner dismissed:
  * nothing is posted for it again, but a host the session list now calls something else is posted once more, replacing the same
  * notification without a sound. A host that is reachable again leaves that set, so a host that comes back and drops again posts again.
- * A host that never answered since the app started is not posted, because its silence says nothing about a connection that was ever
- * there, and neither is one whose state is not known yet, which keeps whatever the owner was told.
+ * A host the app has not reached since it started ([HostReach.Unknown]) posts nothing and keeps what the owner was told, because its
+ * silence says nothing about a connection that was ever there.
  */
 fun lostHostChanges(hosts: List<MonitoredHost>, told: Map<String, String>, threshold: Duration): List<LostHostAction> {
     val lost = hosts.filter { host ->
         val reach = host.reach as? HostReach.Unreachable
-        reach != null && reach.seen && reach.downFor >= threshold
+        reach != null && reach.downFor >= threshold
     }
     return lost.filter { told[it.route] != it.title }.map { LostHostAction.Post(it) } +
         told.keys.filter { route -> hosts.none { it.route == route && it.reach != HostReach.Reachable } }.sorted()

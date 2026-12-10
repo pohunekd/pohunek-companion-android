@@ -13,10 +13,10 @@ class LostHostTest {
     private val threshold = 5.minutes
 
     /** A host monitoring stopped reaching [duration] ago, measured on the virtual clock. */
-    private fun lostFor(route: String, duration: Duration, seen: Boolean = true): MonitoredHost {
+    private fun lostFor(route: String, duration: Duration): MonitoredHost {
         val downSince = clock.markNow()
         clock += duration
-        return MonitoredHost(route, "host $route", HostReach.Unreachable(downSince.elapsedNow(), seen))
+        return MonitoredHost(route, "host $route", HostReach.Unreachable(downSince.elapsedNow()))
     }
 
     private fun reachable(route: String): MonitoredHost = MonitoredHost(route, "host $route", HostReach.Reachable)
@@ -59,14 +59,9 @@ class LostHostTest {
     }
 
     @Test
-    fun `a host that never answered since the app started posts nothing`() {
-        val never = lostFor("a", threshold + 1.minutes, seen = false)
-        assertTrue(lostHostChanges(listOf(never), emptyMap(), threshold).isEmpty())
-    }
-
-    @Test
-    fun `a host whose state is not known yet keeps what the owner was told`() {
+    fun `a host the app did not reach since it started posts nothing and keeps what was told`() {
         val due = lostFor("a", threshold)
+        assertTrue(lostHostChanges(listOf(unknown("a")), emptyMap(), threshold).isEmpty())
         assertTrue(lostHostChanges(listOf(unknown("a")), toldOf(due), threshold).isEmpty())
     }
 
