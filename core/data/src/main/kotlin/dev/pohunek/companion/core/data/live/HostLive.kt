@@ -374,7 +374,8 @@ class HostLive(
         when {
             wake is Wake.Message -> if (connection.apply(wake.message)) connection.publish()
             wake == Wake.Timer && connection.suspectDue?.hasPassedNow() == true -> connection.failIfSuspectExpired()
-            wake == Wake.Timer && connection.silenceDue?.hasPassedNow() == true -> connection.failIfSilenceExpired()
+            // Before the re-seed branch: a refresh queued at the deadline must not fetch a seed on a stream that is already silent.
+            connection.silenceDue?.hasPassedNow() == true -> connection.failIfSilenceExpired()
             wake == Wake.Refresh || connection.reseedDue.hasPassedNow() -> reseed(connection)
             connection.probeDuePassed() -> {
                 connection.probe()

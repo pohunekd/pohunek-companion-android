@@ -76,8 +76,7 @@ class PohunekSubscription private constructor(
      * connection before it turns into the event stream, so a host's range is read once per connection and no second connection is
      * opened. A host without the capability is subscribed without a heartbeat.
      */
-    private suspend fun negotiateHeartbeat(interval: Duration?) {
-        if (interval == null) return
+    private suspend fun negotiateHeartbeat(interval: Duration) {
         val flags = request(Requests.hostInspectFlags(INSPECT_REQUEST_ID), HostFeatureFlags.serializer())
         heartbeat = flags.heartbeatToRequest(interval)
     }
@@ -146,7 +145,7 @@ class PohunekSubscription private constructor(
             route: HostRoute,
             config: ClientConfig,
             ioDispatcher: CoroutineDispatcher,
-            heartbeat: Duration? = null,
+            heartbeat: Duration,
         ): PohunekSubscription {
             val subscription = PohunekSubscription(PohunekConnection.openChannel(route, config, ioDispatcher), config, ioDispatcher)
             var acknowledged = false

@@ -29,15 +29,6 @@ class SubscriptionWireTest {
     }
 
     @Test
-    fun `host inspect flags carry the advertised heartbeat range`() {
-        val flags = Wire.json.decodeFromString(
-            HostFeatureFlags.serializer(),
-            """{"session_attention_isolation_supported":false,"subscribe_heartbeat":{"min_ms":1000,"max_ms":60000}}""",
-        )
-        assertEquals(HeartbeatRange(minMs = 1_000, maxMs = 60_000), flags.subscribeHeartbeat)
-    }
-
-    @Test
     fun `lines that share a read with the acknowledgement stay queued in order`() {
         val queue = LineQueue()
         val chunk = (

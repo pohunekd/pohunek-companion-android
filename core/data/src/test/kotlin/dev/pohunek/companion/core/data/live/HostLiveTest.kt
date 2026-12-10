@@ -35,6 +35,7 @@ import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -506,6 +507,64 @@ class HostLiveTest {
 
         assertTrue(updates.none { it.second is LiveUpdate.Reconnecting })
         assertEquals(1, transport.streams.size)
+        job.cancel()
+    }
+
+    @Test
+    fun `a correcting re-seed on a heartbeat host is no reason to reconnect`() = runTest {
+        // The heartbeat keeps the stream alive past the re-seed, so only the suspicion could end this connection.
+        val heartbeatConfig = LiveConfig(
+            reseedInterval = config.reseedInterval,
+            reconnectInitial = config.reconnectInitial,
+            reconnectMax = config.reconnectMax,
+            backoffReset = config.backoffReset,
+            liveness = config.liveness,
+            subscribeHeartbeat = 2.minutes,
+            idleThreshold = config.idleThreshold,
+            notificationPageSize = config.notificationPageSize,
+            listPaging = config.listPaging,
+        )
+        val transport = FakeTransport(interval = heartbeatConfig.subscribeHeartbeat)
+        transport.seed = { listOf(session("s-1", name = "old")) }
+        val updates = mutableListOf<Pair<Long, LiveUpdate>>()
+        val job = launch {
+            HostLive(route, transport, heartbeatConfig, testScheduler.timeSource, NoLog).updates().collect { updates += currentTime to it }
+        }
+        runCurrent()
+
+        transport.seed = { listOf(session("s-1", "2026-01-01T10:00:09Z", name = "new")) }
+        advanceTimeBy(heartbeatConfig.reseedInterval)
+        runCurrent()
+        assertEquals(listOf<String?>("new"), updates.lastSessions().map { it.info.name })
+
+        advanceTimeBy(heartbeatConfig.liveness.retry * 2)
+        runCurrent()
+        assertTrue(updates.none { it.second is LiveUpdate.Reconnecting })
+        assertEquals(1, transport.streams.size)
+        job.cancel()
+    }
+
+    @Test
+    fun `a re-seed asked for at the silence deadline does not fetch a seed`() = runTest {
+        val transport = FakeTransport(interval = config.subscribeHeartbeat)
+        var seeds = 0
+        transport.seed = {
+            seeds++
+            listOf(session("s-1"))
+        }
+        val live = HostLive(route, transport, config, testScheduler.timeSource, NoLog)
+        val updates = mutableListOf<Pair<Long, LiveUpdate>>()
+        val job = launch { live.updates().collect { updates += currentTime to it } }
+        runCurrent()
+        assertEquals(1, seeds)
+
+        // The deadline passes at the instant the refresh is queued: the connection is already silent, so no seed may be fetched.
+        advanceTimeBy(config.subscribeHeartbeat + config.liveness.timeout)
+        live.requestReseed()
+        runCurrent()
+
+        assertTrue(updates.last().second is LiveUpdate.Reconnecting)
+        assertEquals(1, seeds)
         job.cancel()
     }
 

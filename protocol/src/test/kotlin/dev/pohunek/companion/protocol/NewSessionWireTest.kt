@@ -117,6 +117,12 @@ class NewSessionWireTest {
     }
 
     @Test
+    fun `host inspect decodes the advertised heartbeat range`() {
+        val flags = decode("host-inspect-response").decodeResult(HostFeatureFlags.serializer())
+        assertEquals(HeartbeatRange(minMs = 1_000, maxMs = 60_000), flags.subscribeHeartbeat)
+    }
+
+    @Test
     fun `a runtime decodes its label and audience and an unmodelled audience is Unknown`() {
         val json = Wire.json.parseToJsonElement(
             """{"runtimes":[

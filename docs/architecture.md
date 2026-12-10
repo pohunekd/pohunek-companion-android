@@ -105,7 +105,9 @@ a Pohunek release changes the protocol version, and the toolchain image and
   alive, and a periodic re-seed adds a check. On a daemon that advertises
   `subscribe_heartbeat` in `host.inspect` (v0.46.0 and later) the client asks
   `subscribe` for `heartbeat_ms` — `subscribe_heartbeat_ms` (default 10 s),
-  clamped to the daemon's advertised `min_ms..max_ms` — and the daemon sends a
+  clamped to the daemon's advertised `min_ms..max_ms`, and an advertised range
+  that cannot be honoured (below one millisecond or inverted) counts as no
+  capability, so a broken range never costs the connection — and the daemon sends a
   `heartbeat` whenever the stream was quiet for that long. A silence longer than
   the accepted interval plus `liveness_timeout_ms` ends the connection, no
   `daemon.health` probe runs (it would only open a second socket per host), and

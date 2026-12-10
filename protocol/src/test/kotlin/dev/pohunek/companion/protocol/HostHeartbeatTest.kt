@@ -28,5 +28,11 @@ class HostHeartbeatTest {
         assertNull(heartbeatFlags(null).heartbeatToRequest(null))
     }
 
+    @Test
+    fun `an advertised range nobody could honour costs the heartbeat, not the connection`() {
+        assertNull(heartbeatFlags(HeartbeatRange(minMs = 0, maxMs = 60_000)).heartbeatToRequest(10.seconds))
+        assertNull(heartbeatFlags(HeartbeatRange(minMs = 60_000, maxMs = 1_000)).heartbeatToRequest(10.seconds))
+    }
+
     private fun heartbeatFlags(range: HeartbeatRange?) = HostFeatureFlags(subscribeHeartbeat = range)
 }

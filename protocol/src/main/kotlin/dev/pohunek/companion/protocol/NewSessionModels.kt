@@ -104,20 +104,20 @@ data class HostFeatureFlags(
 data class HeartbeatRange(
     @SerialName("min_ms") val minMs: Long,
     @SerialName("max_ms") val maxMs: Long,
-) {
-    init {
-        require(minMs >= 1 && maxMs >= minMs) { "the heartbeat range must be 1 <= min_ms <= max_ms, got $minMs..$maxMs" }
-    }
-
-    /** [interval] moved into the advertised range; a host whose range cannot hold a whole millisecond keeps its own bounds. */
-    fun clamp(interval: Duration): Duration = interval.coerceIn(minMs.milliseconds, maxMs.milliseconds)
-}
+)
 
 /**
- * The `heartbeat_ms` to put in `subscribe`, given what the caller wants: null when it wants none or the host does not advertise
- * `subscribe_heartbeat` (an older daemon, which ignores the params and sends no heartbeat), else [interval] clamped into the host's range.
+ * The `heartbeat_ms` to put in `subscribe`, given what the caller wants: null when it wants none, when the host does not advertise
+ * `subscribe_heartbeat` (an older daemon, which ignores the params and sends no heartbeat), or when the advertised range cannot be
+ * honoured (below one millisecond or inverted) — a broken range costs the probe path, never the connection. Otherwise [interval] moved
+ * into the host's range, so the daemon never refuses it.
  */
-fun HostFeatureFlags.heartbeatToRequest(interval: Duration?): Duration? = interval?.let { subscribeHeartbeat?.clamp(it) }
+fun HostFeatureFlags.heartbeatToRequest(interval: Duration?): Duration? {
+    // A range the daemon could not honour is no capability; asking outside a real one would lose the connection.
+    val range = subscribeHeartbeat?.takeIf { it.minMs >= 1 && it.maxMs >= it.minMs } ?: return null
+    if (interval == null) return null
+    return interval.coerceIn(range.minMs.milliseconds, range.maxMs.milliseconds)
+}
 
 /**
  * One entry of `project.actions`. [provider] stays a string so that a kind a newer daemon adds does not break the list; a template is
