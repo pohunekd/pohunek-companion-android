@@ -31,6 +31,11 @@ import sys
 import numpy as np
 
 
+def die(message):
+    print(f"scroll-pacing: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
 def read_profiles(path, width, height):
     cmd = ["ffmpeg", "-v", "fatal", "-nostdin", "-i", path, "-vf",
            f"scale={width}:{height}:flags=area,format=gray", "-fps_mode", "passthrough",
@@ -107,6 +112,18 @@ def main():
     parser.add_argument("--collapse-steps", type=int, required=True)
     parser.add_argument("--collapse-min-rows", type=int, required=True)
     args = parser.parse_args()
+    # offset() compares the window with the same window shifted by up to --max-shift rows: a window that leaves
+    # the frame on either side cannot be compared, and numpy would fail with a broadcast error instead.
+    if args.compare_to + args.max_shift > args.height:
+        die(f"--compare-to {args.compare_to} plus --max-shift {args.max_shift} reaches row "
+            f"{args.compare_to + args.max_shift}, past the {args.height} rows of the frame; lower --compare-to "
+            f"or --max-shift")
+    if args.compare_from - args.max_shift < 0:
+        die(f"--compare-from {args.compare_from} minus --max-shift {args.max_shift} reaches row "
+            f"{args.compare_from - args.max_shift}, above the top of the frame; raise --compare-from or lower "
+            f"--max-shift")
+    if args.compare_from >= args.compare_to:
+        die(f"--compare-from {args.compare_from} must be above --compare-to {args.compare_to}")
 
     frames = read_profiles(args.file, args.width, args.height)
     offsets = [offset(frames[i - 1], frames[i], args.compare_from, args.compare_to, args.max_shift)

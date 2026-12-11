@@ -146,6 +146,18 @@ tap_dwell_ms="$(config_value tap_dwell_ms)"
 swipe_ms="$(config_value gesture_swipe_ms)"
 fling_ms="$(config_value gesture_fling_ms)"
 
+# The options of scripts/touch-overlay, read once here at the top level where errexit is on: inside an argument
+# list a config_value failure ends only its command substitution, and the run then reports that the touches
+# could not be placed instead of the missing key.
+touch_args=()
+for key in touch_render_ms touch_start_slack_ms touch_onset_window_ms touch_scale touch_box_px \
+  touch_box_threshold touch_rest_threshold touch_change_threshold touch_ring_px touch_ring_thickness_px \
+  touch_edge_px touch_opacity touch_edge_opacity touch_release_scale touch_fade_in_ms touch_release_ms; do
+  touch_value="$(config_value "$key")"
+  option="--${key#touch_}"
+  touch_args+=("${option//_/-}" "$touch_value")
+done
+
 # shellcheck source=scripts/showcase-prelude
 . "$root/scripts/showcase-prelude"
 
@@ -168,9 +180,13 @@ esac
 
 # ---- Scene steps -------------------------------------------------------------
 
+# Waits until the screen shows TEXT. A ui-agent that fails is reported as itself: redirected and unchecked,
+# it would read as a screen that never showed the text.
 wait_screen_text() { # TEXT
-  local deadline=$((SECONDS + wait_secs))
-  until "$agent" screen 2>/dev/null | grep -qF -- "$1"; do
+  local deadline=$((SECONDS + wait_secs)) screen
+  while :; do
+    screen="$("$agent" screen)" || die "scripts/ui-agent screen failed while waiting for '$1'"
+    grep -qF -- "$1" <<<"$screen" && return 0
     [ "$SECONDS" -lt "$deadline" ] || die "the terminal did not show '$1' within ${wait_secs}s"
     sleep 1
   done
@@ -179,13 +195,14 @@ wait_screen_text() { # TEXT
 # Index among the elements tagged TAG of the one that contains a text node equal to NAME (such an
 # element carries no text itself, its label is a child node inside its bounds); fails quietly when none does.
 tag_index_of() { # TAG NAME
-  local index
-  index="$("$agent" tree | jq -r --arg tag "$1" --arg name "$2" '
+  local index nodes
+  nodes="$("$agent" tree)" || die "scripts/ui-agent tree failed"
+  index="$(jq -r --arg tag "$1" --arg name "$2" '
     . as $nodes
     | [$nodes[] | select(.id == $tag)] as $items
     | $items | map(. as $item | any($nodes[]; .text == $name and .bounds.left >= $item.bounds.left and .bounds.right <= $item.bounds.right
         and .bounds.top >= $item.bounds.top and .bounds.bottom <= $item.bounds.bottom))
-    | index(true) // empty')"
+    | index(true) // empty' <<<"$nodes")" || die "could not read the scripts/ui-agent tree"
   [ -n "$index" ] || return 1
   printf '%s' "$index"
 }
@@ -353,11 +370,13 @@ frame_stats() { # FILE HEAD TAIL
       }'
 }
 
-# Prints the number of ui-agent slot containers other than this worktree's run.
+# Prints the number of ui-agent slot containers other than this worktree's run. Returns 1 when podman cannot
+# list them: a broken podman must not read as "no other slot" to the caller.
 other_slots() {
   local all ours
-  all="$(podman ps --format '{{.Names}}' | grep '^pohunek-ui-agent-slot-' | sort || true)"
-  ours="$(podman ps --filter "label=ui-agent.worktree=$root" --format '{{.Names}}' | sort)"
+  all="$(podman ps --format '{{.Names}}')" || return 1
+  all="$(grep '^pohunek-ui-agent-slot-' <<<"$all" | sort || true)"
+  ours="$(podman ps --filter "label=ui-agent.worktree=$root" --format '{{.Names}}')" || return 1
   comm -23 <(printf '%s\n' "$all" | sed '/^$/d') <(printf '%s\n' "$ours" | sed '/^$/d') | wc -l
 }
 
@@ -365,7 +384,7 @@ wait_quiet() {
   local deadline=$((SECONDS + quiet_wait_secs)) load others
   while :; do
     load="$(cut -d' ' -f1 /proc/loadavg)"
-    others="$(other_slots)"
+    others="$(other_slots)" || die "podman ps failed; cannot tell whether another ui-agent slot is running"
     if [ "$others" -eq 0 ] && awk -v l="$load" -v max="$quiet_load_max" 'BEGIN { exit !(l <= max) }'; then
       echo "capture-video: host is quiet (load $load, no other ui-agent slot)" >&2
       return 0
@@ -388,15 +407,19 @@ scroll_roughness() { # FILE
 }
 
 # Prints the pacing numbers of the raw clip RAW (moving between HEAD and TAIL seconds) and of its converted
-# SEGMENT, and succeeds when they are inside the limits of the pacing gate.
+# SEGMENT, and succeeds when they are inside the limits of the pacing gate. A clip outside a limit fails here
+# so record_clip records it again; a measurement that cannot be taken at all dies, because recording again
+# cannot fix a broken tool and would only replace the real cause with the pacing message.
 pacing_verdict() { # RAW HEAD TAIL SEGMENT
-  local stats p95 p99 runs median peak
-  stats="$(frame_stats "$1" "$2" "$3")"
+  local stats p95 p99 roughness runs median peak
+  stats="$(frame_stats "$1" "$2" "$3")" || die "frame interval statistics of $1 failed"
   p95="$(sed -n -E 's/.* p95=([0-9.]+).*/\1/p' <<<"$stats")"
   p99="$(sed -n -E 's/.* p99=([0-9.]+).*/\1/p' <<<"$stats")"
-  read -r runs median peak _ <<<"$(scroll_roughness "$4")"
+  roughness="$(scroll_roughness "$4")" || die "scripts/scroll-pacing failed on $4"
+  read -r runs median peak _ <<<"$roughness"
+  [ -n "$runs" ] && [ -n "$median" ] || die "scripts/scroll-pacing printed no verdict for $4: '$roughness'"
   echo "capture-video: pacing: $stats; scroll bursts=$runs roughness median=$median peak-step max=$peak" >&2
-  [ -n "$p95" ] && [ -n "$p99" ] || { echo "capture-video: no frame interval statistics" >&2; return 1; }
+  [ -n "$p95" ] && [ -n "$p99" ] || die "no frame interval statistics of $1: $stats"
   [ "$runs" -ge 1 ] && [ "$median" != "-" ] || { echo "capture-video: no scroll burst of ${pacing_min_burst_frames}+ frames in the clip" >&2; return 1; }
   awk -v p95="$p95" -v p99="$p99" -v med="$median" -v pk="$peak" -v a="$pacing_max_p95_ms" -v b="$pacing_max_p99_ms" \
     -v c="$pacing_max_roughness_median" -v d="$pacing_max_peak_deviation" \
@@ -407,10 +430,14 @@ pacing_verdict() { # RAW HEAD TAIL SEGMENT
 retime_filter="$(awk -v hz="$retime_hz" -v gap="$retime_gap_ms" 'BEGIN {
   printf "setpts='"'"'if(isnan(PREV_OUTPTS),PTS,if(lt(PTS-PREV_INPTS,%.6f/TB),PREV_OUTPTS+%.8f/TB,max(PTS,PREV_OUTPTS+%.8f/TB)))'"'"'", gap / 1000, 1 / hz, 1 / hz }')"
 
-# Succeeds when the list scroll clip SEGMENT has scroll bursts and no stalled frame inside them.
+# Succeeds when the list scroll clip SEGMENT has scroll bursts and no stalled frame inside them; a failed
+# measurement dies (see pacing_verdict).
 stall_verdict() { # SEGMENT
-  local runs median peak stalls
-  read -r runs median peak stalls <<<"$(scroll_roughness "$1")"
+  local roughness runs median peak stalls
+  roughness="$(scroll_roughness "$1")" || die "scripts/scroll-pacing failed on $1"
+  read -r runs median peak stalls <<<"$roughness"
+  [ -n "$runs" ] && [ -n "$median" ] && [ -n "$stalls" ] ||
+    die "scripts/scroll-pacing printed no verdict for $1: '$roughness'"
   echo "capture-video: list scroll bursts=$runs stalled frames=$stalls" >&2
   [ "$runs" -ge 1 ] && [ "$median" != "-" ] || { echo "capture-video: no scroll burst of ${pacing_min_burst_frames}+ frames in the clip" >&2; return 1; }
   [ "$stalls" -eq 0 ]
@@ -430,14 +457,7 @@ build_segment() { # SRC OUT KEEP HEAD_HOLD TAIL_HOLD RETIME
 # Composites the clip's logged touches into RAW (scripts/touch-overlay) and writes the result to OUT.
 overlay_touches() { # RAW GESTURES OUT
   "$root/scripts/touch-overlay" "$1" "$2" "$3" --work "$work" --fps "$fps" \
-    --retime-filter "$retime_filter" --render-ms "$(config_value touch_render_ms)" --start-slack-ms "$(config_value touch_start_slack_ms)" \
-    --onset-window-ms "$(config_value touch_onset_window_ms)" --scale "$(config_value touch_scale)" \
-    --box-px "$(config_value touch_box_px)" --box-threshold "$(config_value touch_box_threshold)" \
-    --rest-threshold "$(config_value touch_rest_threshold)" --change-threshold "$(config_value touch_change_threshold)" \
-    --ring-px "$(config_value touch_ring_px)" --ring-thickness-px "$(config_value touch_ring_thickness_px)" \
-    --edge-px "$(config_value touch_edge_px)" --opacity "$(config_value touch_opacity)" \
-    --edge-opacity "$(config_value touch_edge_opacity)" --release-scale "$(config_value touch_release_scale)" \
-    --fade-in-ms "$(config_value touch_fade_in_ms)" --release-ms "$(config_value touch_release_ms)"
+    --retime-filter "$retime_filter" "${touch_args[@]}"
 }
 
 # The select expression that keeps HEAD..TAIL seconds of a clip except the static stretches SPANS (the CUT lines
@@ -509,6 +529,10 @@ device="$(config_value emulator_screen)"
 [[ "$device" =~ ^([0-9]+)x([0-9]+)x[0-9]+$ ]] || die "$config: emulator_screen must be WIDTHxHEIGHTxDPI, got '$device'"
 # Height of a clip frame once it is scaled to video_width.
 frame_height=$((${BASH_REMATCH[2]} * video_width / ${BASH_REMATCH[1]}))
+# scripts/scroll-pacing compares a window shifted by up to pacing_max_shift rows, so the window has to fit the
+# frame; a device whose frame is too short would only fail after the whole recording has been made.
+((pacing_compare_to + pacing_max_shift <= frame_height)) ||
+  die "pacing_compare_to $pacing_compare_to plus pacing_max_shift $pacing_max_shift exceeds the ${frame_height}-row frame of $device"
 
 # One capture per worktree: the lock lives as long as this script's descriptor 9, so a second capture
 # fails at once instead of sharing the run's slot and emulator.
