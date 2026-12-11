@@ -137,6 +137,8 @@ scripts/ui-agent start [--sessions N] [--showcase [--legacy-host2 | --old-host2]
 scripts/ui-agent install | restart | stop | status
 scripts/ui-agent screenshot OUT.png | tree | find TAG | click TAG [N]
 scripts/ui-agent type TEXT [--enter] | key esc|ctrl-c|tab|up|down|left|right|enter
+scripts/ui-agent paste [--enter]   # stdin into the focused field, control characters included
+scripts/ui-agent clear   # empty the focused text field
 scripts/ui-agent demo-mode on|off | night on|off (emulator status bar fixed; dark theme)
 scripts/ui-agent display WxH DPI|reset | font-scale F|reset | talkback on|off
 scripts/ui-agent rotate | net-drop | net-restore | stall SECONDS|on|off | host-stop | host-start | host2-stop | host2-start | host2-upgrade
@@ -241,7 +243,13 @@ scripts/ui-agent pohunek ARGS...
   children, `fold-worker-idle` and `fold-worker-blocked`, and `fold-grandchild` under
   `fold-worker-idle` (the same origin-pair mechanism), to check the sub-session fold.
   `type` cannot
-  enter a literal `%s` (`input text` turns it into a space).
+  enter a literal `%s` (`input text` turns it into a space) and cannot enter a control
+  character or text outside ASCII at all; `paste` takes the exact bytes on standard input
+  (`printf 'a\001b' | scripts/ui-agent paste`), so it is the way to reach a daemon refusal
+  for a control character. `paste` and `clear` both need a focused text field and fail
+  otherwise. `paste` carries the text through the device clipboard, so its first use
+  compiles `scripts/ui-agent-clipboard/SetClipboard.java` with the toolchain's `javac`
+  and `d8` and pushes the dex to `/data/local/tmp`; nothing is installed on the device.
 - **Install and restart.** `install` builds the debug APK and installs it; it
   then compares the SHA-256 of the installed `base.apk` with the built file and
   fails if they differ, so a success always means the device runs the current
@@ -326,7 +334,7 @@ scripts/ui-agent pohunek ARGS...
   other states, each row has `SessionList.rowWork` (project, Work badge and role) and, on a connected host, `SessionRow.more`, which opens the action sheet `RowSheet` (a long press does too, except on a row of My groups outside Needs you, where it lifts the row for a drag) (`RowSheet.title`, `RowSheet.openTerminal`, `RowSheet.details`, `RowSheet.rename` on a connected host's non-external session, `RowSheet.resume` on an ended session the daemon can resume (`RowSheet.resuming` while the request runs), `RowSheet.resumeRefusal` with the daemon's reason on an ended session it cannot, `RowSheet.openLink` when the session has an openable link, `RowSheet.stop` and `RowSheet.remove` per the desktop's offer rules, `RowSheet.moveUp` and `RowSheet.moveDown` for a row shown in a group of My groups (absent at the first or last shown row); the sheet is a separate window, so `tree` lists it only while it is open), `RowSheet.details` opens `SessionDetails.list` full screen (`SessionDetails.title`, `SessionDetails.back`,
   `SessionDetails.copyAll`, and per field `SessionDetails.value.KEY` and `SessionDetails.copy.KEY`, KEY being `session_id`, `host`,
   `cwd`, `work_link`, ...; scroll with `swipe SessionDetails.list up`); it follows the daemon live and shows
-  `SessionDetails.removed` once the session is gone, and `ui-agent clipboard` reads what Copy put on the clipboard, `RowSheet.rename` opens the dialog `RenameDialog` (`RenameDialog.name` prefilled with the name, empty when the row shows its id; `RenameDialog.save`, `RenameDialog.cancel`, `RenameDialog.error` with `Cannot rename <id>[ on <host>]: <msg> (<recover>)`; it is a separate window like the sheet; the row changes when the daemon's session event arrives; a control character cannot be typed through `input text`, so use a name over 128 bytes for a daemon refusal), `RowSheet.stop` and `RowSheet.remove` open `ActionDialog` (a window of its own, listed
+  `SessionDetails.removed` once the session is gone, and `ui-agent clipboard` reads what Copy put on the clipboard, `RowSheet.rename` opens the dialog `RenameDialog` (`RenameDialog.name` prefilled with the name, empty when the row shows its id; `RenameDialog.save`, `RenameDialog.cancel`, `RenameDialog.error` with `Cannot rename <id>[ on <host>]: <msg> (<recover>)`; it is a separate window like the sheet; the row changes when the daemon's session event arrives; paste `na\001me` into `RenameDialog.name` to see the daemon refuse a control character), `RowSheet.stop` and `RowSheet.remove` open `ActionDialog` (a window of its own, listed
   while open: `ActionDialog.title`, `.subject`, `.consequence`, `.dismiss` focused by default, `.confirm` or `.progress` while the call runs,
   `.error` in place, `.notice` with `.close` after a removal that left worktrees or processes; the row changes only when the daemon's event
   arrives, and the app log has `session.action_requested`, `session.action_dismissed`, `session.action`, `session.action_done` or

@@ -145,6 +145,10 @@ android_long_press_timeout_ms = 500
 # Seconds `ui-agent background` waits for the app to leave the screen.
 background_settle_secs = 1
 
+# Seconds `ui-agent paste` and `ui-agent clear` wait for the focused field to show the
+# result before the tree is read back: a positive integer.
+field_settle_secs = 1
+
 # Seconds a one-shot daemon request (`pohunek notification create`) waits for its reply.
 daemon_reply_wait_secs = 3
 

@@ -35,6 +35,9 @@ shared_lock=/android-home/ui-agent-avd.lock
 slots_dir=/android-home/slots
 snapshot_name=default_boot
 device_ui_dump=/data/local/tmp/ui-agent-ui.xml
+# The compiled clipboard setter (scripts/ui-agent-clipboard) run through app_process.
+device_clipboard_dex=/data/local/tmp/ui-agent-clipboard.dex
+clipboard_class=dev.pohunek.companion.debug.uiagent.SetClipboard
 
 die() { echo "ui-agent-guest: $*" >&2; exit 1; }
 
@@ -1190,11 +1193,18 @@ ui_nodes() {
   adbd shell "uiautomator dump $device_ui_dump >/dev/null" || die "uiautomator dump failed"
   adbd exec-out cat "$device_ui_dump" | awk '
     function attr(rec, name,   v) {
-      if (!match(rec, "(^| )" name "=\"[^\"]*\"")) return ""
-      v = substr(rec, RSTART, RLENGTH)
-      sub("^ ?" name "=\"", "", v); sub("\"$", "", v)
+      # uiautomator marks an attribute with a double quote normally, and with a single
+      # quote when its value itself holds a double quote.
+      if (match(rec, "(^| )" name "=\"[^\"]*\"")) {
+        v = substr(rec, RSTART, RLENGTH)
+        sub("^ ?" name "=\"", "", v); sub("\"$", "", v)
+      } else if (match(rec, "(^| )" name "=\047[^\047]*\047")) {
+        v = substr(rec, RSTART, RLENGTH)
+        sub("^ ?" name "=\047", "", v); sub("\047$", "", v)
+      } else return ""
       gsub(/&quot;/, "\"", v); gsub(/&lt;/, "<", v); gsub(/&gt;/, ">", v)
-      gsub(/&apos;/, "\047", v); gsub(/&#10;/, " ", v); gsub(/\t/, " ", v)
+      gsub(/&apos;/, "\047", v); gsub(/&#10;/, " ", v); gsub(/&#9;/, " ", v)
+      gsub(/&#13;/, " ", v); gsub(/\t/, " ", v)
       gsub(/&amp;/, "\\&", v)
       return v
     }
@@ -1249,6 +1259,134 @@ type_text() { # TEXT [--enter]
   quoted="'${text//$sq/$sq\\$sq$sq}'"
   adbd shell "input text $quoted"
   if [ "$enter" = --enter ]; then adbd shell input keyevent KEYCODE_ENTER; fi
+}
+
+# The one entry in the toolchain directory PARENT: the image installs exactly one
+# platform and one build-tools, and a second would make the build ambiguous.
+only_dir() { # PARENT NAME
+  local dirs
+  mapfile -t dirs < <(find "$1" -mindepth 1 -maxdepth 1 -type d)
+  [ "${#dirs[@]}" -eq 1 ] || die "expected exactly one directory under $1, found ${#dirs[@]}"
+  printf '%s' "${dirs[0]}/$2"
+}
+
+# The dex of scripts/ui-agent-clipboard/SetClipboard.java, compiled with the
+# toolchain's javac and d8 and cached under the run directory by source hash.
+# app_process runs it as the shell user, so no package is installed on the device.
+clipboard_dex() {
+  local source="$root/scripts/ui-agent-clipboard/SetClipboard.java" android_jar d8 dir class
+  [ -r "$source" ] || die "missing $source"
+  android_jar="$(only_dir "$ANDROID_HOME/platforms" android.jar)"
+  [ -r "$android_jar" ] || die "missing $android_jar"
+  d8="$(only_dir "$ANDROID_HOME/build-tools" d8)"
+  [ -x "$d8" ] || die "missing $d8"
+  dir="$run_dir/clipboard/$(sha256sum "$source" | cut -c1-12)"
+  class="$dir/classes/dev/pohunek/companion/debug/uiagent/SetClipboard.class"
+  if [ ! -r "$dir/classes.dex" ]; then
+    rm -rf "$dir"
+    mkdir -p "$dir/classes"
+    javac -nowarn -d "$dir/classes" -cp "$android_jar" "$source" || die "javac failed on $source"
+    "$d8" --lib "$android_jar" --output "$dir" "$class" || die "d8 failed on $class"
+  fi
+  printf '%s' "$dir/classes.dex"
+}
+
+# The device clipboard set to the file's exact bytes. The text travels on standard
+# input because standard input needs no quoting, and the setter writes it through the
+# hidden IClipboard binder: the framework's ClipboardManager refuses a shell process.
+set_clipboard() { # FILE
+  local dex out
+  dex="$(clipboard_dex)"
+  out="$(adbd push "$dex" "$device_clipboard_dex" 2>&1)" || die "cannot push $dex: $out"
+  adbd shell "CLASSPATH=$device_clipboard_dex app_process /system/bin $clipboard_class" <"$1"
+}
+
+# How uiautomator renders a text in the tree: a tab, a newline or a carriage return is a
+# space and any other control character is a dot. The tree is compared in that rendering,
+# because no other reading of a field exists; `scripts/ui-agent clipboard` after
+# select-all and KEYCODE_COPY reads the exact bytes.
+field_rendering() { # FILE
+  LC_ALL=C tr '\t\n\r' '   ' <"$1" | LC_ALL=C sed 's/[[:cntrl:]]/./g'
+}
+
+# Puts the exact text on standard input into the focused text field, replacing what the
+# field held. `input text` cannot carry a control character (a raw 0x01 aborts it), a
+# newline (the device shell splits the command) or text outside ASCII, so the text goes
+# to the clipboard and KEYCODE_PASTE inserts it. The device clipboard keeps the text
+# afterwards, so `scripts/ui-agent clipboard` still shows exactly what was pasted.
+paste_text() { # [--enter]
+  local enter="${1:-}" node id file expected actual bytes chars
+  [ -z "$enter" ] || [ "$enter" = --enter ] || die "unknown option '$enter'"
+  # The text is read before anything runs adb, which would take the pipe for itself, so the
+  # file exists while other steps can still fail: the EXIT trap removes it either way, and
+  # the field contents never reach a message.
+  file="$run_dir/typed.bin"
+  trap 'rm -f "$run_dir/typed.bin"' EXIT
+  cat >"$file"
+  bytes="$(wc -c <"$file")"
+  [ "$bytes" -gt 0 ] || die "standard input is empty; scripts/ui-agent clear empties a field"
+  node="$(focused_text_field)"
+  id="$(jq -r '.id' <<<"$node")"
+  [ "$(LC_ALL=C tr -d '\000' <"$file" | wc -c)" -eq "$bytes" ] ||
+    die "the text holds a NUL byte, which a text field cannot show"
+  clear_field >/dev/null
+  set_clipboard "$file"
+  adbd shell input keyevent KEYCODE_PASTE
+  sleep "$(config_value field_settle_secs)"
+  node="$(focused_text_field)"
+  # The sentinel keeps a trailing newline, which a command substitution would drop.
+  expected="$(field_rendering "$file"; printf x)"
+  actual="$(jq -jr '.text' <<<"$node"; printf x)"
+  trap - EXIT
+  rm -f "$file"
+  if [ "$actual" != "$expected" ]; then
+    # The field is not printed: it holds whatever the check typed, secrets included. Its
+    # length says whether the paste landed partly, and `ui-agent clipboard` has the bytes.
+    chars="$(jq -r '.text | length' <<<"$node")"
+    die "${id:-the field} holds $chars characters, not the text that was set"
+  fi
+  if [ "$enter" = --enter ]; then adbd shell input keyevent KEYCODE_ENTER; fi
+  echo "typed $bytes bytes into ${id:-the field}"
+}
+
+# The focused node of the accessibility tree as one JSON object, or nothing when no
+# node has the focus. A text field takes keystrokes only while it holds the focus.
+focused_node() {
+  ui_nodes | jq -c 'map(select(.focused)) | .[0] // empty'
+}
+
+# The focused text field as one JSON object; fails when the focus is elsewhere.
+focused_text_field() {
+  local node id class
+  node="$(focused_node)"
+  [ -n "$node" ] || die "no element has the focus; click the field first"
+  id="$(jq -r '.id' <<<"$node")"
+  class="$(jq -r '.class' <<<"$node")"
+  [ "$class" = android.widget.EditText ] ||
+    die "the focus is on ${id:-$class} ($class), not a text field"
+  printf '%s' "$node"
+}
+
+# Empties the focused text field by moving the cursor to the end and deleting once per
+# character, then reading the tree back. Select-all followed by a single delete is not
+# used: the field drops part of that selection often enough to fail every few runs, while
+# KEYCODE_MOVE_END and repeated KEYCODE_DEL clear every time. The remaining text is never
+# printed, because a field holds whatever the check typed, secrets included.
+clear_field() {
+  local node id keys len
+  [ "$#" -eq 0 ] || die "usage: clear"
+  node="$(focused_text_field)"
+  id="$(jq -r '.id' <<<"$node")"
+  len="$(jq -r '.text | length' <<<"$node")"
+  # The cursor sits at the end and the text is shorter than the field can be, so one
+  # delete per character empties it regardless of where the cursor started.
+  keys=KEYCODE_MOVE_END
+  while [ "$len" -gt 0 ]; do keys="$keys KEYCODE_DEL"; len=$((len - 1)); done
+  adbd shell input keyevent $keys
+  sleep "$(config_value field_settle_secs)"
+  node="$(focused_text_field)"
+  [ -z "$(jq -r '.text' <<<"$node")" ] || die "${id:-the field} still holds text after the clear"
+  echo "cleared ${id:-the field}"
 }
 
 send_key() { # esc|ctrl-c|tab|up|down|left|right|enter
@@ -2532,6 +2670,8 @@ case "$cmd" in
   find) load_run; find_tag "${1:?element tag required}" ;;
   click) load_run; click_tag "${1:?element tag required}" "${2:-0}" ${3:+"$3"} ;;
   type) load_run; type_text "${1:?text required}" "${2:-}" ;;
+  clear) load_run; clear_field ;;
+  paste) load_run; paste_text "${1:-}" ;;
   key) load_run; send_key "${1:?key required}" ;;
   rotate) load_run; rotate ;;
   demo-mode) load_run; require_isolated_run demo-mode; demo_mode "${1:-}" ;;
