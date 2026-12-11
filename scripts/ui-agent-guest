@@ -938,6 +938,38 @@ start_old_host2() {
   select_host 1
 }
 
+# Stops the second showcase host's daemon, leaving the first host and both bridges as they are, so the app shows the
+# second host unreachable until `host2-start` brings it back.
+stop_host2() {
+  [ -d "$iso_host2" ] || die "no second host; start with --showcase"
+  select_host 2
+  halt_daemon
+  select_host 1
+  echo "host2 daemon stopped"
+}
+
+# Relaunches the second showcase host on the release its marker names, on the tree it already has: the marker picks the CLI
+# and the worker PATH, the tree keeps the daemon binary it was started with, and the two must name the same release.
+start_host2() {
+  local cli_run="$cli" path_run="$PATH" daemon_bin
+  [ -d "$iso_host2" ] || die "no second host; start with --showcase"
+  if [ -f "$legacy_host2_file" ]; then
+    cli_run="$legacy_cli" daemon_bin="$legacy_daemon"
+  elif [ -f "$old_host2_file" ]; then
+    cli_run="$old_cli" daemon_bin="$old_daemon" path_run="$old_daemon_dir:$PATH"
+  else
+    daemon_bin="$(command -v pohunekd || true)"
+  fi
+  command -v "$cli_run" >/dev/null && [ -x "$daemon_bin" ] || die "the release of the second host is not in the toolchain image"
+  select_host 2
+  [ -e "$iso/bin/pohunekd" ] || die "the second host's tree has no daemon binary; start it over with --showcase"
+  cmp -s "$iso/bin/pohunekd" "$daemon_bin" ||
+    die "the second host runs another release than its marker names; start it over with --showcase"
+  ( cli="$cli_run"; PATH="$path_run"; launch_daemon )
+  select_host 1
+  echo "host2 daemon started"
+}
+
 # Replaces the second host running an older release (`--legacy-host2` or `--old-host2`) with the current release and its
 # showcase sessions; the first host is not touched.
 upgrade_host2() {
@@ -2259,6 +2291,8 @@ case "$cmd" in
   net-restore) load_run; require_isolated net-restore; stop_bridge; start_bridge; echo "bridge up" ;;
   stall) load_run; require_isolated_run stall; stall "${1:-}" ;;
   host-stop) load_run; require_isolated host-stop; halt_daemon; echo "daemon stopped" ;;
+  host2-stop) load_run; require_isolated host2-stop; stop_host2 ;;
+  host2-start) load_run; require_isolated host2-start; start_host2 ;;
   host2-upgrade) load_run; require_isolated host2-upgrade; upgrade_host2 ;;
   host-start) load_run; require_isolated host-start; launch_daemon; echo "daemon started" ;;
   health) load_run; health ;;

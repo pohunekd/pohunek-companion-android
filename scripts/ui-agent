@@ -50,7 +50,8 @@
 #   scripts/ui-agent rotate                toggle portrait and landscape
 #   scripts/ui-agent net-drop | net-restore    cut and restore the app's path to the daemon
 #   scripts/ui-agent stall SECONDS|on|off  freeze the bridge without closing a socket (bytes stop, connects still complete), for SECONDS or until off
-#   scripts/ui-agent host-stop | host-start    stop and restart the isolated daemon
+#   scripts/ui-agent host-stop | host-start    stop and restart the first isolated daemon
+#   scripts/ui-agent host2-stop | host2-start  stop and restart the second showcase host on its own release
 #   scripts/ui-agent host2-upgrade         replace the second host of start --showcase --legacy-host2 or --old-host2 with the current Pohunek release
 #   scripts/ui-agent health                one daemon.health request sent from the device
 #   scripts/ui-agent device-uptime         seconds since the device booted (the clock of a recording's timestamps; isolated emulator runs only)
@@ -429,7 +430,7 @@ case "${1:-}" in
   display) shift; guest display "$@" ;;
   font-scale | talkback) guest "$1" "${2:-}" ;;
   stall) guest stall "${2:?on, off or a number of seconds required}" ;;
-  net-drop | net-restore | host-stop | host-start | host2-upgrade | health) guest "$1" ;;
+  net-drop | net-restore | host-stop | host-start | host2-stop | host2-start | host2-upgrade | health) guest "$1" ;;
   log) warn_unpublishable; guest log "${2:-app}" ;;
   *) sed -n '2,/ui-agent log \[app/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac
