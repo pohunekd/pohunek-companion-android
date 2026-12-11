@@ -79,11 +79,11 @@
 # claimed, so a second start refuses instead of taking the slot, and `stop`
 # deletes it first: a start still booting when the run is stopped aborts at its
 # next step instead of bringing the slot back up. The container stays the
-# containment and the record means nothing without it, so a record whose
-# container or worktree is gone is dropped. `stop` and `status` take the
-# container name too, which is how a run is stopped from any checkout, and how
-# one whose worktree is gone still is; `status` without a run of this worktree
-# lists the slots there are with the worktree of each.
+# containment and a record means nothing without it, so reclaim drops every
+# record whose container is gone. `stop` and `status` take the container name
+# too, which is how a run is stopped from any checkout, and how one whose
+# worktree is gone still is; `status` without a run of this worktree lists the
+# slots there are with the worktree of each.
 #
 # Every build is signed with the debug key kept in the shared Android home
 # volume, so a rebuilt APK replaces the installed one. libghostty-vt is built
@@ -148,11 +148,18 @@ claim_file() { # WORKTREE
   printf '%s/%s' "$1" "$(printf '%s' "$2" | md5sum | cut -d' ' -f1)"
 }
 
-# The container a claim record names, if the record and its container exist.
+# The container a claim record names, if the record and its container exist. A
+# record is the claim of a worktree while its container is there; only the
+# container answers that, so podman failing to answer is an error, not a freed
+# claim.
 claim_container() { # RECORD
-  local name
+  local name code
   name="$(cat "$1" 2>/dev/null)" || return 0
-  [ -n "$name" ] && podman container exists "$name" && printf '%s' "$name"
+  [ -n "$name" ] || return 0
+  code=0
+  podman container exists "$name" || code=$?
+  [ "$code" -le 1 ] || die "podman cannot tell whether $name exists (exit $code)"
+  [ "$code" -eq 1 ] || printf '%s' "$name"
   return 0
 }
 
@@ -173,14 +180,30 @@ container_label() { # CONTAINER KEY
   podman container inspect --format "{{ index .Config.Labels \"$2\" }}" "$1"
 }
 
-# A container named on the command line, or the run of this worktree.
+# A container named on the command line, or the run of this worktree. A name
+# has to be a slot container of this configuration: a plain prefix match would
+# remove a container of some other name, and a slot number past `slots` names no
+# slot at all.
 find_container() { # NAME
+  local slots slot name worktree
   if [ -z "${1:-}" ]; then
     run_container
     return 0
   fi
-  podman container exists "$1" || die "no container named $1; status lists the slots"
-  printf '%s' "$1"
+  name="$1"
+  slots="$(positive_int_value slots)"
+  case "$name" in
+    "$container_prefix"*[!0-9]*) die "$name is not a slot container; a slot is ${container_prefix}0 to ${container_prefix}$((slots - 1))" ;;
+    "$container_prefix"*) ;;
+    *) die "$name is not a slot container; a slot is ${container_prefix}0 to ${container_prefix}$((slots - 1))" ;;
+  esac
+  slot="${name#"$container_prefix"}"
+  [ "$slot" -lt "$slots" ] ||
+    die "$name is not a slot container; a slot is ${container_prefix}0 to ${container_prefix}$((slots - 1))"
+  podman container exists "$name" || die "no container named $name; status lists the slots"
+  worktree="$(container_label "$name" ui-agent.worktree 2>/dev/null)"
+  [ -n "$worktree" ] || die "$name is not a ui-agent slot; status lists the slots"
+  printf '%s' "$name"
 }
 
 # The slot containers there are, with the worktree of each, and a note on one
@@ -227,8 +250,8 @@ guest() { # command args... (stdout is the command's output)
 }
 
 # Removes the containers of slots whose worktree no longer exists, and the claim
-# records of worktrees that no longer exist. A record whose container is gone or
-# was freed by a stop is the remains of a finished run, not a claim.
+# records whose container is gone: a record keeps a worktree's claim only while
+# its container is there, so a stop or a failed start leaves no claim behind.
 reclaim_stale_slots() {
   local name worktree record
   while read -r name; do
@@ -241,10 +264,7 @@ reclaim_stale_slots() {
   done < <(podman ps -a --filter "name=^${container_prefix}" --format '{{.Names}}')
   for record in "$(claim_dir)"/*; do
     [ -f "$record" ] || continue
-    worktree="$(cat "$record.worktree" 2>/dev/null)" || worktree=""
-    name="$(claim_container "$record")"
-    if [ -n "$worktree" ] && [ -d "$worktree" ] && [ -n "$name" ]; then continue; fi
-    rm -f "$record" "$record.worktree"
+    [ -n "$(claim_container "$record")" ] || rm -f "$record"
   done
 }
 
@@ -264,7 +284,7 @@ claim_slot() { # DEVICE DAEMON
     name="$(claim_container "$record")"
     [ -z "$name" ] ||
       die "this worktree already has a run in $name; stop it first: scripts/ui-agent stop"
-    rm -f "$record" "$record.worktree"
+    rm -f "$record"
   fi
   for ((slot = 0; slot < slots; slot++)); do
     name="$container_prefix$slot"
@@ -274,7 +294,6 @@ claim_slot() { # DEVICE DAEMON
       --label "ui-agent.device=$1" --label "ui-agent.daemon=$2" \
       sleep infinity >/dev/null 8>&-
     printf '%s' "$name" >"$record"
-    printf '%s' "$root" >"$record.worktree"
     exec 8>&-
     printf '%s' "$slot"
     return 0
@@ -284,7 +303,7 @@ claim_slot() { # DEVICE DAEMON
 $holders"
 }
 
-# Releases the claim of a container a stop removed, so a start of that worktree
+# Releases the claim of a container a stop removes, so a start of that worktree
 # still in flight aborts (see claim_slot). Records whose container is gone are
 # left for reclaim_stale_slots.
 release_claim() { # CONTAINER
@@ -292,8 +311,8 @@ release_claim() { # CONTAINER
   while read -r record; do
     [ -n "$record" ] || continue
     [ "$(cat "$record" 2>/dev/null)" = "$1" ] || continue
-    rm -f "$record" "$record.worktree"
-  done < <(find "$(claim_dir)" -maxdepth 1 -type f ! -name '*.worktree' 2>/dev/null)
+    rm -f "$record"
+  done < <(find "$(claim_dir)" -maxdepth 1 -type f 2>/dev/null)
 }
 
 # ---- Build -------------------------------------------------------------------
@@ -348,7 +367,10 @@ start_done=0
 
 cleanup_failed_start() {
   [ -n "$started_name" ] && [ "$start_done" -eq 0 ] || return 0
-  if podman container exists "$started_name"; then
+  # Only the run this start claimed: a stop may have freed the slot and another
+  # worktree may hold it by now, and then nothing here may touch it.
+  if [ "$(claim_container "$(claim_file "$(claim_dir)" "$root")")" = "$started_name" ] &&
+    podman container exists "$started_name"; then
     echo "ui-agent: start failed; logs of $started_name follow, then it is removed" >&2
     for log in up emulator; do
       echo "--- $log.log" >&2
@@ -356,12 +378,16 @@ cleanup_failed_start() {
     done
     podman exec "$started_name" "$guest_script" shutdown >/dev/null 2>&1 || true
     podman rm -f --time "$(positive_int_value container_stop_secs)" "$started_name" >/dev/null 2>&1 || true
+    rm -f "$(claim_file "$(claim_dir)" "$root")"
   fi
-  rm -f "$(claim_file "$(claim_dir)" "$root")" "$(claim_file "$(claim_dir)" "$root").worktree"
 }
 
+# The slot of this start is still claimed for it: the record names its container
+# and the container runs. The stop of this worktree's run releases the record
+# first, so a start past this point would bring the slot back up after a stop
+# that reported it gone, and aborts instead.
 require_claim() { # CONTAINER
-  [ -e "$(claim_file "$(claim_dir)" "$root")" ] &&
+  [ "$(claim_container "$(claim_file "$(claim_dir)" "$root")")" = "$1" ] &&
     [ "$(podman container inspect --format '{{.State.Running}}' "$1" 2>/dev/null)" = true ] ||
     die "the run was stopped while start was booting it; start aborts instead of bringing $1 back up"
 }
@@ -436,6 +462,7 @@ start() {
   require_claim "$name"
   guest install >&2
   guest launch
+  require_claim "$name"
   start_done=1
   trap - EXIT
   print_status
@@ -446,22 +473,23 @@ start() {
 # claim record is released first, so a start of that worktree still booting its
 # slot aborts instead of bringing it back up.
 stop_run() { # [CONTAINER]
-  local name
+  local name worktree
   name="$(find_container "${1:-}")"
   if [ -z "$name" ]; then
     echo "no run in this worktree"
     return 0
   fi
-  case "$name" in
-    "$container_prefix"*) ;;
-    *) die "$name is not a ui-agent slot; status lists the slots" ;;
-  esac
+  worktree="$(container_label "$name" ui-agent.worktree)"
   release_claim "$name"
   podman exec "$name" "$(guest_of "$name")" shutdown >/dev/null 2>&1 || true
   podman stop --time "$(positive_int_value container_stop_secs)" "$name" >/dev/null 2>&1 || true
   podman rm -f --time "$(positive_int_value container_stop_secs)" "$name" >/dev/null 2>&1 || true
   ! podman container exists "$name" || die "could not remove $name"
-  echo "stopped $name"
+  if [ -n "$worktree" ] && [ "$worktree" != "$root" ]; then
+    echo "stopped $name (worktree $worktree)"
+  else
+    echo "stopped $name"
+  fi
 }
 
 # True when the run's output may appear in a screenshot, log, issue or PR.
