@@ -450,11 +450,12 @@ scripts/ui-agent pohunek ARGS...
   with a bounded `input swipe` inside it until the row appears, and expanding a
   group re-reads the rows with the same scroll, because the expansion pushes the
   rows below it. A row that never comes into view fails naming the viewport
-  rather than the record, with the end it reached: `the shade shows no row titled
-  '<title>' within the viewport: a drag up its list past Npx closed the shade, so
-  no row below that comes into view, and a group shows only the first of its rows
-  until it is expanded`, or, while the shade stayed open, `... N drag(s) up left
-  its list at Npx while the shade stayed open ...`. `notification-action ID LABEL
+  rather than the record, with what the scan read: `the shade shows no row titled
+  '<title>' within the viewport: after a drag up its list from Npx the tree shows
+  no list, so no row below that position was read`, or `... N drag(s) up left its
+  list at Npx without a row below it`, and either message adds `; while it showed
+  its list, the shade showed a group, which hides its rows until it is expanded`
+  when the tree showed a group summary at the start of the scan. `notification-action ID LABEL
   [TAG]` presses the centre of the action button whose text is `LABEL` in that
   record's own row, expanding collapsed rows first and scrolling a row that the
   expansion moved out of the viewport back into it; a label the record's row does

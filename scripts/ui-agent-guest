@@ -1824,7 +1824,7 @@ shade_scroll_to_top() {
 # and a drag that leaves the list where it was is tried again before the list is called stuck. A
 # row the shade never shows fails with the viewport named, never as a missing record.
 shade_title_rows() { # TITLE
-  local title="$1" rows count bounds="" scrolled now swipes=0 stalls=0
+  local title="$1" rows count bounds="" scrolled now reached swipes=0 stalls=0 group
   local deadline=$((SECONDS + 20))
   shade_scroll_to_top
   while :; do
@@ -1838,34 +1838,47 @@ shade_title_rows() { # TITLE
         [ "$SECONDS" -lt "$deadline" ] ||
           die "the shade shows no list, so no row titled '$title' is within the viewport"
         sleep 0.5
+        continue
       fi
-      continue
+      # Read while the shade shows its list, so the failure below can still say what it showed.
+      group=""
+      if shade_shows_group; then
+        group="; while it showed its list, the shade showed a group, which hides its rows until it is expanded"
+      fi
     fi
     [ "$SECONDS" -lt "$deadline" ] ||
       die "the shade shows no row titled '$title' within the viewport, and $swipes swipe(s) up its list did not bring the row into it within 20s"
     scrolled="$(shade_scroll_position)"
     [[ "$scrolled" =~ ^[0-9]+$ ]] ||
       die "the dump of SystemUI's stack layout shows no scroll position for the shade's list (got '${scrolled}'), so the list cannot be scrolled"
+    reached="$scrolled"
     shade_scroll_list "$bounds" up
     swipes=$((swipes + 1))
     sleep 0.5
     now="$(shade_scroll_position)"
+    [[ "$now" =~ ^[0-9]+$ ]] && reached="$now"
     if [[ "$now" =~ ^[0-9]+$ ]] && [ "$now" -gt "$scrolled" ]; then
       stalls=0
       continue
     fi
+    # Every failure below names only what the tree and the stack dump showed: the position the
+    # list reached, whether it still showed a list, and whether it showed a group.
     if [ -z "$(shade_list_bounds)" ]; then
-      # A drag up at the last row drags the shade away, which is how the list ends: no row below
-      # the position comes into view, and the failure says so instead of naming a missing record.
-      die "the shade shows no row titled '$title' within the viewport: a drag up its list past ${scrolled}px closed the shade, so no row below that comes into view, and a group shows only the first of its rows until it is expanded"
+      die "the shade shows no row titled '$title' within the viewport: after a drag up its list from ${scrolled}px the tree shows no list, so no row below that position was read${group}"
     fi
-    # The shade is still open and its list did not follow the drag: the gesture can be swallowed
-    # by an animation, so it is tried again before the list is called stuck.
+    # The shade still shows its list and the list did not follow the drag: the gesture can be
+    # swallowed by an animation, so it is tried again before the list is called stuck.
     stalls=$((stalls + 1))
     [ "$stalls" -lt 3 ] ||
-      die "the shade shows no row titled '$title' within the viewport: $stalls drag(s) up left its list at ${scrolled}px while the shade stayed open, and a group shows only the first of its rows until it is expanded"
+      die "the shade shows no row titled '$title' within the viewport: $stalls drag(s) up left its list at ${reached}px without a row below it${group}"
     bounds="$(shade_list_bounds)"
   done
+}
+
+# Whether the shade shows a group summary, whose children it hides until the group is expanded: a
+# row inside a collapsed group is not in the tree, so no scroll of the list brings it into view.
+shade_shows_group() {
+  ui_nodes | jq -e 'map(select(.id | test("(^|/)expand_button_number$"))) | length > 0' >/dev/null
 }
 
 # The rows that show TITLE, with the INDEX-th one made a click target of its own: the group that
