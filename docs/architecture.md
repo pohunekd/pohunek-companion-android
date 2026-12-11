@@ -577,6 +577,9 @@ and `scripts/ui-agent` run in it from the host worktree.
 
 - Only `/dev/kvm` is passed into the container.
 - Nothing of the toolchain is installed on the host.
+- The image tag is a hash of `container/Containerfile`, so a pin change builds a
+  new tag on first use; the run that builds it removes the tags it superseded,
+  except those a container still uses.
 - Each container has cgroup limits.
 - Two parallel slots by default.
 - CI builds the same image.
