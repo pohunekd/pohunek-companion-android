@@ -948,20 +948,23 @@ stop_host2() {
   echo "host2 daemon stopped"
 }
 
-# Relaunches the second showcase host on the release its marker names, on the tree it already has: the marker picks the CLI and
-# the worker PATH, the tree's own `bin` the daemon binary, so the release under test and its sessions survive the restart.
+# Relaunches the second showcase host on the release its marker names, on the tree it already has: the marker picks the CLI
+# and the worker PATH, the tree keeps the daemon binary it was started with, and the two must name the same release.
 start_host2() {
+  local cli_run="$cli" path_run="$PATH" daemon_bin
   [ -d "$iso_host2" ] || die "no second host; start with --showcase"
-  select_host 2
   if [ -f "$legacy_host2_file" ]; then
-    [ -x "$legacy_cli" ] || die "the legacy Pohunek release is not in the toolchain image"
-    ( cli="$legacy_cli"; launch_daemon )
+    cli_run="$legacy_cli" daemon_bin="$legacy_daemon"
   elif [ -f "$old_host2_file" ]; then
-    [ -x "$old_cli" ] && [ -x "$old_daemon" ] || die "the v0.45.0 Pohunek release is not in the toolchain image"
-    ( cli="$old_cli"; PATH="$old_daemon_dir:$PATH"; launch_daemon )
+    cli_run="$old_cli" daemon_bin="$old_daemon" path_run="$old_daemon_dir:$PATH"
   else
-    launch_daemon
+    daemon_bin="$(command -v pohunekd || true)"
   fi
+  command -v "$cli_run" >/dev/null && [ -x "$daemon_bin" ] || die "the release of the second host is not in the toolchain image"
+  select_host 2
+  cmp -s "$iso/bin/pohunekd" "$daemon_bin" ||
+    die "the second host runs another release than its marker names; start it over with --showcase"
+  ( cli="$cli_run"; PATH="$path_run"; launch_daemon )
   select_host 1
   echo "host2 daemon started"
 }
