@@ -452,7 +452,8 @@ scripts/ui-agent pohunek ARGS...
   rows below it. It stops where a further drag closes the shade, and a row that
   never comes into view fails naming the viewport rather than the record: `the
   shade shows no row titled '<title>' within the viewport: its list scrolls no
-  further than Npx, where a drag ends the shade`. `notification-action ID LABEL
+  further than Npx, where a drag ends the shade, and a group shows only the first
+  of its rows until it is expanded`. `notification-action ID LABEL
   [TAG]` presses the centre of the action button whose text is `LABEL` in that
   record's own row, expanding collapsed rows first and scrolling a row that the
   expansion moved out of the viewport back into it; a label the record's row does

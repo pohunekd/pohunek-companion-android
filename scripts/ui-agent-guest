@@ -1800,7 +1800,7 @@ shade_scroll_to_top() {
   while :; do
     position="$(shade_scroll_position)"
     [[ "$position" =~ ^[0-9]+$ ]] && [ "$position" -gt 0 ] || return 0
-    [ "$drags" -lt 4 ] ||
+    [ "$drags" -lt 8 ] ||
       die "the shade's list is still at scroll position ${position}px after $drags drag(s) down, so its rows cannot be read from the first one"
     bounds="$(shade_list_bounds)"
     [ -n "$bounds" ] || return 0
@@ -1843,7 +1843,7 @@ shade_title_rows() { # TITLE
     sleep 0.5
     now="$(shade_scroll_position)"
     [[ "$now" =~ ^[0-9]+$ ]] && [ "$now" -gt "$scrolled" ] ||
-      die "the shade shows no row titled '$title' within the viewport: its list scrolls no further than ${scrolled}px, where a drag ends the shade, so no row below that comes into view"
+      die "the shade shows no row titled '$title' within the viewport: its list scrolls no further than ${scrolled}px, where a drag ends the shade, and a group shows only the first of its rows until it is expanded"
   done
 }
 
