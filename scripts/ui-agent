@@ -185,21 +185,21 @@ container_label() { # CONTAINER KEY
 # remove a container of some other name, and a slot number past `slots` names no
 # slot at all.
 find_container() { # NAME
-  local slots slot name worktree
+  local slots slot name worktree invalid
   if [ -z "${1:-}" ]; then
     run_container
     return 0
   fi
   name="$1"
   slots="$(positive_int_value slots)"
+  invalid="$name is not a slot container; a slot is ${container_prefix}0 to ${container_prefix}$((slots - 1))"
   case "$name" in
-    "$container_prefix"*[!0-9]*) die "$name is not a slot container; a slot is ${container_prefix}0 to ${container_prefix}$((slots - 1))" ;;
     "$container_prefix"*) ;;
-    *) die "$name is not a slot container; a slot is ${container_prefix}0 to ${container_prefix}$((slots - 1))" ;;
+    *) die "$invalid" ;;
   esac
   slot="${name#"$container_prefix"}"
-  [ "$slot" -lt "$slots" ] ||
-    die "$name is not a slot container; a slot is ${container_prefix}0 to ${container_prefix}$((slots - 1))"
+  [[ "$slot" =~ ^(0|[1-9][0-9]*)$ ]] || die "$invalid"
+  [ "$slot" -lt "$slots" ] || die "$invalid"
   podman container exists "$name" || die "no container named $name; status lists the slots"
   worktree="$(container_label "$name" ui-agent.worktree 2>/dev/null)"
   [ -n "$worktree" ] || die "$name is not a ui-agent slot; status lists the slots"
@@ -293,7 +293,10 @@ claim_slot() { # DEVICE DAEMON
       --label "ui-agent.worktree=$root" --label "ui-agent.slot=$slot" \
       --label "ui-agent.device=$1" --label "ui-agent.daemon=$2" \
       sleep infinity >/dev/null 8>&-
-    printf '%s' "$name" >"$record"
+    printf '%s' "$name" >"$record" || {
+      podman rm -f --time "$(positive_int_value container_stop_secs)" "$name" >/dev/null 2>&1 || true
+      die "could not write the claim record $record; removed $name again"
+    }
     exec 8>&-
     printf '%s' "$slot"
     return 0
