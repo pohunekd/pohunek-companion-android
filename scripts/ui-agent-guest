@@ -2143,22 +2143,24 @@ group_child_count() { # RECORDS RECORD
 }
 
 # The keys of the shade's rows, top to bottom, as SystemUI lists them in the dump of its stack
-# layout. The rows carry no key themselves, so this order is the only thing that ties a row to
-# its record; a group's children follow the summary that carries them, as they are shown.
+# layout, as a JSON array. The rows carry no key themselves, so this order is the only thing that
+# ties a row to its record; a group's children follow the summary that carries them, as they are
+# shown.
 shade_row_keys() {
   adbd shell dumpsys activity service com.android.systemui </dev/null | tr -d '\r' | awk '
     /^    com\.android\.systemui\.statusbar\.notification\.stack\.NotificationStackScrollLayout:$/ { inside = 1; next }
     inside && /^    CRITICAL dump took / { inside = 0; next }
-    inside && /^ +Notification: / { sub(/^ +Notification: /, ""); print }'
+    inside && /^ +Notification: / { sub(/^ +Notification: /, ""); print }' |
+    jq -R -s 'split("\n") | map(select(length > 0))'
 }
 
-# The index of the row that belongs to the notification KEY among the COUNT rows that show TITLE.
-# Those rows carry the same line, so nothing on them names their record, and the shade's own
-# order pairs them: the i-th such row belongs to the i-th record that shows the title. A
-# disagreement between the two fails instead of tapping another record's row.
-shade_row_index() { # KEY TITLE COUNT RECORDS
-  local key="$1" title="$2" visible="$3" records="$4" order same ordered listed index
-  order="$(shade_row_keys | jq -R -s 'split("\n") | map(select(length > 0))')"
+# The index of the row that belongs to the notification KEY among the COUNT rows that show TITLE,
+# read against ORDER, the key sequence the rows were read from. Those rows carry the same line, so
+# nothing on them names their record, and the shade's own order pairs them: the i-th such row
+# belongs to the i-th record that shows the title. A disagreement between the two fails instead of
+# tapping another record's row.
+shade_row_index() { # ORDER KEY TITLE COUNT RECORDS
+  local order="$1" key="$2" title="$3" visible="$4" records="$5" same ordered listed index
   [ "$order" != "[]" ] ||
     die "SystemUI lists none of the shade's rows, so the order that pairs a row with its record is unknown and $key cannot be placed"
   same="$(jq -c --arg t "$title" '[.[] | select(.title == $t) | .key | select(. != null)]' <<<"$records")"
@@ -2171,6 +2173,18 @@ shade_row_index() { # KEY TITLE COUNT RECORDS
   [ "$index" -ge 0 ] ||
     die "SystemUI lists no row for $key among the $listed it lists for '$title'"
   printf '%s' "$index"
+}
+
+# Fails unless SystemUI still lists the rows it listed when ORDER was read before the row of KEY
+# was looked up: the tree and the stack dump are two reads of a shade that can change between
+# them, and a record cancelled and another with the same title posted in between keeps the row
+# count the pairing checks and moves the rows under it, so a shade that is not the one the rows
+# were read from leaves the row of KEY unknown rather than making it another record's row.
+require_shade_rows_unchanged() { # ORDER KEY
+  local now
+  now="$(shade_row_keys)"
+  [ "$now" = "$1" ] ||
+    die "the shade's rows changed while the row of $2 was looked up, so the rows were read from a shade that SystemUI no longer lists and the row of $2 is not known"
 }
 
 # The record the ID (and TAG) names, as one JSON object. An id alone can be ambiguous: the
@@ -2193,7 +2207,7 @@ pick_record() { # RECORDS ID TAG
 # group that holds the row has been expanded when the row is not a tap target of its own.
 notification_tap() { # ID [TAG]
   local id="${1:-}" tag="${2:-}" records record title rows count index row children
-  local bounds left top right bottom x y
+  local key order bounds left top right bottom x y
   [ "$#" -le 2 ] || die "usage: notification-tap ID [TAG]"
   [ -n "$id" ] || die "usage: notification-tap ID [TAG]"
   [[ "$id" =~ ^(0|[1-9][0-9]*)$ ]] || die "ID must be a non-negative integer, got '$id'"
@@ -2202,12 +2216,17 @@ notification_tap() { # ID [TAG]
   record="$(pick_record "$records" "$id" "$tag")"
   title="$(jq -r '.title // empty' <<<"$record")"
   [ -n "$title" ] || die "the notification $id${tag:+ tag=$tag} has no title, so its row cannot be found by it"
+  key="$(jq -r '.key // empty' <<<"$record")"
+  [ -n "$key" ] || die "the notification $id${tag:+ tag=$tag} has no key, so no row can be paired with it"
   children="$(group_child_count "$records" "$record")"
   open_shade
+  # The order the rows were read from, kept so that a shade that moved under the read is caught.
+  order="$(shade_row_keys)"
   rows="$(shade_title_rows "$title" "${children:-0}")"
   count="$(jq -r 'length' <<<"$rows")"
-  index="$(shade_row_index "$(jq -r '.key' <<<"$record")" "$title" "$count" "$records")"
+  index="$(shade_row_index "$order" "$key" "$title" "$count" "$records")"
   rows="$(own_title_rows "$title" "$index" "$rows" "${children:-0}")"
+  require_shade_rows_unchanged "$order" "$key"
   bounds="$(jq -r --argjson i "$index" '.[$i].bounds | "\(.left) \(.top) \(.right) \(.bottom)"' <<<"$rows")"
   read -r left top right bottom <<<"$bounds"
   x=$(((left + right) / 2)); y=$(((top + bottom) / 2))
@@ -2224,7 +2243,7 @@ notification_tap() { # ID [TAG]
 # actions until its own expander is pressed.
 notification_action() { # ID LABEL [TAG]
   local id="${1:-}" label="${2:-}" tag="${3:-}" records record title rows count index
-  local state node labels expand bounds now children
+  local key order state node labels expand bounds now children
   local left top right bottom x y deadline expand_attempts=0
   [ "$#" -le 3 ] || die "usage: notification-action ID LABEL [TAG]"
   [ -n "$id" ] || die "usage: notification-action ID LABEL [TAG]"
@@ -2235,11 +2254,15 @@ notification_action() { # ID LABEL [TAG]
   record="$(pick_record "$records" "$id" "$tag")"
   title="$(jq -r '.title // empty' <<<"$record")"
   [ -n "$title" ] || die "the notification $id${tag:+ tag=$tag} has no title, so its row cannot be found by it"
+  key="$(jq -r '.key // empty' <<<"$record")"
+  [ -n "$key" ] || die "the notification $id${tag:+ tag=$tag} has no key, so no row can be paired with it"
   children="$(group_child_count "$records" "$record")"
   open_shade
+  # The order the rows were read from, kept so that a shade that moved under the read is caught.
+  order="$(shade_row_keys)"
   rows="$(shade_title_rows "$title" "${children:-0}")"
   count="$(jq -r 'length' <<<"$rows")"
-  index="$(shade_row_index "$(jq -r '.key' <<<"$record")" "$title" "$count" "$records")"
+  index="$(shade_row_index "$order" "$key" "$title" "$count" "$records")"
   rows="$(own_title_rows "$title" "$index" "$rows" "${children:-0}")"
   deadline=$((SECONDS + 40))
   while :; do
@@ -2298,6 +2321,7 @@ notification_action() { # ID LABEL [TAG]
     fi
     sleep 0.5
   done
+  require_shade_rows_unchanged "$order" "$key"
   bounds="$(jq -r '.bounds | "\(.left) \(.top) \(.right) \(.bottom)"' <<<"$node")"
   read -r left top right bottom <<<"$bounds"
   x=$(((left + right) / 2)); y=$(((top + bottom) / 2))
