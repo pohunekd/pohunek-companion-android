@@ -1747,6 +1747,97 @@ title_rows() { # TITLE
                       end)}]'
 }
 
+# The shade, opened from whatever state an earlier command left it in. Expanding a shade that is
+# already open keeps its scroll position and the groups a test has expanded, so the row scan
+# brings the list back to its first row itself.
+open_shade() { adbd shell cmd statusbar expand-notifications >/dev/null; }
+
+# The bounds of the shade's list container while the shade shows it, and nothing while it does
+# not: the rows move with the list as it scrolls, and the tree reports only the rows on screen.
+shade_list_bounds() {
+  ui_nodes | jq -r 'map(select(.id | test("(^|/)notification_stack_scroller$")))
+    | .[0].bounds // empty | "\(.left) \(.top) \(.right) \(.bottom)"'
+}
+
+# How far the shade's list is scrolled, in pixels, as the dump of SystemUI's stack layout reports
+# it. The tree places a row where the shade shows it, not where it sits in the list, so this is
+# what tells a drag that moved the list from one that reached its end.
+shade_scroll_position() {
+  adbd shell dumpsys activity service com.android.systemui </dev/null | tr -d '\r' | awk '
+    function mark(line, name,   v) { v = line; sub("^ +" name "=", "", v); return v }
+    /^    com\.android\.systemui\.statusbar\.notification\.stack\.NotificationStackScrollLayout:$/ { inside = 1; next }
+    inside && /^    CRITICAL dump took / { inside = 0; next }
+    inside && /^ +scrollY=/ && !found { print mark($0, "scrollY"); found = 1 }'
+}
+
+# One drag of the shade's list, with the finger inside the list: a drag that starts in the tiles
+# above the list expands the quick settings instead of scrolling the rows. Up shows the rows below
+# the ones on screen, down the rows above them.
+shade_scroll_list() { # BOUNDS up|down
+  local left top right bottom x y1 y2 swipe_ms
+  [ "$#" -eq 2 ] && { [ "$2" = up ] || [ "$2" = down ]; } || die "usage: shade_scroll_list BOUNDS up|down"
+  read -r left top right bottom <<<"$1"
+  x=$(((left + right) / 2))
+  y1=$((top + (bottom - top) * 3 / 4)); y2=$((top + (bottom - top) * 3 / 8))
+  [ "$2" = up ] || { local swap=$y1; y1=$y2; y2=$swap; }
+  swipe_ms="$(config_value gesture_swipe_ms)"; positive_int gesture_swipe_ms "$swipe_ms"
+  adbd shell "input swipe $x $y1 $x $y2 $swipe_ms"
+}
+
+# Drags the shade's list back to its first row, where the scan of the rows has to start: a shade
+# an earlier command left scrolled shows only the rows below the position it stopped at.
+shade_scroll_to_top() {
+  local position drags=0 bounds
+  while :; do
+    position="$(shade_scroll_position)"
+    [[ "$position" =~ ^[0-9]+$ ]] && [ "$position" -gt 0 ] || return 0
+    [ "$drags" -lt 4 ] ||
+      die "the shade's list is still at scroll position ${position}px after $drags drag(s) down, so its rows cannot be read from the first one"
+    bounds="$(shade_list_bounds)"
+    [ -n "$bounds" ] || return 0
+    shade_scroll_list "$bounds" down
+    drags=$((drags + 1))
+    sleep 0.5
+  done
+}
+
+# The rows that show TITLE, with the shade's list scrolled until they show: the tree reports only
+# the rows the shade shows, so the row of a record further down is not in it, and a tap on the
+# coordinates it gives for such a row reaches the shade's scrim instead of the row. The scroll is
+# bounded and stops where the list stops moving, because a drag past the last row closes the
+# shade. A row the shade never shows fails with the viewport named, never as a missing record.
+shade_title_rows() { # TITLE
+  local title="$1" rows count bounds="" scrolled now swipes=0
+  local deadline=$((SECONDS + 20)) max_swipes=8
+  shade_scroll_to_top
+  while :; do
+    rows="$(title_rows "$title")"
+    count="$(jq -r 'length' <<<"$rows")"
+    [ "$count" -gt 0 ] && { printf '%s' "$rows"; return 0; }
+    if [ -z "$bounds" ]; then
+      # The shade opens with an animation, and a drag before it shows the list does nothing.
+      bounds="$(shade_list_bounds)"
+      if [ -z "$bounds" ]; then
+        [ "$SECONDS" -lt "$deadline" ] ||
+          die "the shade shows no list, so no row titled '$title' is within the viewport"
+        sleep 0.5
+      fi
+      continue
+    fi
+    [ "$swipes" -lt "$max_swipes" ] && [ "$SECONDS" -lt "$deadline" ] ||
+      die "the shade shows no row titled '$title' within the viewport, even after $swipes swipe(s) up its list"
+    scrolled="$(shade_scroll_position)"
+    [[ "$scrolled" =~ ^[0-9]+$ ]] ||
+      die "the dump of SystemUI's stack layout shows no scroll position for the shade's list (got '${scrolled}'), so the list cannot be scrolled"
+    shade_scroll_list "$bounds" up
+    swipes=$((swipes + 1))
+    sleep 0.5
+    now="$(shade_scroll_position)"
+    [[ "$now" =~ ^[0-9]+$ ]] && [ "$now" -gt "$scrolled" ] ||
+      die "the shade shows no row titled '$title' within the viewport: its list scrolls no further than ${scrolled}px, where a drag ends the shade, so no row below that comes into view"
+  done
+}
+
 # The rows that show TITLE, with the INDEX-th one made a click target of its own: the group that
 # holds a row which is not one is expanded by its expander, since a tap on the row itself would
 # open the group's summary instead. Expanding moves every row below it, so they are read again,
@@ -1797,7 +1888,7 @@ shade_row_index() { # KEY TITLE COUNT RECORDS
     [$order[] | select(. as $k | $same | index($k))]')"
   listed="$(jq -r 'length' <<<"$ordered")"
   [ "$listed" -eq "$visible" ] ||
-    die "the shade shows $visible row(s) titled '$title' but SystemUI lists $listed of the records that show it, so the row of $key is not known"
+    die "the shade shows $visible row(s) titled '$title' within the viewport but SystemUI lists $listed of the records that show it, so the row of $key is not known"
   index="$(jq -r --arg key "$key" 'index($key) // -1' <<<"$ordered")"
   [ "$index" -ge 0 ] ||
     die "SystemUI lists no row for $key among the $listed it lists for '$title'"
@@ -1824,7 +1915,7 @@ pick_record() { # RECORDS ID TAG
 # group that holds the row has been expanded when the row is not a tap target of its own.
 notification_tap() { # ID [TAG]
   local id="${1:-}" tag="${2:-}" records record title rows count index row
-  local bounds left top right bottom x y deadline
+  local bounds left top right bottom x y
   [ "$#" -le 2 ] || die "usage: notification-tap ID [TAG]"
   [ -n "$id" ] || die "usage: notification-tap ID [TAG]"
   [[ "$id" =~ ^(0|[1-9][0-9]*)$ ]] || die "ID must be a non-negative integer, got '$id'"
@@ -1833,16 +1924,9 @@ notification_tap() { # ID [TAG]
   record="$(pick_record "$records" "$id" "$tag")"
   title="$(jq -r '.title // empty' <<<"$record")"
   [ -n "$title" ] || die "the notification $id${tag:+ tag=$tag} has no title, so its row cannot be found by it"
-  adbd shell cmd statusbar expand-notifications >/dev/null
-  # The shade opens with an animation, so the row appears a moment after the command.
-  deadline=$((SECONDS + 10))
-  while :; do
-    rows="$(title_rows "$title")"
-    count="$(jq -r 'length' <<<"$rows")"
-    [ "$count" -gt 0 ] && break
-    [ "$SECONDS" -lt "$deadline" ] || die "the shade shows no row titled '$title'"
-    sleep 0.5
-  done
+  open_shade
+  rows="$(shade_title_rows "$title")"
+  count="$(jq -r 'length' <<<"$rows")"
   index="$(shade_row_index "$(jq -r '.key' <<<"$record")" "$title" "$count" "$records")"
   rows="$(own_title_rows "$title" "$index" "$rows")"
   bounds="$(jq -r --argjson i "$index" '.[$i].bounds | "\(.left) \(.top) \(.right) \(.bottom)"' <<<"$rows")"
@@ -1872,17 +1956,9 @@ notification_action() { # ID LABEL [TAG]
   record="$(pick_record "$records" "$id" "$tag")"
   title="$(jq -r '.title // empty' <<<"$record")"
   [ -n "$title" ] || die "the notification $id${tag:+ tag=$tag} has no title, so its row cannot be found by it"
-  adbd shell cmd statusbar expand-notifications >/dev/null
-  # The shade opens with an animation, so the rows appear a moment after it, and a click that
-  # reached the shade too early would go nowhere.
-  deadline=$((SECONDS + 10))
-  while :; do
-    rows="$(title_rows "$title")"
-    count="$(jq -r 'length' <<<"$rows")"
-    [ "$count" -gt 0 ] && break
-    [ "$SECONDS" -lt "$deadline" ] || die "the shade shows no row titled '$title'"
-    sleep 0.5
-  done
+  open_shade
+  rows="$(shade_title_rows "$title")"
+  count="$(jq -r 'length' <<<"$rows")"
   index="$(shade_row_index "$(jq -r '.key' <<<"$record")" "$title" "$count" "$records")"
   rows="$(own_title_rows "$title" "$index" "$rows")"
   deadline=$((SECONDS + 10))
