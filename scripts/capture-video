@@ -180,9 +180,13 @@ esac
 
 # ---- Scene steps -------------------------------------------------------------
 
+# Waits until the screen shows TEXT. A ui-agent that fails is reported as itself: redirected and unchecked,
+# it would read as a screen that never showed the text.
 wait_screen_text() { # TEXT
-  local deadline=$((SECONDS + wait_secs))
-  until "$agent" screen 2>/dev/null | grep -qF -- "$1"; do
+  local deadline=$((SECONDS + wait_secs)) screen
+  while :; do
+    screen="$("$agent" screen)" || die "scripts/ui-agent screen failed while waiting for '$1'"
+    grep -qF -- "$1" <<<"$screen" && return 0
     [ "$SECONDS" -lt "$deadline" ] || die "the terminal did not show '$1' within ${wait_secs}s"
     sleep 1
   done
@@ -191,13 +195,14 @@ wait_screen_text() { # TEXT
 # Index among the elements tagged TAG of the one that contains a text node equal to NAME (such an
 # element carries no text itself, its label is a child node inside its bounds); fails quietly when none does.
 tag_index_of() { # TAG NAME
-  local index
-  index="$("$agent" tree | jq -r --arg tag "$1" --arg name "$2" '
+  local index nodes
+  nodes="$("$agent" tree)" || die "scripts/ui-agent tree failed"
+  index="$(jq -r --arg tag "$1" --arg name "$2" '
     . as $nodes
     | [$nodes[] | select(.id == $tag)] as $items
     | $items | map(. as $item | any($nodes[]; .text == $name and .bounds.left >= $item.bounds.left and .bounds.right <= $item.bounds.right
         and .bounds.top >= $item.bounds.top and .bounds.bottom <= $item.bounds.bottom))
-    | index(true) // empty')"
+    | index(true) // empty' <<<"$nodes")" || die "could not read the scripts/ui-agent tree"
   [ -n "$index" ] || return 1
   printf '%s' "$index"
 }
