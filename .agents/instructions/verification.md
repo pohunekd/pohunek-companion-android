@@ -440,16 +440,27 @@ scripts/ui-agent pohunek ARGS...
   is refused with the tags it could mean. Two records can show the same title, and the rows carry
   nothing that names their record, so the shade's own order tells them apart:
   the i-th row titled TITLE belongs to the i-th record that shows it, and a
-  disagreement fails instead of tapping another record's row. A row that sits in
+  disagreement fails instead of tapping another record's row (the rows of one title
+  are paired while one viewport holds them all; rows that do not fit one are a
+  disagreement, not a guess). A row that sits in
   a collapsed group is not a tap target of its own, since a tap on it opens the
   group's summary, which stands for other records; the command expands the group
-  by its expander first. `notification-action ID LABEL [TAG]` presses the centre
-  of the action button whose text is `LABEL` in that record's own row, expanding
-  collapsed rows first; a label the record's row does not show fails naming the
-  record and the labels it shows; a row without any action is reported as
-  such. Nothing scrolls the shade, so a row or an expander below the fold keeps
-  its off-screen tree coordinates: the command still sends that tap and reports
-  it, and the tap itself reaches nothing (#409).
+  by its expander first. The tree reports only the rows the shade shows, so a row
+  below the fold has no coordinates to tap: the command scrolls the shade's list
+  with a bounded `input swipe` inside it until the row appears, and expanding a
+  group re-reads the rows with the same scroll, because the expansion pushes the
+  rows below it. A row that never comes into view fails naming the viewport
+  rather than the record, with what the scan read: `the shade shows no row titled
+  '<title>' within the viewport: after a drag up its list from Npx the tree shows
+  no list, so no row below that position was read`, or `... N drag(s) up left its
+  list at Npx without a row below it`, and either message adds `; while it showed
+  its list, the shade showed a group, which hides its rows until it is expanded`
+  when the tree showed a group summary at the start of the scan. `notification-action ID LABEL
+  [TAG]` presses the centre of the action button whose text is `LABEL` in that
+  record's own row, expanding collapsed rows first and scrolling a row that the
+  expansion moved out of the viewport back into it; a label the record's row does
+  not show fails naming the record and the labels it shows; a row without any
+  action is reported as such.
   `permission grant|revoke notifications` runs `pm grant`/`pm revoke` for
   `android.permission.POST_NOTIFICATIONS`, reads the state back from `dumpsys
   package` and fails when it is not the requested one; a package that does not
@@ -488,8 +499,9 @@ scripts/ui-agent pohunek ARGS...
   (importance 4, the session's display name as the title, `<host> · Needs you` as the text, the group
   `dev.pohunek.companion|g:needs_you`, and no public version, so the lock screen shows the same content as the shade),
   plus one group summary
-  (`needs_you:summary`, "N sessions need you", no text) while two or more wait; the `monitoring` record's title counts the same
-  sessions ("N sessions need you") and its text keeps the host counts. The taps are found by title with `notification-tap`, which
+  (`needs_you:summary`, "N sessions need you", no text, flagged `GROUP_SUMMARY`) while two or more wait, which `notifications`
+  skips and which therefore never competes with the `monitoring` record that carries the same title; the `monitoring` record's
+  title counts the same sessions ("N sessions need you") and its text keeps the host counts. The taps are found by title with `notification-tap`, which
   reaches the row of the session its id and tag name even while another session's record shows the same name, since the shade's
   own order pairs those rows with the records (the rows carry neither):
   `app-file cat logs/app.log` has `needs_you.apply` with `posted`, `updated`, `restored` and `cancelled` counts whenever a pass changed a
