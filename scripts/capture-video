@@ -146,6 +146,18 @@ tap_dwell_ms="$(config_value tap_dwell_ms)"
 swipe_ms="$(config_value gesture_swipe_ms)"
 fling_ms="$(config_value gesture_fling_ms)"
 
+# The options of scripts/touch-overlay, read once here at the top level where errexit is on: inside an argument
+# list a config_value failure ends only its command substitution, and the run then reports that the touches
+# could not be placed instead of the missing key.
+touch_args=()
+for key in touch_render_ms touch_start_slack_ms touch_onset_window_ms touch_scale touch_box_px \
+  touch_box_threshold touch_rest_threshold touch_change_threshold touch_ring_px touch_ring_thickness_px \
+  touch_edge_px touch_opacity touch_edge_opacity touch_release_scale touch_fade_in_ms touch_release_ms; do
+  touch_value="$(config_value "$key")"
+  option="--${key#touch_}"
+  touch_args+=("${option//_/-}" "$touch_value")
+done
+
 # shellcheck source=scripts/showcase-prelude
 . "$root/scripts/showcase-prelude"
 
@@ -438,14 +450,7 @@ build_segment() { # SRC OUT KEEP HEAD_HOLD TAIL_HOLD RETIME
 # Composites the clip's logged touches into RAW (scripts/touch-overlay) and writes the result to OUT.
 overlay_touches() { # RAW GESTURES OUT
   "$root/scripts/touch-overlay" "$1" "$2" "$3" --work "$work" --fps "$fps" \
-    --retime-filter "$retime_filter" --render-ms "$(config_value touch_render_ms)" --start-slack-ms "$(config_value touch_start_slack_ms)" \
-    --onset-window-ms "$(config_value touch_onset_window_ms)" --scale "$(config_value touch_scale)" \
-    --box-px "$(config_value touch_box_px)" --box-threshold "$(config_value touch_box_threshold)" \
-    --rest-threshold "$(config_value touch_rest_threshold)" --change-threshold "$(config_value touch_change_threshold)" \
-    --ring-px "$(config_value touch_ring_px)" --ring-thickness-px "$(config_value touch_ring_thickness_px)" \
-    --edge-px "$(config_value touch_edge_px)" --opacity "$(config_value touch_opacity)" \
-    --edge-opacity "$(config_value touch_edge_opacity)" --release-scale "$(config_value touch_release_scale)" \
-    --fade-in-ms "$(config_value touch_fade_in_ms)" --release-ms "$(config_value touch_release_ms)"
+    --retime-filter "$retime_filter" "${touch_args[@]}"
 }
 
 # The select expression that keeps HEAD..TAIL seconds of a clip except the static stretches SPANS (the CUT lines
