@@ -1251,6 +1251,39 @@ type_text() { # TEXT [--enter]
   if [ "$enter" = --enter ]; then adbd shell input keyevent KEYCODE_ENTER; fi
 }
 
+# The focused node of the accessibility tree as one JSON object, or nothing when no
+# node has the focus. A text field takes keystrokes only while it holds the focus.
+focused_node() {
+  ui_nodes | jq -c 'map(select(.focused)) | .[0] // empty'
+}
+
+# Empties the focused text field with select-all then delete. The tree is read back
+# after each attempt, so a field the keys never reached fails instead of reporting a
+# clear that did not happen; the remaining text is never printed, because a field
+# holds whatever the check typed, secrets included.
+clear_field() {
+  local node id class attempt emptied=0
+  [ "$#" -eq 0 ] || die "usage: clear"
+  node="$(focused_node)"
+  [ -n "$node" ] || die "no element has the focus; click the field first"
+  id="$(jq -r '.id' <<<"$node")"
+  class="$(jq -r '.class' <<<"$node")"
+  [ "$class" = android.widget.EditText ] ||
+    die "the focus is on ${id:-$class} ($class), not a text field"
+  # A field the input connection still holds a composition for ignores the first
+  # select-all, hence a second attempt before the clear is reported as failed.
+  for attempt in 1 2; do
+    adbd shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
+    adbd shell input keyevent KEYCODE_DEL
+    sleep "$(config_value field_settle_secs)"
+    node="$(focused_node)"
+    [ -n "$node" ] || die "the focus left the field during the clear"
+    if [ -z "$(jq -r '.text' <<<"$node")" ]; then emptied=1; break; fi
+  done
+  [ "$emptied" -eq 1 ] || die "${id:-the field} still holds text after $attempt attempts"
+  echo "cleared ${id:-the field}"
+}
+
 send_key() { # esc|ctrl-c|tab|up|down|left|right|enter
   case "$1" in
     esc) adbd shell input keyevent KEYCODE_ESCAPE ;;
@@ -2532,6 +2565,7 @@ case "$cmd" in
   find) load_run; find_tag "${1:?element tag required}" ;;
   click) load_run; click_tag "${1:?element tag required}" "${2:-0}" ${3:+"$3"} ;;
   type) load_run; type_text "${1:?text required}" "${2:-}" ;;
+  clear) load_run; clear_field ;;
   key) load_run; send_key "${1:?key required}" ;;
   rotate) load_run; rotate ;;
   demo-mode) load_run; require_isolated_run demo-mode; demo_mode "${1:-}" ;;

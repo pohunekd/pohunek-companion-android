@@ -137,6 +137,7 @@ scripts/ui-agent start [--sessions N] [--showcase [--legacy-host2 | --old-host2]
 scripts/ui-agent install | restart | stop | status
 scripts/ui-agent screenshot OUT.png | tree | find TAG | click TAG [N]
 scripts/ui-agent type TEXT [--enter] | key esc|ctrl-c|tab|up|down|left|right|enter
+scripts/ui-agent clear   # empty the focused text field
 scripts/ui-agent demo-mode on|off | night on|off (emulator status bar fixed; dark theme)
 scripts/ui-agent display WxH DPI|reset | font-scale F|reset | talkback on|off
 scripts/ui-agent rotate | net-drop | net-restore | stall SECONDS|on|off | host-stop | host-start | host2-stop | host2-start | host2-upgrade
