@@ -962,6 +962,7 @@ start_host2() {
   fi
   command -v "$cli_run" >/dev/null && [ -x "$daemon_bin" ] || die "the release of the second host is not in the toolchain image"
   select_host 2
+  [ -e "$iso/bin/pohunekd" ] || die "the second host's tree has no daemon binary; start it over with --showcase"
   cmp -s "$iso/bin/pohunekd" "$daemon_bin" ||
     die "the second host runs another release than its marker names; start it over with --showcase"
   ( cli="$cli_run"; PATH="$path_run"; launch_daemon )

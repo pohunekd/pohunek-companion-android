@@ -221,7 +221,7 @@ scripts/ui-agent pohunek ARGS...
   podman exec pohunek-ui-agent-slot-<slot> tail -n 40 /tmp/ui-agent/iso-host2/daemon.log
   ```
 
-  `host2-stop` and `host2-start` stop and relaunch that second host on the release its marker names
+  `host2-stop` and `host2-start` stop and relaunch that second host on the release its marker file stands for
   (`release=old-0.45.0`, `release=legacy-0.35.2`, or the current release of a plain `--showcase`), on the tree it
   already has, so a run survives a second daemon that dies. `host2-upgrade` stays the way to
   move that host to the current release: it replaces the host, whichever release it runs, with the current release and
