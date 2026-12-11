@@ -99,6 +99,28 @@ pids_limit="$(config_value pids_limit)"
 # The image tag is derived from the Containerfile, so any edit rebuilds it.
 tag="pohunek-companion-android-toolchain:$(sha256sum "$containerfile" | cut -c1-12)"
 
+# Removes every other tag of the toolchain image. Only the run that built $tag
+# calls this: a build is what supersedes the previous tag, and a worktree pinned
+# to an older Containerfile must not delete the tag a newer pin built. Podman
+# refuses to remove an image a container uses, so a worktree still running on an
+# older tag keeps working; that refusal and any other removal error is reported
+# and ignored, never turned into a failure of the command (D2).
+prune_superseded_images() {
+  local repository="${tag%%:*}" image
+  while IFS= read -r image; do
+    case "$image" in
+      "$tag") continue ;;
+      "$repository":*) ;;
+      *) continue ;;
+    esac
+    if podman rmi "$image" >/dev/null 2>&1; then
+      echo "scripts/dev: removed superseded image $image" >&2
+    else
+      echo "scripts/dev: kept $image (in use or it could not be removed)" >&2
+    fi
+  done <<< "$(podman images --format '{{.Repository}}:{{.Tag}}' "$repository" 2>/dev/null || true)"
+}
+
 if ! podman image exists "$tag"; then
   lock="${XDG_RUNTIME_DIR:-/tmp}/pohunek-companion-android-image-build.lock"
   (
@@ -108,6 +130,8 @@ if ! podman image exists "$tag"; then
       podman build --quiet --format docker --tag "$tag" --file "$containerfile" \
         --cpu-period 100000 --cpu-quota "$(awk -v c="$cpus" 'BEGIN{printf "%d", c*100000}')" \
         --memory "$memory" "$root/container" >/dev/null
+      # Under the same lock as the build, so it never races another run's build.
+      prune_superseded_images
     fi
   ) 9>"$lock"
 fi
