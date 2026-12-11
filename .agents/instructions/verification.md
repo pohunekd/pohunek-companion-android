@@ -471,6 +471,9 @@ scripts/ui-agent pohunek ARGS...
   once the row is found, because a record cancelled and another record with the
   same title posted in between keeps every count the pairing checks equal and moves
   the rows under them, so it fails instead of tapping a row the pairing never read.
+  That read is the last one before the press, so a shade that moves later than it is
+  the window left; expanding a group or a row moves no key, because SystemUI lists a
+  collapsed group's children too and the tree is what hides them.
   A collapsed group shows only its first children,
   and SystemUI reports no row at all for its other children, so neither a tap on
   a row nor a scroll reaches them: the command expands that group before it

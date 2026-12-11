@@ -2180,6 +2180,8 @@ shade_row_index() { # ORDER KEY TITLE COUNT RECORDS
 # change between them, and a record cancelled and another with the same title posted in between
 # keeps the row count the pairing checks and moves the rows under it, so a shade that is not the
 # one the rows were read from leaves the row unknown rather than making it another record's row.
+# Expanding a group or a row moves no key: SystemUI lists a collapsed group's children too, and the
+# tree is what hides them, so the expansions the command itself presses keep the order.
 require_shade_rows_unchanged() { # ORDER WHAT
   local now
   now="$(shade_row_keys)"
