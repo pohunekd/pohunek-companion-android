@@ -466,7 +466,12 @@ scripts/ui-agent pohunek ARGS...
   the i-th row titled TITLE belongs to the i-th record that shows it, and a
   disagreement fails instead of tapping another record's row (the rows of one title
   are paired while one viewport holds them all; rows that do not fit one are a
-  disagreement, not a guess). A collapsed group shows only its first children,
+  disagreement, not a guess). The order and the rows are read from one shade: the
+  command reads the key order before it reads the rows and requires it unchanged
+  once the row is found, because a record cancelled and another record with the
+  same title posted in between keeps every count the pairing checks equal and moves
+  the rows under them, so it fails instead of tapping a row the pairing never read.
+  A collapsed group shows only its first children,
   and SystemUI reports no row at all for its other children, so neither a tap on
   a row nor a scroll reaches them: the command expands that group before it
   scrolls. The group is picked by the child count its expander badge reports

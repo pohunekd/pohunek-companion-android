@@ -2175,16 +2175,16 @@ shade_row_index() { # ORDER KEY TITLE COUNT RECORDS
   printf '%s' "$index"
 }
 
-# Fails unless SystemUI still lists the rows it listed when ORDER was read before the row of KEY
-# was looked up: the tree and the stack dump are two reads of a shade that can change between
-# them, and a record cancelled and another with the same title posted in between keeps the row
-# count the pairing checks and moves the rows under it, so a shade that is not the one the rows
-# were read from leaves the row of KEY unknown rather than making it another record's row.
-require_shade_rows_unchanged() { # ORDER KEY
+# Fails unless SystemUI still lists the rows it listed when ORDER was read before the row of
+# notification WHAT was looked up: the tree and the stack dump are two reads of a shade that can
+# change between them, and a record cancelled and another with the same title posted in between
+# keeps the row count the pairing checks and moves the rows under it, so a shade that is not the
+# one the rows were read from leaves the row unknown rather than making it another record's row.
+require_shade_rows_unchanged() { # ORDER WHAT
   local now
   now="$(shade_row_keys)"
   [ "$now" = "$1" ] ||
-    die "the shade's rows changed while the row of $2 was looked up, so the rows were read from a shade that SystemUI no longer lists and the row of $2 is not known"
+    die "the shade's rows changed while the row of notification $2 was looked up, so the rows were read from a shade that SystemUI no longer lists and the row of notification $2 is not known"
 }
 
 # The record the ID (and TAG) names, as one JSON object. An id alone can be ambiguous: the
@@ -2226,7 +2226,7 @@ notification_tap() { # ID [TAG]
   count="$(jq -r 'length' <<<"$rows")"
   index="$(shade_row_index "$order" "$key" "$title" "$count" "$records")"
   rows="$(own_title_rows "$title" "$index" "$rows" "${children:-0}")"
-  require_shade_rows_unchanged "$order" "$key"
+  require_shade_rows_unchanged "$order" "$id${tag:+ tag=$tag}"
   bounds="$(jq -r --argjson i "$index" '.[$i].bounds | "\(.left) \(.top) \(.right) \(.bottom)"' <<<"$rows")"
   read -r left top right bottom <<<"$bounds"
   x=$(((left + right) / 2)); y=$(((top + bottom) / 2))
@@ -2321,7 +2321,7 @@ notification_action() { # ID LABEL [TAG]
     fi
     sleep 0.5
   done
-  require_shade_rows_unchanged "$order" "$key"
+  require_shade_rows_unchanged "$order" "$id${tag:+ tag=$tag}"
   bounds="$(jq -r '.bounds | "\(.left) \(.top) \(.right) \(.bottom)"' <<<"$node")"
   read -r left top right bottom <<<"$bounds"
   x=$(((left + right) / 2)); y=$(((top + bottom) / 2))
