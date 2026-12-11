@@ -388,15 +388,19 @@ scroll_roughness() { # FILE
 }
 
 # Prints the pacing numbers of the raw clip RAW (moving between HEAD and TAIL seconds) and of its converted
-# SEGMENT, and succeeds when they are inside the limits of the pacing gate.
+# SEGMENT, and succeeds when they are inside the limits of the pacing gate. A clip outside a limit fails here
+# so record_clip records it again; a measurement that cannot be taken at all dies, because recording again
+# cannot fix a broken tool and would only replace the real cause with the pacing message.
 pacing_verdict() { # RAW HEAD TAIL SEGMENT
-  local stats p95 p99 runs median peak
-  stats="$(frame_stats "$1" "$2" "$3")"
+  local stats p95 p99 roughness runs median peak
+  stats="$(frame_stats "$1" "$2" "$3")" || die "frame interval statistics of $1 failed"
   p95="$(sed -n -E 's/.* p95=([0-9.]+).*/\1/p' <<<"$stats")"
   p99="$(sed -n -E 's/.* p99=([0-9.]+).*/\1/p' <<<"$stats")"
-  read -r runs median peak _ <<<"$(scroll_roughness "$4")"
+  roughness="$(scroll_roughness "$4")" || die "scripts/scroll-pacing failed on $4"
+  read -r runs median peak _ <<<"$roughness"
+  [ -n "$runs" ] && [ -n "$median" ] || die "scripts/scroll-pacing printed no verdict for $4: '$roughness'"
   echo "capture-video: pacing: $stats; scroll bursts=$runs roughness median=$median peak-step max=$peak" >&2
-  [ -n "$p95" ] && [ -n "$p99" ] || { echo "capture-video: no frame interval statistics" >&2; return 1; }
+  [ -n "$p95" ] && [ -n "$p99" ] || die "no frame interval statistics of $1: $stats"
   [ "$runs" -ge 1 ] && [ "$median" != "-" ] || { echo "capture-video: no scroll burst of ${pacing_min_burst_frames}+ frames in the clip" >&2; return 1; }
   awk -v p95="$p95" -v p99="$p99" -v med="$median" -v pk="$peak" -v a="$pacing_max_p95_ms" -v b="$pacing_max_p99_ms" \
     -v c="$pacing_max_roughness_median" -v d="$pacing_max_peak_deviation" \
@@ -407,10 +411,14 @@ pacing_verdict() { # RAW HEAD TAIL SEGMENT
 retime_filter="$(awk -v hz="$retime_hz" -v gap="$retime_gap_ms" 'BEGIN {
   printf "setpts='"'"'if(isnan(PREV_OUTPTS),PTS,if(lt(PTS-PREV_INPTS,%.6f/TB),PREV_OUTPTS+%.8f/TB,max(PTS,PREV_OUTPTS+%.8f/TB)))'"'"'", gap / 1000, 1 / hz, 1 / hz }')"
 
-# Succeeds when the list scroll clip SEGMENT has scroll bursts and no stalled frame inside them.
+# Succeeds when the list scroll clip SEGMENT has scroll bursts and no stalled frame inside them; a failed
+# measurement dies (see pacing_verdict).
 stall_verdict() { # SEGMENT
-  local runs median peak stalls
-  read -r runs median peak stalls <<<"$(scroll_roughness "$1")"
+  local roughness runs median peak stalls
+  roughness="$(scroll_roughness "$1")" || die "scripts/scroll-pacing failed on $1"
+  read -r runs median peak stalls <<<"$roughness"
+  [ -n "$runs" ] && [ -n "$median" ] && [ -n "$stalls" ] ||
+    die "scripts/scroll-pacing printed no verdict for $1: '$roughness'"
   echo "capture-video: list scroll bursts=$runs stalled frames=$stalls" >&2
   [ "$runs" -ge 1 ] && [ "$median" != "-" ] || { echo "capture-video: no scroll burst of ${pacing_min_burst_frames}+ frames in the clip" >&2; return 1; }
   [ "$stalls" -eq 0 ]
