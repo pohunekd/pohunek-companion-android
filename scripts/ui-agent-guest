@@ -482,13 +482,13 @@ write_showcase_agents() {
 #
 # A blocked screen waits for the owner: the next line answers its prompt, `1`
 # approving and `2` declining, and draws the working screen (or the idle screen
-# for `2`). Any later line names the next screen to draw. Each screen after the
-# first is drawn on a cleared grid and opens with an OSC 7501 `clear`, which
-# drops the record a past screen held, so the daemon follows the screen that is
-# visible now: the blocked record is gone and the session leaves Needs you. The
-# demo screen `exec`s showcase-demo and the program ends there; the demo
-# session is created with that single first line and never asked for another
-# screen.
+# for `2`), reported over OSC 7501 so the daemon resolves the wait. Any later
+# line names the next screen to draw. Each screen after the first is drawn on a
+# cleared grid, and a screen that has no record of its own opens with an OSC
+# 7501 `clear`, so no record of a past screen holds a state the screen no longer
+# shows. The demo screen `exec`s showcase-demo and the program ends there; the
+# demo session is created with that single first line and never asked for
+# another screen.
 stty -echo 2>/dev/null
 esc=$(printf '\033')
 cr=$(printf '\r')
@@ -516,17 +516,20 @@ screen=${screen%"$cr"}
 draw "$screen"
 while IFS= read -r line; do
     line=${line%"$cr"}
+    printf '%s[H%s[2J%s[3J' "$esc" "$esc" "$esc"
     case $screen in
         blocked | blocked-permission | blocked-question)
             case $line in
                 2) next=idle ;;
                 *) next=working ;;
             esac
+            # The daemon resolves the attention record on the OSC edge out of a
+            # record-backed block, so the answer names the state it answers
+            # into; a screen or title read of the same state does not resolve.
+            printf '%s]7501;state=%s:app=showcase%s\\' "$esc" "$next" "$esc"
             ;;
-        *) next=$line ;;
+        *) next=$line ; printf '%s]7501;state=clear%s\\' "$esc" "$esc" ;;
     esac
-    printf '%s[H%s[2J%s[3J' "$esc" "$esc" "$esc"
-    printf '%s]7501;state=clear%s\\' "$esc" "$esc"
     draw "$next"
     screen=$next
 done
