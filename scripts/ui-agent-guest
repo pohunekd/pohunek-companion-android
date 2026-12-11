@@ -1332,7 +1332,7 @@ record_start() {
   echo "recording" >&2
 }
 record_stop() {
-  local wait deadline
+  local wait deadline pulled pulled_bytes device_bytes
   wait="$(config_value record_stop_wait_secs)"; positive_int record_stop_wait_secs "$wait"
   # A recording that ended at its time limit has already exited; its file is still pulled.
   if record_running; then adbd shell pkill -2 screenrecord >/dev/null || true; fi
@@ -1342,7 +1342,18 @@ record_stop() {
     sleep 0.2
   done
   adbd shell "[ -s $record_device_file ]" >/dev/null || die "no recording to stop; start one with: record start"
-  adbd exec-out cat "$record_device_file"
+  # The file stays on the device until the pull has been checked: a transfer that fails or stops early must
+  # be reported here, not as an empty or a truncated MP4 further down, and the file can be pulled again.
+  pulled="$(mktemp)"
+  adbd exec-out cat "$record_device_file" >"$pulled" ||
+    { rm -f "$pulled"; die "could not pull $record_device_file off the device; it is kept there"; }
+  device_bytes="$(adbd shell stat -c %s "$record_device_file" | tr -d '\r')" ||
+    { rm -f "$pulled"; die "could not read the size of $record_device_file off the device"; }
+  pulled_bytes="$(wc -c <"$pulled" | tr -d ' ')"
+  [ "$pulled_bytes" = "$device_bytes" ] ||
+    { rm -f "$pulled"; die "pulled $pulled_bytes of $device_bytes bytes of $record_device_file; the recording is kept on the device"; }
+  cat "$pulled"
+  rm -f "$pulled"
   adbd shell rm -f "$record_device_file" >/dev/null
 }
 
