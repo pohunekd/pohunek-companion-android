@@ -529,6 +529,10 @@ device="$(config_value emulator_screen)"
 [[ "$device" =~ ^([0-9]+)x([0-9]+)x[0-9]+$ ]] || die "$config: emulator_screen must be WIDTHxHEIGHTxDPI, got '$device'"
 # Height of a clip frame once it is scaled to video_width.
 frame_height=$((${BASH_REMATCH[2]} * video_width / ${BASH_REMATCH[1]}))
+# scripts/scroll-pacing compares a window shifted by up to pacing_max_shift rows, so the window has to fit the
+# frame; a device whose frame is too short would only fail after the whole recording has been made.
+((pacing_compare_to + pacing_max_shift <= frame_height)) ||
+  die "pacing_compare_to $pacing_compare_to plus pacing_max_shift $pacing_max_shift exceeds the ${frame_height}-row frame of $device"
 
 # One capture per worktree: the lock lives as long as this script's descriptor 9, so a second capture
 # fails at once instead of sharing the run's slot and emulator.
