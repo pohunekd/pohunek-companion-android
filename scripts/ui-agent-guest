@@ -1494,7 +1494,7 @@ status() {
   fi
 }
 
-log_of() { # app|daemon|emulator
+log_of() { # app|daemon|daemon2|emulator
   case "${1:-app}" in
     app)
       local pid
@@ -1502,8 +1502,12 @@ log_of() { # app|daemon|emulator
       [ -n "$pid" ] || die "the app is not running"
       adbd logcat -d -t "$(config_value log_lines)" --pid="$pid" ;;
     daemon) tail -n "$(config_value log_lines)" "$daemon_log" ;;
+    # The second showcase host writes the same file in its own tree on every release it can run.
+    daemon2)
+      [ -d "$iso_host2" ] || die "no second host; start with: scripts/ui-agent start --showcase"
+      tail -n "$(config_value log_lines)" "$iso_host2/daemon.log" ;;
     emulator) tail -n "$(config_value log_lines)" "$run_dir/emulator.log" ;;
-    *) die "log takes app, daemon or emulator" ;;
+    *) die "log takes app, daemon, daemon2 or emulator" ;;
   esac
 }
 

@@ -58,7 +58,8 @@
 #   scripts/ui-agent screen                text of the attached terminal's grid (debug build, a terminal open)
 #   scripts/ui-agent session-screen ID [--size]
 #                                          the same screen as the isolated daemon renders it for session ID, or only its COLSxROWS
-#   scripts/ui-agent log [app|daemon|emulator]
+#   scripts/ui-agent log [app|daemon|daemon2|emulator]
+#                                          app logcat, the daemon log of the first or the second showcase host, or the emulator log
 #
 # A slot is a container named pohunek-ui-agent-slot-N holding the emulator
 # (console port emulator_console_port_base + 2N, started from a quick-boot
