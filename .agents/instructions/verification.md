@@ -457,9 +457,13 @@ scripts/ui-agent pohunek ARGS...
   and SystemUI reports no row at all for its other children, so neither a tap on
   a row nor a scroll reaches them: the command expands that group before it
   scrolls. The group is picked by the child count its expander badge reports
-  against the number of records `notifications` shows in the record's group, so
-  another group is never expanded, each such group is pressed at most once, and a
-  record in no group, or the only member of one, expands nothing (a row that is
+  against the number of records `notifications` shows in the record's group: that
+  tells the record's own group from a group of another size, and it is the only
+  thing the badge carries, so two collapsed groups of the same size are
+  indistinguishable by it and the scan expands the topmost of them first. Nothing
+  is pressed twice, at most eight groups are expanded, and each expansion starts
+  the window again, so a group of the wrong size wastes one tap, not the scan, and
+  a record in no group, or the only member of one, expands nothing (a row that is
   merely below the fold still reaches the viewport by scrolling alone). An
   expansion makes the list longer, so it starts the scan's window again: the rows
   it revealed need swipes of their own, and every read of the rows is a dump of

@@ -2077,9 +2077,12 @@ shade_title_rows() { # TITLE [CHILDREN]
 
 # The expander of the topmost collapsed group whose expander reports CHILDREN children and whose
 # centre is not among the PRESSED ones, and nothing while the shade shows no such group: a group
-# shows the number of children it holds next to its expander, which tells the record's group from
-# another, and shows only its first children until the expander is pressed, so the rows of its
-# other children are not in the tree and no scroll of the list brings them into view.
+# shows the number of children it holds next to its expander, which is the only thing the badge
+# carries, so it tells the record's group from a group of another size and no more than that, and a
+# group shows only its first children until the expander is pressed, so the rows of its other
+# children are not in the tree and no scroll of the list brings them into view. Two groups of the
+# same size are indistinguishable here, so the topmost unpressed one is expanded first; the caller
+# presses each at most once, so the other one is expanded by the scans that follow.
 collapsed_group_expander() { # CHILDREN PRESSED
   ui_nodes | jq -c --argjson children "$1" --argjson pressed "$2" '
     def number_node: (.id | test("(^|/)expand_button_number$"));
