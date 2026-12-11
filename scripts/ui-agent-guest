@@ -1295,9 +1295,9 @@ clipboard_dex() {
 # input because standard input needs no quoting, and the setter writes it through the
 # hidden IClipboard binder: the framework's ClipboardManager refuses a shell process.
 set_clipboard() { # FILE
-  local dex
+  local dex out
   dex="$(clipboard_dex)"
-  adbd push "$dex" "$device_clipboard_dex" >&2 || die "cannot push $dex"
+  out="$(adbd push "$dex" "$device_clipboard_dex" 2>&1)" || die "cannot push $dex: $out"
   adbd shell "CLASSPATH=$device_clipboard_dex app_process /system/bin $clipboard_class" <"$1"
 }
 
@@ -1312,12 +1312,16 @@ field_rendering() { # FILE
 # Puts the exact text on standard input into the focused text field, replacing what the
 # field held. `input text` cannot carry a control character (a raw 0x01 aborts it), a
 # newline (the device shell splits the command) or text outside ASCII, so the text goes
-# to the clipboard and KEYCODE_PASTE inserts it.
+# to the clipboard and KEYCODE_PASTE inserts it. The device clipboard keeps the text
+# afterwards, so `scripts/ui-agent clipboard` still shows exactly what was pasted.
 paste_text() { # [--enter]
-  local enter="${1:-}" node id file expected actual bytes seen
+  local enter="${1:-}" node id file expected actual bytes chars
   [ -z "$enter" ] || [ "$enter" = --enter ] || die "unknown option '$enter'"
-  # The text is read before anything runs adb, which would take the pipe for itself.
+  # The text is read before anything runs adb, which would take the pipe for itself, so the
+  # file exists while other steps can still fail: the EXIT trap removes it either way, and
+  # the field contents never reach a message.
   file="$run_dir/typed.bin"
+  trap 'rm -f "$run_dir/typed.bin"' EXIT
   cat >"$file"
   bytes="$(wc -c <"$file")"
   [ "$bytes" -gt 0 ] || die "standard input is empty; scripts/ui-agent clear empties a field"
@@ -1333,11 +1337,13 @@ paste_text() { # [--enter]
   # The sentinel keeps a trailing newline, which a command substitution would drop.
   expected="$(field_rendering "$file"; printf x)"
   actual="$(jq -jr '.text' <<<"$node"; printf x)"
+  trap - EXIT
+  rm -f "$file"
   if [ "$actual" != "$expected" ]; then
-    # A control character in the dump is one byte shown as a dot, so the two readings
-    # differ as positions, not as text.
-    seen="$(LC_ALL=C printf '%s' "$actual" | od -An -c | tr -s ' ' | tr -d '\n')"
-    die "${id:-the field} reads ($seen), not the text that was set"
+    # The field is not printed: it holds whatever the check typed, secrets included. Its
+    # length says whether the paste landed partly, and `ui-agent clipboard` has the bytes.
+    chars="$(jq -r '.text | length' <<<"$node")"
+    die "${id:-the field} holds $chars characters, not the text that was set"
   fi
   if [ "$enter" = --enter ]; then adbd shell input keyevent KEYCODE_ENTER; fi
   echo "typed $bytes bytes into ${id:-the field}"
