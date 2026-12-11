@@ -365,11 +365,13 @@ frame_stats() { # FILE HEAD TAIL
       }'
 }
 
-# Prints the number of ui-agent slot containers other than this worktree's run.
+# Prints the number of ui-agent slot containers other than this worktree's run. Returns 1 when podman cannot
+# list them: a broken podman must not read as "no other slot" to the caller.
 other_slots() {
   local all ours
-  all="$(podman ps --format '{{.Names}}' | grep '^pohunek-ui-agent-slot-' | sort || true)"
-  ours="$(podman ps --filter "label=ui-agent.worktree=$root" --format '{{.Names}}' | sort)"
+  all="$(podman ps --format '{{.Names}}')" || return 1
+  all="$(grep '^pohunek-ui-agent-slot-' <<<"$all" | sort || true)"
+  ours="$(podman ps --filter "label=ui-agent.worktree=$root" --format '{{.Names}}')" || return 1
   comm -23 <(printf '%s\n' "$all" | sed '/^$/d') <(printf '%s\n' "$ours" | sed '/^$/d') | wc -l
 }
 
@@ -377,7 +379,7 @@ wait_quiet() {
   local deadline=$((SECONDS + quiet_wait_secs)) load others
   while :; do
     load="$(cut -d' ' -f1 /proc/loadavg)"
-    others="$(other_slots)"
+    others="$(other_slots)" || die "podman ps failed; cannot tell whether another ui-agent slot is running"
     if [ "$others" -eq 0 ] && awk -v l="$load" -v max="$quiet_load_max" 'BEGIN { exit !(l <= max) }'; then
       echo "capture-video: host is quiet (load $load, no other ui-agent slot)" >&2
       return 0
