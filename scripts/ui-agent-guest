@@ -1709,97 +1709,213 @@ notifications_json() {
   fi
 }
 
+# The title nodes of the shade's rows that show TITLE on their first line, top to bottom, with
+# every row's bounds, whether it is a click target of its own, and the centre of the expander of
+# the group that holds it when it is not: a child of a collapsed group is not clickable, and a
+# tap on it opens the group's summary, whose intent belongs to another record.
+title_rows() { # TITLE
+  ui_nodes | jq -c --arg want "$1" '
+    def title_node: (.id | test("(notification_title|/title)$"));
+    def row_node: (.id | test("(^|/)expandableNotificationRow$"));
+    def expand_node: ((.id | test("(^|/)expand_button$")) and .desc == "Expand");
+    . as $nodes
+    | [range(0; ($nodes | length)) | select($nodes[.] | (.text == $want and title_node))]
+    | sort_by($nodes[.].bounds.top) as $starts
+    | [$starts[] as $start
+        | ([range(0; $start) | select($nodes[.] | row_node)] | .[-1]) as $row_start
+        | (if $row_start == null then false else $nodes[$row_start].clickable end) as $own
+        | ([range(0; ($row_start // 0)) | select($nodes[.] | (row_node and .clickable))] | .[-1]) as $group_start
+        | {bounds: $nodes[$start].bounds,
+           own: ($own == true),
+           expander: (if $own == true or $row_start == null or $group_start == null then null
+                      else ([range($group_start; $row_start) | $nodes[.] | select(expand_node)] | .[0].center)
+                      end)}]'
+}
+
+# The rows that show TITLE, with the INDEX-th one made a click target of its own: the group that
+# holds a row which is not one is expanded by its expander, since a tap on the row itself would
+# open the group's summary instead. Expanding moves every row below it, so they are read again,
+# and the number of rows must not change.
+own_title_rows() { # TITLE INDEX ROWS
+  local title="$1" index="$2" rows="$3" count expander tries=0 deadline=$((SECONDS + 5))
+  while :; do
+    count="$(jq -r 'length' <<<"$rows")"
+    [ "$(jq -r --argjson i "$index" '.[$i].own' <<<"$rows")" = true ] && break
+    expander="$(jq -c --argjson i "$index" '.[$i].expander // empty' <<<"$rows")"
+    if [ -n "$expander" ] && [ "$tries" -lt 2 ]; then
+      adbd shell input tap "$(jq -r '.x' <<<"$expander")" "$(jq -r '.y' <<<"$expander")"
+      tries=$((tries + 1))
+    elif [ "$tries" -eq 0 ]; then
+      die "the row titled '$title' is not a click target of its own and no expander above it was found, so the row cannot be tapped"
+    fi
+    [ "$SECONDS" -lt "$deadline" ] ||
+      die "the row titled '$title' is still not a click target after expanding the group that holds it, so the row cannot be tapped"
+    sleep 0.5
+    rows="$(title_rows "$title")"
+    [ "$(jq -r 'length' <<<"$rows")" -eq "$count" ] ||
+      die "the shade changed while expanding the group of '$title': it shows $(jq -r 'length' <<<"$rows") rows titled '$title' now, not $count, so the record's row is not known"
+  done
+  printf '%s' "$rows"
+}
+
+# The keys of the shade's rows, top to bottom, as SystemUI lists them in the dump of its stack
+# layout. The rows carry no key themselves, so this order is the only thing that ties a row to
+# its record; a group's children follow the summary that carries them, as they are shown.
+shade_row_keys() {
+  adbd shell dumpsys activity service com.android.systemui </dev/null | tr -d '\r' | awk '
+    /^    com\.android\.systemui\.statusbar\.notification\.stack\.NotificationStackScrollLayout:$/ { inside = 1; next }
+    inside && /^    CRITICAL dump took / { inside = 0; next }
+    inside && /^ +Notification: / { sub(/^ +Notification: /, ""); print }'
+}
+
+# The index of the row that belongs to the notification KEY among the COUNT rows that show TITLE.
+# Those rows carry the same line, so nothing on them names their record, and the shade's own
+# order pairs them: the i-th such row belongs to the i-th record that shows the title. A
+# disagreement between the two fails instead of tapping another record's row.
+shade_row_index() { # KEY TITLE COUNT RECORDS
+  local key="$1" title="$2" visible="$3" records="$4" order same ordered listed index
+  order="$(shade_row_keys | jq -R -s 'split("\n") | map(select(length > 0))')"
+  [ "$order" != "[]" ] ||
+    die "SystemUI lists none of the shade's rows, so the order that pairs a row with its record is unknown and $key cannot be placed"
+  same="$(jq -c --arg t "$title" '[.[] | select(.title == $t) | .key | select(. != null)]' <<<"$records")"
+  ordered="$(jq -c -n --argjson order "$order" --argjson same "$same" '
+    [$order[] | select(. as $k | $same | index($k))]')"
+  listed="$(jq -r 'length' <<<"$ordered")"
+  [ "$listed" -eq "$visible" ] ||
+    die "the shade shows $visible row(s) titled '$title' but SystemUI lists $listed of the records that show it, so the row of $key is not known"
+  index="$(jq -r --arg key "$key" 'index($key) // -1' <<<"$ordered")"
+  [ "$index" -ge 0 ] ||
+    die "SystemUI lists no row for $key among the $listed it lists for '$title'"
+  printf '%s' "$index"
+}
+
+# The record the ID (and TAG) names, as one JSON object. An id alone can be ambiguous: the
+# needs-you notifications share one id and differ in their tags, so a missing tag on an
+# ambiguous id is an error rather than a guess at which session the test meant.
+pick_record() { # RECORDS ID TAG
+  local records="$1" id="$2" tag="$3" matches found
+  matches="$(jq -c --argjson id "$id" --arg tag "$tag" '
+    map(select(.id == $id and ($tag == "" or .tag == $tag)))' <<<"$records")"
+  found="$(jq -r 'length' <<<"$matches")"
+  [ "$found" -gt 0 ] || die "the app posted no notification with id $id${tag:+ and tag $tag}"
+  [ "$found" -eq 1 ] || [ -n "$tag" ] ||
+    die "the app posted $found notifications with id $id, so the tag picks one: $(jq -r '[.[] | "tag=\(.tag // "none")"] | join(", ")' <<<"$matches")"
+  jq -c '.[0]' <<<"$matches"
+}
+
 # Opens the shade and taps the row of the notification with that ID (and tag), so a test
-# reaches the notification's content intent without coordinates. A collapsed row shows
-# the record's title on its first line, which is the row's title node that is tapped.
+# reaches the notification's content intent without coordinates. A collapsed row shows the
+# record's title on its first line, which is the row's title node that is tapped, after the
+# group that holds the row has been expanded when the row is not a tap target of its own.
 notification_tap() { # ID [TAG]
-  local id="${1:-}" tag="${2:-}" record title bounds left top right bottom x y deadline
+  local id="${1:-}" tag="${2:-}" records record title rows count index row
+  local bounds left top right bottom x y deadline
   [ "$#" -le 2 ] || die "usage: notification-tap ID [TAG]"
   [ -n "$id" ] || die "usage: notification-tap ID [TAG]"
-  [[ "$id" =~ ^[0-9]+$ ]] || die "ID must be a non-negative integer, got '$id'"
+  [[ "$id" =~ ^(0|[1-9][0-9]*)$ ]] || die "ID must be a non-negative integer, got '$id'"
   require_isolated_run notification-tap
-  record="$(notifications_json | jq -c --argjson id "$id" --arg tag "$tag" '
-    map(select(.id == $id and ($tag == "" or .tag == $tag))) | .[0] // empty')"
-  [ -n "$record" ] || die "the app posted no notification with id $id${tag:+ and tag $tag}"
+  records="$(notifications_json)"
+  record="$(pick_record "$records" "$id" "$tag")"
   title="$(jq -r '.title // empty' <<<"$record")"
   [ -n "$title" ] || die "the notification $id${tag:+ tag=$tag} has no title, so its row cannot be found by it"
   adbd shell cmd statusbar expand-notifications >/dev/null
   # The shade opens with an animation, so the row appears a moment after the command.
   deadline=$((SECONDS + 10))
   while :; do
-    bounds="$(ui_nodes | jq -r --arg want "$title" '
-      map(select(.text == $want and (.id | test("(notification_title|/title)$"))))
-      | .[0].bounds // empty | "\(.left) \(.top) \(.right) \(.bottom)"')"
-    [ -n "$bounds" ] && break
+    rows="$(title_rows "$title")"
+    count="$(jq -r 'length' <<<"$rows")"
+    [ "$count" -gt 0 ] && break
     [ "$SECONDS" -lt "$deadline" ] || die "the shade shows no row titled '$title'"
     sleep 0.5
   done
+  index="$(shade_row_index "$(jq -r '.key' <<<"$record")" "$title" "$count" "$records")"
+  rows="$(own_title_rows "$title" "$index" "$rows")"
+  bounds="$(jq -r --argjson i "$index" '.[$i].bounds | "\(.left) \(.top) \(.right) \(.bottom)"' <<<"$rows")"
   read -r left top right bottom <<<"$bounds"
   x=$(((left + right) / 2)); y=$(((top + bottom) / 2))
   adbd shell input tap "$x" "$y"
-  echo "tapped notification $id${tag:+ tag=$tag} '$title' at $x,$y"
+  row=""
+  [ "$count" -le 1 ] || row=" (row $((index + 1)) of $count)"
+  echo "tapped notification $id${tag:+ tag=$tag} '$title' at $x,$y$row"
 }
 
 # Opens the shade and presses the action of the notification with that ID whose label is
-# LABEL, so a test reaches an action button without coordinates. The record's row is one of
-# the rows that show the record's title on their first line, chosen by the label it shows;
-# a row that is not expanded hides its actions until its expander is pressed.
+# LABEL, so a test reaches an action button without coordinates. The record's own row is the one
+# that is read: another row that shows the same title belongs to another record, a row inside a
+# collapsed group is expanded out of it first, and a row that is not expanded itself hides its
+# actions until its own expander is pressed.
 notification_action() { # ID LABEL [TAG]
-  local id="${1:-}" label="${2:-}" tag="${3:-}" record title state node labels expand bounds
-  local left top right bottom x y deadline row_seen=0 expand_attempts=0
+  local id="${1:-}" label="${2:-}" tag="${3:-}" records record title rows count index
+  local state node labels expand bounds
+  local left top right bottom x y deadline expand_attempts=0
   [ "$#" -le 3 ] || die "usage: notification-action ID LABEL [TAG]"
   [ -n "$id" ] || die "usage: notification-action ID LABEL [TAG]"
   [ -n "$label" ] || die "usage: notification-action ID LABEL [TAG]"
-  [[ "$id" =~ ^[0-9]+$ ]] || die "ID must be a non-negative integer, got '$id'"
+  [[ "$id" =~ ^(0|[1-9][0-9]*)$ ]] || die "ID must be a non-negative integer, got '$id'"
   require_isolated_run notification-action
-  record="$(notifications_json | jq -c --argjson id "$id" --arg tag "$tag" '
-    map(select(.id == $id and ($tag == "" or .tag == $tag))) | .[0] // empty')"
-  [ -n "$record" ] || die "the app posted no notification with id $id${tag:+ and tag $tag}"
+  records="$(notifications_json)"
+  record="$(pick_record "$records" "$id" "$tag")"
   title="$(jq -r '.title // empty' <<<"$record")"
   [ -n "$title" ] || die "the notification $id${tag:+ tag=$tag} has no title, so its row cannot be found by it"
   adbd shell cmd statusbar expand-notifications >/dev/null
-  # The shade opens with an animation, so the rows and their actions appear a moment after it.
+  # The shade opens with an animation, so the rows appear a moment after it, and a click that
+  # reached the shade too early would go nowhere.
   deadline=$((SECONDS + 10))
   while :; do
-    state="$(ui_nodes | jq -c --arg want "$title" --arg wanted "$label" '
+    rows="$(title_rows "$title")"
+    count="$(jq -r 'length' <<<"$rows")"
+    [ "$count" -gt 0 ] && break
+    [ "$SECONDS" -lt "$deadline" ] || die "the shade shows no row titled '$title'"
+    sleep 0.5
+  done
+  index="$(shade_row_index "$(jq -r '.key' <<<"$record")" "$title" "$count" "$records")"
+  rows="$(own_title_rows "$title" "$index" "$rows")"
+  deadline=$((SECONDS + 10))
+  while :; do
+    state="$(ui_nodes | jq -c --arg want "$title" --arg wanted "$label" --argjson pick "$index" '
       def title_node: (.id | test("(notification_title|/title)$"));
       def row_node: (.id | test("(^|/)expandableNotificationRow$"));
       def action_node: (.id | test("(^|[/:])action[0-9]+$"));
       def expand_node: ((.id | test("(^|/)expand_button$")) and (.desc == "Expand"));
       . as $nodes
-      | [range(0; ($nodes | length)) | select($nodes[.] | (.text == $want and title_node))] as $starts
+      | [range(0; ($nodes | length)) | select($nodes[.] | (.text == $want and title_node))]
+      | sort_by($nodes[.].bounds.top) as $starts
       | [$starts[] as $start
           | ([range(0; $start) | select($nodes[.] | row_node)] | .[-1]) as $row_start
-          | select($row_start != null)
-          | ([range($start + 1; ($nodes | length)) | select($nodes[.] | row_node)] | .[0]) as $row_stop
-          | $nodes[$row_start:(if $row_stop == null then ($nodes | length) else $row_stop end)] as $row
-          | {actions: [$row[] | select(action_node)], expand: ([$row[] | select(expand_node)] | .[0])}
+          | (if $row_start == null then null else
+              ([range($start + 1; ($nodes | length)) | select($nodes[.] | row_node)] | .[0]) as $row_stop
+              | $nodes[$row_start:(if $row_stop == null then ($nodes | length) else $row_stop end)]
+            end) as $row
+          | {actions: (if $row == null then [] else [$row[] | select(action_node)] end),
+             expand: (if $row == null then null else ([$row[] | select(expand_node)] | .[0]) end)}
         ] as $rows
+      | ($rows[$pick] // {actions: [], expand: null}) as $own
       | {rows: ($rows | length),
-         hit: ([$rows[].actions[] | select(.text == $wanted)] | .[0]),
-         labels: ([$rows[].actions[].text | select(length > 0)] | unique),
-         expand: ([$rows[] | select(.expand != null)] | .[0] | .expand)}')"
-    if [ "$(jq -r '.rows' <<<"$state")" -gt 0 ]; then
-      row_seen=1
-      # A title alone does not name one row: the app's own summary carries the same title as
-      # the monitoring record, and SystemUI's group row carries it too, so the label decides.
-      node="$(jq -c '.hit // empty' <<<"$state")"
-      [ -z "$node" ] || break
-      labels="$(jq -r '.labels | join(", ")' <<<"$state")"
-      expand="$(jq -c '.expand // empty' <<<"$state")"
-      if [ -n "$expand" ] && [ "$expand_attempts" -lt 4 ]; then
-        # Tapping one expander changes its row to "Collapse", so the next round takes the next
-        # collapsed row: every row is tried once and the loop stays bounded.
-        x="$(jq -r '.center.x' <<<"$expand")"; y="$(jq -r '.center.y' <<<"$expand")"
-        adbd shell input tap "$x" "$y"
-        expand_attempts=$((expand_attempts + 1))
-      elif [ -n "$labels" ]; then
-        die "the notification $id${tag:+ tag=$tag} '$title' has no action '$label'; it shows: $labels"
-      fi
+         hit: ([$own.actions[] | select(.text == $wanted)] | .[0]),
+         actions: ($own.actions | length),
+         labels: ([$own.actions[].text | select(length > 0)] | unique),
+         expand: $own.expand}')"
+    [ "$(jq -r '.rows' <<<"$state")" -eq "$count" ] ||
+      die "the shade changed while looking for '$label': it shows $(jq -r '.rows' <<<"$state") rows titled '$title' now, not $count, so the row of $id${tag:+ tag=$tag} is not known"
+    node="$(jq -c '.hit // empty' <<<"$state")"
+    [ -z "$node" ] || break
+    labels="$(jq -r '.labels | join(", ")' <<<"$state")"
+    actions="$(jq -r '.actions' <<<"$state")"
+    expand="$(jq -c '.expand // empty' <<<"$state")"
+    if [ -n "$expand" ] && [ "$expand_attempts" -lt 4 ]; then
+      # Only the record's own row is pressed, and its expander reads "Collapse" once it has been,
+      # so the loop is bounded by the row's own expanders rather than by the shade.
+      x="$(jq -r '.center.x' <<<"$expand")"; y="$(jq -r '.center.y' <<<"$expand")"
+      adbd shell input tap "$x" "$y"
+      expand_attempts=$((expand_attempts + 1))
+    elif [ -n "$labels" ]; then
+      die "the notification $id${tag:+ tag=$tag} '$title' has no action '$label'; its row shows: $labels"
     fi
     if [ "$SECONDS" -ge "$deadline" ]; then
-      [ "$row_seen" -eq 0 ] || die "the notification $id${tag:+ tag=$tag} '$title' has no action '$label'; its row shows no actions"
-      die "the shade shows no row titled '$title'"
+      if [ "$actions" -gt 0 ]; then
+        die "the notification $id${tag:+ tag=$tag} '$title' has no action '$label'; its row shows $actions action(s) without text"
+      fi
+      die "the notification $id${tag:+ tag=$tag} '$title' has no action '$label'; its row shows no actions"
     fi
     sleep 0.5
   done

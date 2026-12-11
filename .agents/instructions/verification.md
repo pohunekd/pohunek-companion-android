@@ -433,14 +433,20 @@ scripts/ui-agent pohunek ARGS...
   found by the title on the row's first line, so a test reaches a
   notification's content intent without coordinates; it names the record when
   there is none, and one whose row does not show the record's title on that
-  line is not found. `notification-action ID LABEL [TAG]` presses the centre of
-  the action button whose text is `LABEL` in a row that shows the record's title
-  on its first line, expanding collapsed rows first; the label picks the row when
-  several share the title (the monitoring record and a summary do), so the label
-  must be unique among them, and a label no such row shows fails naming the
-  record and the labels those rows show; rows without any action are reported as
-  such. Nothing scrolls the shade, so a row or an expander below the fold is not
-  reached and fails as if the row showed no actions.
+  line is not found; an id that several records share without a tag to pick one
+  is refused with the tags it could mean. Two records can show the same title, and the rows carry
+  nothing that names their record, so the shade's own order tells them apart:
+  the i-th row titled TITLE belongs to the i-th record that shows it, and a
+  disagreement fails instead of tapping another record's row. A row that sits in
+  a collapsed group is not a tap target of its own, since a tap on it opens the
+  group's summary, which stands for other records; the command expands the group
+  by its expander first. `notification-action ID LABEL [TAG]` presses the centre
+  of the action button whose text is `LABEL` in that record's own row, expanding
+  collapsed rows first; a label the record's row does not show fails naming the
+  record and the labels it shows; a row without any action is reported as
+  such. Nothing scrolls the shade, so a row or an expander below the fold keeps
+  its off-screen tree coordinates: the command still sends that tap and reports
+  it, and the tap itself reaches nothing (#409).
   `permission grant|revoke notifications` runs `pm grant`/`pm revoke` for
   `android.permission.POST_NOTIFICATIONS`, reads the state back from `dumpsys
   package` and fails when it is not the requested one; a package that does not
@@ -480,7 +486,9 @@ scripts/ui-agent pohunek ARGS...
   `dev.pohunek.companion|g:needs_you`, and no public version, so the lock screen shows the same content as the shade),
   plus one group summary
   (`needs_you:summary`, "N sessions need you", no text) while two or more wait; the `monitoring` record's title counts the same
-  sessions ("N sessions need you") and its text keeps the host counts. The taps are found by title with `notification-tap`, and
+  sessions ("N sessions need you") and its text keeps the host counts. The taps are found by title with `notification-tap`, which
+  reaches the row of the session its id and tag name even while another session's record shows the same name, since the shade's
+  own order pairs those rows with the records (the rows carry neither):
   `app-file cat logs/app.log` has `needs_you.apply` with `posted`, `updated`, `restored` and `cancelled` counts whenever a pass changed a
   record, and `state: no_permission` while the notification permission is off (the counts are then the decision, not what the phone
   shows).
