@@ -462,41 +462,69 @@ create_synthetic_session() { # `name|project|meta`
 }
 
 # Writes the program and the detection manifest of the synthetic `claude` and
-# `codex` profiles: they draw the screen of the requested state and sleep, and a
-# manifest maps those screens to the daemon's working, blocked and idle
-# activity, so no real agent starts and no token is spent.
+# `codex` profiles: they draw the screen of the requested state and then wait for
+# input, and a manifest maps those screens to the daemon's working, blocked and
+# idle activity, so no real agent starts and no token is spent.
 write_showcase_agents() {
   local agents="$iso/config/pohunek/agents" agent
   mkdir -p "$agents/manifests"
   chmod 700 "$iso/config/pohunek" "$agents" "$agents/manifests"
   cat >"$iso/bin/showcase-agent" <<'EOF'
 #!/bin/sh
-# The first input line names the screen to draw: working, blocked, blocked-permission,
-# blocked-question, idle, demo or failed. The blocked-permission and blocked-question
-# screens also report the kind the program waits for over OSC 7501, so the daemon
-# holds a blocked record that names it. The failed screen sits at its prompt like a
-# real agent after a turn that ended on a provider error, and reports that turn to
-# the daemon with an OSC 7501 record: `msg` is the base64 of `rate limit exceeded:
-# retry after 30s`, which the daemon classifies into the closed `rate_limit` class.
+# A line names the screen to draw: working, blocked, blocked-permission,
+# blocked-question, idle, demo or failed. The blocked-permission and
+# blocked-question screens also report the kind the program waits for over OSC
+# 7501, so the daemon holds a blocked record that names it. The failed screen
+# sits at its prompt like a real agent after a turn that ended on a provider
+# error, and reports that turn to the daemon with an OSC 7501 record: `msg` is
+# the base64 of `rate limit exceeded: retry after 30s`, which the daemon
+# classifies into the closed `rate_limit` class.
+#
+# A blocked screen waits for the owner: the next line answers its prompt, `1`
+# approving and `2` declining, and draws the working screen (or the idle screen
+# for `2`). The answer is reported on the same app over OSC 7501, so the daemon
+# drops the blocked record and the session leaves Needs you. Each new screen is
+# drawn on a cleared grid, so no prompt of a past screen stays visible.
 stty -echo 2>/dev/null
+esc=$(printf '\033')
+cr=$(printf '\r')
+
+draw() { # SCREEN
+    case "$1" in
+        working) printf '~ Showcase task running (42s elapsed)\n' ;;
+        demo) exec "$(dirname "$0")/showcase-demo" ;;
+        blocked) printf 'Approval needed: apply the showcase patch?\n  1. Approve\n  2. Decline\nAnswer with 1 or 2\n' ;;
+        blocked-permission | blocked-question)
+            printf 'Approval needed: apply the showcase patch?\n  1. Approve\n  2. Decline\nAnswer with 1 or 2\n'
+            printf '%s]7501;state=blocked:app=showcase:kind=%s%s\\' "$esc" "${1#blocked-}" "$esc"
+            ;;
+        failed)
+            printf '~ Showcase task failed (rate limit)\n\n> \n'
+            printf '%s]7501;state=error:app=showcase:msg=%s%s\\' "$esc" \
+                'cmF0ZSBsaW1pdCBleGNlZWRlZDogcmV0cnkgYWZ0ZXIgMzBz' "$esc"
+            ;;
+        *) printf '~ Showcase task finished (3s)\n\n> \n' ;;
+    esac
+}
+
 IFS= read -r screen
-case $screen in
-    working) printf '~ Showcase task running (42s elapsed)\n' ;;
-    demo) exec "$(dirname "$0")/showcase-demo" ;;
-    blocked) printf 'Approval needed: apply the showcase patch?\n  1. Approve\n  2. Decline\nAnswer with 1 or 2\n' ;;
-    blocked-permission | blocked-question)
-        printf 'Approval needed: apply the showcase patch?\n  1. Approve\n  2. Decline\nAnswer with 1 or 2\n'
-        esc=$(printf '\033')
-        printf '%s]7501;state=blocked:app=showcase:kind=%s%s\\' "$esc" "${screen#blocked-}" "$esc"
-        ;;
-    failed)
-        printf '~ Showcase task failed (rate limit)\n\n> \n'
-        esc=$(printf '\033')
-        printf '%s]7501;state=error:app=showcase:msg=%s%s\\' "$esc" \
-            'cmF0ZSBsaW1pdCBleGNlZWRlZDogcmV0cnkgYWZ0ZXIgMzBz' "$esc"
-        ;;
-    *) printf '~ Showcase task finished (3s)\n\n> \n' ;;
-esac
+draw "$screen"
+while IFS= read -r line; do
+    line=${line%"$cr"}
+    case $screen in
+        blocked | blocked-permission | blocked-question)
+            case $line in
+                2) next=idle ;;
+                *) next=working ;;
+            esac
+            printf '%s[H%s[2J%s[3J' "$esc" "$esc" "$esc"
+            draw "$next"
+            printf '%s]7501;state=%s:app=showcase%s\\' "$esc" "$next" "$esc"
+            ;;
+        *) next=$line; printf '%s[H%s[2J%s[3J' "$esc" "$esc" "$esc"; draw "$next" ;;
+    esac
+    screen=$next
+done
 exec sleep 2147483
 EOF
   chmod 700 "$iso/bin/showcase-agent"
