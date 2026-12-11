@@ -2002,8 +2002,10 @@ shade_scroll_to_top() {
 # bounded the same way: CHILDREN, the number of records the record's group holds, picks only the
 # group whose expander reports that many children, each such group is pressed at most once, and a
 # record in no group expands nothing, so a row that is merely below the fold still reaches the
-# viewport by scrolling alone. A row the shade never shows fails with the viewport named, never as
-# a missing record.
+# viewport by scrolling alone. An expansion makes the list longer, so it starts the scan's window
+# again: the rows it revealed need swipes of their own, and every read of the rows is a dump of the
+# tree, which takes seconds. A row the shade never shows fails with the viewport named, never as a
+# missing record.
 shade_title_rows() { # TITLE [CHILDREN]
   local title="$1" children="${2:-0}" rows count bounds="" scrolled now reached swipes=0 stalls=0 group
   local expander pressed="[]" expansions=0
@@ -2037,12 +2039,13 @@ shade_title_rows() { # TITLE [CHILDREN]
         pressed="$(jq -c --argjson e "$expander" '. + [$e.center]' <<<"$pressed")"
         expansions=$((expansions + 1))
         group="; expanding the $children-child group that hides its rows did not bring the row into the viewport"
+        deadline=$((SECONDS + 20))
         sleep 0.5
         continue
       fi
     fi
     [ "$SECONDS" -lt "$deadline" ] ||
-      die "the shade shows no row titled '$title' within the viewport, and $swipes swipe(s) up its list did not bring the row into it within 20s"
+      die "the shade shows no row titled '$title' within the viewport, and $swipes swipe(s) up its list did not bring the row into it before the scan's 20s window ran out${group}"
     scrolled="$(shade_scroll_position)"
     [[ "$scrolled" =~ ^[0-9]+$ ]] ||
       die "the dump of SystemUI's stack layout shows no scroll position for the shade's list (got '${scrolled}'), so the list cannot be scrolled"
@@ -2057,7 +2060,9 @@ shade_title_rows() { # TITLE [CHILDREN]
       continue
     fi
     # Every failure below names only what the tree and the stack dump showed: the position the
-    # list reached, whether it still showed a list, and whether it showed a group.
+    # list reached, whether it still showed a list, and whether it showed a group. A drag up the
+    # last row closes the shade, and the scan then fails instead of scrolling a list that is not
+    # there: a row below the last one does not exist, so there is nothing to reopen the shade for.
     if [ -z "$(shade_list_bounds)" ]; then
       die "the shade shows no row titled '$title' within the viewport: after a drag up its list from ${scrolled}px the tree shows no list, so no row below that position was read${group}"
     fi

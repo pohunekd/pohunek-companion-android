@@ -460,7 +460,10 @@ scripts/ui-agent pohunek ARGS...
   against the number of records `notifications` shows in the record's group, so
   another group is never expanded, each such group is pressed at most once, and a
   record in no group, or the only member of one, expands nothing (a row that is
-  merely below the fold still reaches the viewport by scrolling alone). A row that sits in
+  merely below the fold still reaches the viewport by scrolling alone). An
+  expansion makes the list longer, so it starts the scan's window again: the rows
+  it revealed need swipes of their own, and every read of the rows is a dump of
+  the tree, which takes seconds. A row that sits in
   a collapsed group is not a tap target of its own, since a tap on it opens the
   group's summary, which stands for other records; the command expands the group
   by its own expander first. The tree reports only the rows the shade shows, so a row
@@ -470,8 +473,10 @@ scripts/ui-agent pohunek ARGS...
   rows below it. A row that never comes into view fails naming the viewport
   rather than the record, with what the scan read: `the shade shows no row titled
   '<title>' within the viewport: after a drag up its list from Npx the tree shows
-  no list, so no row below that position was read`, or `... N drag(s) up left its
-  list at Npx without a row below it`, and either message adds `; while it showed
+  no list, so no row below that position was read`, `... N drag(s) up left its
+  list at Npx without a row below it`, or `the shade shows no row titled '<title>'
+  within the viewport, and N swipe(s) up its list did not bring the row into it
+  before the scan's 20s window ran out`, and each message adds `; while it showed
   its list, the shade showed a group, which hides its rows until it is expanded`
   when the tree showed a group summary at the start of the scan, or `; expanding
   the N-child group that hides its rows did not bring the row into the viewport`
