@@ -482,9 +482,10 @@ write_showcase_agents() {
 #
 # A blocked screen waits for the owner: the next line answers its prompt, `1`
 # approving and `2` declining, and draws the working screen (or the idle screen
-# for `2`). The answer is reported on the same app over OSC 7501, so the daemon
-# drops the blocked record and the session leaves Needs you. Each new screen is
-# drawn on a cleared grid, so no prompt of a past screen stays visible.
+# for `2`). Any later line names the next screen to draw. Each screen after the
+# first is drawn on a cleared grid and opens with an OSC 7501 `clear`, which
+# drops the record a past screen held, so the daemon follows the screen that is
+# visible now: the blocked record is gone and the session leaves Needs you.
 stty -echo 2>/dev/null
 esc=$(printf '\033')
 cr=$(printf '\r')
@@ -517,12 +518,12 @@ while IFS= read -r line; do
                 2) next=idle ;;
                 *) next=working ;;
             esac
-            printf '%s[H%s[2J%s[3J' "$esc" "$esc" "$esc"
-            draw "$next"
-            printf '%s]7501;state=%s:app=showcase%s\\' "$esc" "$next" "$esc"
             ;;
-        *) next=$line; printf '%s[H%s[2J%s[3J' "$esc" "$esc" "$esc"; draw "$next" ;;
+        *) next=$line ;;
     esac
+    printf '%s[H%s[2J%s[3J' "$esc" "$esc" "$esc"
+    printf '%s]7501;state=clear%s\\' "$esc" "$esc"
+    draw "$next"
     screen=$next
 done
 exec sleep 2147483
