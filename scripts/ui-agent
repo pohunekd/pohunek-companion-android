@@ -16,7 +16,9 @@
 #   scripts/ui-agent click TAG [N] [--dwell]
 #                                          tap the centre of the Nth (0-based) match; --dwell holds the press for tap_dwell_ms first
 #   scripts/ui-agent type TEXT [--enter]   type text, optionally followed by Enter
-#   scripts/ui-agent clear                 empty the focused text field (select all, then delete)
+#   scripts/ui-agent paste [--enter]       insert stdin exactly into the focused field, control
+#                                          characters included (replaces the field text)
+#   scripts/ui-agent clear                 empty the focused text field
 #   scripts/ui-agent key esc|ctrl-c|tab|up|down|left|right|enter|back
 #   scripts/ui-agent swipe TAG up|down|left|right [--fling]
 #                                          swipe across the element (isolated emulator runs only, like the commands below)
@@ -389,6 +391,9 @@ case "${1:-}" in
     [ $# -eq 0 ] || die "usage: click TAG [N] [--dwell]"
     guest click "$tag" "$n" ${dwell:+"$dwell"} ;;
   type) guest type "${2:?text required}" "${3:-}" ;;
+  paste)
+    [ ! -t 0 ] || die "paste reads the text from standard input; pipe it in (printf 'a\\001b' | scripts/ui-agent paste)"
+    guest paste "${2:-}" ;;
   clear) guest clear ;;
   key) guest key "${2:?key required}" ;;
   swipe) guest swipe "${2:?element tag required}" "${3:?direction required}" ${4:+"$4"} ;;
