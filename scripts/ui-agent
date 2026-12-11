@@ -75,11 +75,15 @@
 # emulator size, its task budget (`pids_limit`) and the sessions it holds
 # (`max_live_sessions`) come from config/dev.toml. The slots are claimed under
 # a host flock, and the owner of a slot is recorded in the container's labels;
-# the claim record in `claim_dir` says whether that owner still wants the run.
-# `start` holds it until it printed the last line, and `stop` removes it first,
-# so a start still booting when the worktree stops the run aborts instead of
-# bringing the slot back up; a `stop` or `status` of that worktree looks for the
-# record as well and finds a starting run `status` would otherwise not show.
+# the claim record next to that flock names the container a worktree's start
+# claimed, so a second start refuses instead of taking the slot, and `stop`
+# deletes it first: a start still booting when the run is stopped aborts at its
+# next step instead of bringing the slot back up. The container stays the
+# containment and the record means nothing without it, so a record whose
+# container or worktree is gone is dropped. `stop` and `status` take the
+# container name too, which is how a run is stopped from any checkout, and how
+# one whose worktree is gone still is; `status` without a run of this worktree
+# lists the slots there are with the worktree of each.
 #
 # Every build is signed with the debug key kept in the shared Android home
 # volume, so a rebuilt APK replaces the installed one. libghostty-vt is built
@@ -120,6 +124,7 @@ positive_int_value() {
 
 command -v podman >/dev/null || die "podman is not installed"
 command -v flock >/dev/null || die "flock is not installed"
+command -v md5sum >/dev/null || die "md5sum is not installed"
 
 # Host directory of the locks shared by all worktrees.
 lock_dir() {
@@ -200,6 +205,19 @@ require_run() {
   [ "$(podman container inspect --format '{{.State.Running}}' "$name")" = true ] ||
     die "the run's container is not running; clean up with: scripts/ui-agent stop"
   printf '%s' "$name"
+}
+
+# The guest script inside a container is the copy of the worktree that started it,
+# which the container has mounted; another checkout driving a named container
+# would send its own path, and the container does not have that one.
+guest_of() { # CONTAINER
+  local worktree
+  worktree="$(container_label "$1" ui-agent.worktree 2>/dev/null)"
+  if [ -n "$worktree" ] && [ -f "$worktree/scripts/ui-agent-guest" ]; then
+    printf '%s/scripts/ui-agent-guest' "$worktree"
+  else
+    printf '%s' "$guest_script"
+  fi
 }
 
 guest() { # command args... (stdout is the command's output)
@@ -439,7 +457,7 @@ stop_run() { # [CONTAINER]
     *) die "$name is not a ui-agent slot; status lists the slots" ;;
   esac
   release_claim "$name"
-  podman exec "$name" "$guest_script" shutdown >/dev/null 2>&1 || true
+  podman exec "$name" "$(guest_of "$name")" shutdown >/dev/null 2>&1 || true
   podman stop --time "$(positive_int_value container_stop_secs)" "$name" >/dev/null 2>&1 || true
   podman rm -f --time "$(positive_int_value container_stop_secs)" "$name" >/dev/null 2>&1 || true
   ! podman container exists "$name" || die "could not remove $name"
@@ -453,11 +471,16 @@ publishable() { # CONTAINER
 }
 
 print_status() { # [CONTAINER]
-  local name
+  local name holders
   name="$(find_container "${1:-}")"
   if [ -z "$name" ]; then
-    echo "ui-agent: no run in this worktree; the slots in use:" >&2
-    slots_in_use >&2
+    holders="$(slots_in_use)"
+    if [ -n "$holders" ]; then
+      echo "ui-agent: no run in this worktree; the slots in use:" >&2
+      printf '%s\n' "$holders" >&2
+    else
+      echo "ui-agent: no run in this worktree; start one with: scripts/ui-agent start" >&2
+    fi
     exit 1
   fi
   if [ "$(podman container inspect --format '{{.State.Running}}' "$name")" != true ]; then
@@ -470,7 +493,7 @@ print_status() { # [CONTAINER]
   else
     echo "publishable=no (owner phone or owner daemon: describe in words only)"
   fi
-  guest status
+  podman exec "$name" "$(guest_of "$name")" status
 }
 
 warn_unpublishable() {

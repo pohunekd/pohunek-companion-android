@@ -134,7 +134,7 @@ runtime directory or real daemon, never run the toolchain on the host outside
 
 ```bash
 scripts/ui-agent start [--sessions N] [--showcase [--legacy-host2 | --old-host2] [--attention-tree] [--profiles] [--sub-sessions]] [--device phone] [--owner-daemon]
-scripts/ui-agent install | restart | stop | status
+scripts/ui-agent install | restart | stop [CONTAINER] | status [CONTAINER]
 scripts/ui-agent screenshot OUT.png | tree | find TAG | click TAG [N]
 scripts/ui-agent type TEXT [--enter] | key esc|ctrl-c|tab|up|down|left|right|enter
 scripts/ui-agent paste [--enter]   # stdin into the focused field, control characters included
@@ -167,8 +167,20 @@ scripts/ui-agent pohunek ARGS...
 - **Slots.** A run is one `scripts/dev` container named
   `pohunek-ui-agent-slot-N` (N below `slots` in `config/dev.toml`, default 2),
   claimed under a host `flock`; its owner is recorded in the container's labels,
-  so there is no state file. One run per worktree; a slot whose worktree no
-  longer exists is reclaimed. The container holds the emulator (console port
+  and a claim record beside the lock (`$XDG_RUNTIME_DIR/pohunek-companion-android`)
+  names the container a worktree's start claimed, while that start runs. The
+  container is still the containment and the record means nothing without it: a
+  record whose container or worktree is gone is dropped by the next claim. One
+  run per worktree, so a second `start` in a worktree whose run is still booting
+  refuses with the container it would have taken; a slot whose worktree no
+  longer exists is reclaimed. `stop` deletes the claim record before it removes
+  the container, so a `start` still booting that slot aborts at its next step
+  with one line and exit 1 instead of bringing the slot back up after a `stop`
+  that reported it gone (#443). `stop` and `status` also take the container name,
+  so `scripts/ui-agent stop pohunek-ui-agent-slot-N` stops a run from any
+  checkout, which is the only way left once the run's worktree is removed;
+  `status` without a run of this worktree lists the slots there are, with the
+  worktree of each, and names a slot whose worktree is gone. The container holds the emulator (console port
   `emulator_console_port_base + 2N`), the isolated `pohunekd --dev-subprocess`
   with its own XDG directories and synthetic sessions running `/bin/sh`, and a
   `socat` bridge from `127.0.0.1:(bridge_port_base + N)` to the daemon's Unix
