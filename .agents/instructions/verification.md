@@ -200,7 +200,10 @@ scripts/ui-agent pohunek ARGS...
   second bridge on `showcase_second_host_bridge_port_base + N` (`status` prints
   it on the `host2` line), so the app shows the Host chip. The two blocked
   sessions are created in sequence, `showcase_blocked_gap_secs` apart, which
-  fixes the Needs you order. `--legacy-host2` (with `--showcase`) runs that second
+  fixes the Needs you order. A blocked showcase session answers its prompt in
+  its terminal: `1` draws the working screen and `2` the idle screen, and the
+  daemon reports the session `working` or `idle`, so it leaves Needs you.
+  `--legacy-host2` (with `--showcase`) runs that second
   host on the protocol-4 release v0.35.2 kept in the image under `/opt/pohunek-legacy`
   (no projects, no sessions): the app refuses it and must show "Runs an older Pohunek
   (protocol 4)" on the Hosts screen and the session list while the first host works;
