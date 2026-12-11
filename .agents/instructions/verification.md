@@ -140,7 +140,7 @@ scripts/ui-agent type TEXT [--enter] | key esc|ctrl-c|tab|up|down|left|right|ent
 scripts/ui-agent demo-mode on|off | night on|off (emulator status bar fixed; dark theme)
 scripts/ui-agent display WxH DPI|reset | font-scale F|reset | talkback on|off
 scripts/ui-agent rotate | net-drop | net-restore | stall SECONDS|on|off | host-stop | host-start | host2-stop | host2-start | host2-upgrade
-scripts/ui-agent health | log [app|daemon|emulator]
+scripts/ui-agent health | log [app|daemon|daemon2|emulator]
 scripts/ui-agent screen | session-screen ID [--size]
 scripts/ui-agent record start | record stop OUT.mp4   # screenrecord, isolated emulator runs only
 scripts/ui-agent swipe TAG up|down|left|right | long-press TAG [N] | drag TAG [N] --to TAG [M] [--after]
@@ -210,16 +210,19 @@ scripts/ui-agent pohunek ARGS...
   it with the `daemon.health` probe and the periodic re-seed, the paths a host with a
   heartbeat never takes; `status` marks it `release=old-0.45.0`, and its daemon is run and
   driven with the v0.45.0 binaries of that directory. `scripts/ui-agent pohunek` acts on the
-  first host only; an inspect or a log read of the second is one `podman exec` of its own
-  binaries with the `iso-host2` XDG directories, `<slot>` being the `status` container:
+  first host only; an inspect of the second is one `podman exec` of its own binaries with the
+  `iso-host2` XDG directories, `<slot>` being the `status` container:
 
   ```bash
   podman exec pohunek-ui-agent-slot-<slot> env XDG_RUNTIME_DIR=/tmp/ui-agent/iso-host2/run \
     XDG_STATE_HOME=/tmp/ui-agent/iso-host2/state XDG_CONFIG_HOME=/tmp/ui-agent/iso-host2/config \
     XDG_DATA_HOME=/tmp/ui-agent/iso-host2/data XDG_CACHE_HOME=/tmp/ui-agent/iso-host2/cache \
     /opt/pohunek-old/cli/pohunek host inspect local --json
-  podman exec pohunek-ui-agent-slot-<slot> tail -n 40 /tmp/ui-agent/iso-host2/daemon.log
   ```
+
+  `scripts/ui-agent log daemon2` prints that host's daemon log on whichever release it runs
+  (the current one, `--old-host2` or `--legacy-host2`), the same way `log daemon` prints the
+  first host's; a run without a second host says so and exits non-zero.
 
   `host2-stop` and `host2-start` stop and relaunch that second host on the release its marker file stands for
   (`release=old-0.45.0`, `release=legacy-0.35.2`, or the current release of a plain `--showcase`), on the tree it
