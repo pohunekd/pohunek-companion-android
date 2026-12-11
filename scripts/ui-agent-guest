@@ -1796,14 +1796,21 @@ shade_scroll_list() { # BOUNDS up|down
 # Drags the shade's list back to its first row, where the scan of the rows has to start: a shade
 # an earlier command left scrolled shows only the rows below the position it stopped at.
 shade_scroll_to_top() {
-  local position drags=0 bounds
+  local position drags=0 bounds deadline=$((SECONDS + 15))
   while :; do
     position="$(shade_scroll_position)"
     [[ "$position" =~ ^[0-9]+$ ]] && [ "$position" -gt 0 ] || return 0
+    bounds="$(shade_list_bounds)"
+    if [ -z "$bounds" ]; then
+      # The list is scrolled but the tree does not report it yet: a drag needs its bounds, and
+      # starting the scan partway down the list would miss the rows above the position.
+      [ "$SECONDS" -lt "$deadline" ] ||
+        die "the shade's list is at scroll position ${position}px but the tree reports no list to drag it back by, so its rows cannot be read from the first one"
+      sleep 0.5
+      continue
+    fi
     [ "$drags" -lt 8 ] ||
       die "the shade's list is still at scroll position ${position}px after $drags drag(s) down, so its rows cannot be read from the first one"
-    bounds="$(shade_list_bounds)"
-    [ -n "$bounds" ] || return 0
     shade_scroll_list "$bounds" down
     drags=$((drags + 1))
     sleep 0.5
@@ -1813,11 +1820,12 @@ shade_scroll_to_top() {
 # The rows that show TITLE, with the shade's list scrolled until they show: the tree reports only
 # the rows the shade shows, so the row of a record further down is not in it, and a tap on the
 # coordinates it gives for such a row reaches the shade's scrim instead of the row. The scroll is
-# bounded and stops where the list stops moving, because a drag past the last row closes the
-# shade. A row the shade never shows fails with the viewport named, never as a missing record.
+# bounded: it stops where the list stops moving, because a drag past the last row closes the shade,
+# and a drag that leaves the list where it was is tried again before the list is called stuck. A
+# row the shade never shows fails with the viewport named, never as a missing record.
 shade_title_rows() { # TITLE
-  local title="$1" rows count bounds="" scrolled now swipes=0
-  local deadline=$((SECONDS + 20)) max_swipes=8
+  local title="$1" rows count bounds="" scrolled now swipes=0 stalls=0
+  local deadline=$((SECONDS + 20))
   shade_scroll_to_top
   while :; do
     rows="$(title_rows "$title")"
@@ -1833,8 +1841,8 @@ shade_title_rows() { # TITLE
       fi
       continue
     fi
-    [ "$swipes" -lt "$max_swipes" ] && [ "$SECONDS" -lt "$deadline" ] ||
-      die "the shade shows no row titled '$title' within the viewport, even after $swipes swipe(s) up its list"
+    [ "$SECONDS" -lt "$deadline" ] ||
+      die "the shade shows no row titled '$title' within the viewport, and $swipes swipe(s) up its list did not bring the row into it within 20s"
     scrolled="$(shade_scroll_position)"
     [[ "$scrolled" =~ ^[0-9]+$ ]] ||
       die "the dump of SystemUI's stack layout shows no scroll position for the shade's list (got '${scrolled}'), so the list cannot be scrolled"
@@ -1842,8 +1850,21 @@ shade_title_rows() { # TITLE
     swipes=$((swipes + 1))
     sleep 0.5
     now="$(shade_scroll_position)"
-    [[ "$now" =~ ^[0-9]+$ ]] && [ "$now" -gt "$scrolled" ] ||
-      die "the shade shows no row titled '$title' within the viewport: its list scrolls no further than ${scrolled}px, where a drag ends the shade, and a group shows only the first of its rows until it is expanded"
+    if [[ "$now" =~ ^[0-9]+$ ]] && [ "$now" -gt "$scrolled" ]; then
+      stalls=0
+      continue
+    fi
+    if [ -z "$(shade_list_bounds)" ]; then
+      # A drag up at the last row drags the shade away, which is how the list ends: no row below
+      # the position comes into view, and the failure says so instead of naming a missing record.
+      die "the shade shows no row titled '$title' within the viewport: a drag up its list past ${scrolled}px closed the shade, so no row below that comes into view, and a group shows only the first of its rows until it is expanded"
+    fi
+    # The shade is still open and its list did not follow the drag: the gesture can be swallowed
+    # by an animation, so it is tried again before the list is called stuck.
+    stalls=$((stalls + 1))
+    [ "$stalls" -lt 3 ] ||
+      die "the shade shows no row titled '$title' within the viewport: $stalls drag(s) up left its list at ${scrolled}px while the shade stayed open, and a group shows only the first of its rows until it is expanded"
+    bounds="$(shade_list_bounds)"
   done
 }
 
