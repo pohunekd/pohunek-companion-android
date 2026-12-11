@@ -1852,7 +1852,7 @@ shade_title_rows() { # TITLE
 # open the group's summary instead. Expanding moves every row below it, so the rows are read again,
 # with the list scrolled to whichever of them the expansion pushed out of the viewport.
 own_title_rows() { # TITLE INDEX ROWS
-  local title="$1" index="$2" rows="$3" expander tries=0 deadline=$((SECONDS + 5))
+  local title="$1" index="$2" rows="$3" expander tries=0 deadline=$((SECONDS + 30))
   while :; do
     [ "$(jq -r --argjson i "$index" '.[$i].own' <<<"$rows")" = true ] && break
     expander="$(jq -c --argjson i "$index" '.[$i].expander // empty' <<<"$rows")"
@@ -1971,7 +1971,7 @@ notification_action() { # ID LABEL [TAG]
   count="$(jq -r 'length' <<<"$rows")"
   index="$(shade_row_index "$(jq -r '.key' <<<"$record")" "$title" "$count" "$records")"
   rows="$(own_title_rows "$title" "$index" "$rows")"
-  deadline=$((SECONDS + 10))
+  deadline=$((SECONDS + 40))
   while :; do
     state="$(ui_nodes | jq -c --arg want "$title" --arg wanted "$label" --argjson pick "$index" '
       def title_node: (.id | test("(notification_title|/title)$"));
