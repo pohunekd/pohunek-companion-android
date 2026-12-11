@@ -485,7 +485,9 @@ write_showcase_agents() {
 # for `2`). Any later line names the next screen to draw. Each screen after the
 # first is drawn on a cleared grid and opens with an OSC 7501 `clear`, which
 # drops the record a past screen held, so the daemon follows the screen that is
-# visible now: the blocked record is gone and the session leaves Needs you.
+# visible now: the blocked record is gone and the session leaves Needs you. The
+# demo screen is only ever the first one: it hands the terminal to
+# showcase-demo for the whole scripted run, and the program ends there.
 stty -echo 2>/dev/null
 esc=$(printf '\033')
 cr=$(printf '\r')
