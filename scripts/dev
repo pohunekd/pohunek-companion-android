@@ -108,8 +108,9 @@ tag="pohunek-companion-android-toolchain:$(sha256sum "$containerfile" | cut -c1-
 prune_superseded_images() {
   local repository="${tag%%:*}" image
   while IFS= read -r image; do
-    case "$image" in
-      "$tag") continue ;;
+    # podman reports a rootless build's repository as localhost/<name>.
+    case "${image##*/}" in
+      "${tag##*/}") continue ;;
       "$repository":*) ;;
       *) continue ;;
     esac
