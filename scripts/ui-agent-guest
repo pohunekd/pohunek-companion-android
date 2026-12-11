@@ -1991,14 +1991,22 @@ shade_scroll_to_top() {
   done
 }
 
-# The rows that show TITLE, with the shade's list scrolled until they show: the tree reports only
-# the rows the shade shows, so the row of a record further down is not in it, and a tap on the
-# coordinates it gives for such a row reaches the shade's scrim instead of the row. The scroll is
-# bounded: it stops where the list stops moving, because a drag past the last row closes the shade,
-# and a drag that leaves the list where it was is tried again before the list is called stuck. A
-# row the shade never shows fails with the viewport named, never as a missing record.
-shade_title_rows() { # TITLE
-  local title="$1" rows count bounds="" scrolled now reached swipes=0 stalls=0 group
+# The rows that show TITLE, with the shade's list scrolled until they show and with the group
+# that hides them expanded: the tree reports only the rows the shade shows, so the row of a record
+# further down is not in it, and a tap on the coordinates it gives for such a row reaches the
+# shade's scrim instead of the row. A collapsed group shows only its first children, so a row of
+# any other child is not in the tree at all and no scroll of the list reaches it; the group is
+# expanded where the shade shows it, and the rows are read again. The scroll is bounded: it stops
+# where the list stops moving, because a drag past the last row closes the shade, and a drag that
+# leaves the list where it was is tried again before the list is called stuck. The expansion is
+# bounded the same way: CHILDREN, the number of records the record's group holds, picks only the
+# group whose expander reports that many children, each such group is pressed at most once, and a
+# record in no group expands nothing, so a row that is merely below the fold still reaches the
+# viewport by scrolling alone. A row the shade never shows fails with the viewport named, never as
+# a missing record.
+shade_title_rows() { # TITLE [CHILDREN]
+  local title="$1" children="${2:-0}" rows count bounds="" scrolled now reached swipes=0 stalls=0 group
+  local expander pressed="[]" expansions=0
   local deadline=$((SECONDS + 20))
   shade_scroll_to_top
   while :; do
@@ -2018,6 +2026,19 @@ shade_title_rows() { # TITLE
       group=""
       if shade_shows_group; then
         group="; while it showed its list, the shade showed a group, which hides its rows until it is expanded"
+      fi
+    fi
+    # An expander that was already pressed is not pressed again, so a group that does not open
+    # costs one tap: the loop then scrolls the list instead of spending its deadline on it.
+    if [ "$children" -ge 2 ] && [ "$expansions" -lt 8 ] && [ "$SECONDS" -lt "$deadline" ]; then
+      expander="$(collapsed_group_expander "$children" "$pressed")"
+      if [ -n "$expander" ]; then
+        adbd shell input tap "$(jq -r '.center.x' <<<"$expander")" "$(jq -r '.center.y' <<<"$expander")"
+        pressed="$(jq -c --argjson e "$expander" '. + [$e.center]' <<<"$pressed")"
+        expansions=$((expansions + 1))
+        group="; expanding the $children-child group that hides its rows did not bring the row into the viewport"
+        sleep 0.5
+        continue
       fi
     fi
     [ "$SECONDS" -lt "$deadline" ] ||
@@ -2049,6 +2070,25 @@ shade_title_rows() { # TITLE
   done
 }
 
+# The expander of the topmost collapsed group whose expander reports CHILDREN children and whose
+# centre is not among the PRESSED ones, and nothing while the shade shows no such group: a group
+# shows the number of children it holds next to its expander, which tells the record's group from
+# another, and shows only its first children until the expander is pressed, so the rows of its
+# other children are not in the tree and no scroll of the list brings them into view.
+collapsed_group_expander() { # CHILDREN PRESSED
+  ui_nodes | jq -c --argjson children "$1" --argjson pressed "$2" '
+    def number_node: (.id | test("(^|/)expand_button_number$"));
+    def expand_node: ((.id | test("(^|/)expand_button$")) and .desc == "Expand");
+    . as $nodes
+    | [range(0; ($nodes | length)) | . as $n | select($nodes[$n] | number_node)
+        | ([range(0; $n) | select($nodes[.] | expand_node)] | .[-1]) as $start
+        | select($start != null)
+        | {children: ($nodes[$n].text | tonumber?), center: $nodes[$start].center}]
+    | [.[] | select(.children == $children)
+        | select(.center as $c | $pressed | map(.x == $c.x and .y == $c.y) | any | not)]
+    | .[0] // empty'
+}
+
 # Whether the shade shows a group summary, whose children it hides until the group is expanded: a
 # row inside a collapsed group is not in the tree, so no scroll of the list brings it into view.
 shade_shows_group() {
@@ -2059,8 +2099,8 @@ shade_shows_group() {
 # holds a row which is not one is expanded by its expander, since a tap on the row itself would
 # open the group's summary instead. Expanding moves every row below it, so the rows are read again,
 # with the list scrolled to whichever of them the expansion pushed out of the viewport.
-own_title_rows() { # TITLE INDEX ROWS
-  local title="$1" index="$2" rows="$3" expander tries=0 deadline=$((SECONDS + 30))
+own_title_rows() { # TITLE INDEX ROWS [CHILDREN]
+  local title="$1" index="$2" rows="$3" children="${4:-0}" expander tries=0 deadline=$((SECONDS + 30))
   while :; do
     [ "$(jq -r --argjson i "$index" '.[$i].own' <<<"$rows")" = true ] && break
     expander="$(jq -c --argjson i "$index" '.[$i].expander // empty' <<<"$rows")"
@@ -2075,11 +2115,23 @@ own_title_rows() { # TITLE INDEX ROWS
     sleep 0.5
     # The expansion grew the group, so the rows below it moved, and only the rows within the
     # viewport are in the tree: the scan scrolls the row back into view when it moved out.
-    rows="$(shade_title_rows "$title")"
+    rows="$(shade_title_rows "$title" "$children")"
     [ "$(jq -r 'length' <<<"$rows")" -gt "$index" ] ||
       die "the shade shows no row $((index + 1)) titled '$title' within the viewport after expanding the group that holds it, so the row of the record is not known"
   done
   printf '%s' "$rows"
+}
+
+# The number of records the record's group holds, the count the shade shows next to the group's
+# expander; nothing when the record is in no group or is the only member of it, since the shade then
+# collapses nothing.
+group_child_count() { # RECORDS RECORD
+  local records="$1" record="$2" group count
+  group="$(jq -r '.group // empty' <<<"$record")"
+  [ -n "$group" ] || return 0
+  count="$(jq -r --arg g "$group" '[.[] | select(.group == $g)] | length' <<<"$records")"
+  [ "$count" -ge 2 ] || return 0
+  printf '%s' "$count"
 }
 
 # The keys of the shade's rows, top to bottom, as SystemUI lists them in the dump of its stack
@@ -2132,7 +2184,7 @@ pick_record() { # RECORDS ID TAG
 # record's title on its first line, which is the row's title node that is tapped, after the
 # group that holds the row has been expanded when the row is not a tap target of its own.
 notification_tap() { # ID [TAG]
-  local id="${1:-}" tag="${2:-}" records record title rows count index row
+  local id="${1:-}" tag="${2:-}" records record title rows count index row children
   local bounds left top right bottom x y
   [ "$#" -le 2 ] || die "usage: notification-tap ID [TAG]"
   [ -n "$id" ] || die "usage: notification-tap ID [TAG]"
@@ -2142,11 +2194,12 @@ notification_tap() { # ID [TAG]
   record="$(pick_record "$records" "$id" "$tag")"
   title="$(jq -r '.title // empty' <<<"$record")"
   [ -n "$title" ] || die "the notification $id${tag:+ tag=$tag} has no title, so its row cannot be found by it"
+  children="$(group_child_count "$records" "$record")"
   open_shade
-  rows="$(shade_title_rows "$title")"
+  rows="$(shade_title_rows "$title" "${children:-0}")"
   count="$(jq -r 'length' <<<"$rows")"
   index="$(shade_row_index "$(jq -r '.key' <<<"$record")" "$title" "$count" "$records")"
-  rows="$(own_title_rows "$title" "$index" "$rows")"
+  rows="$(own_title_rows "$title" "$index" "$rows" "${children:-0}")"
   bounds="$(jq -r --argjson i "$index" '.[$i].bounds | "\(.left) \(.top) \(.right) \(.bottom)"' <<<"$rows")"
   read -r left top right bottom <<<"$bounds"
   x=$(((left + right) / 2)); y=$(((top + bottom) / 2))
@@ -2163,7 +2216,7 @@ notification_tap() { # ID [TAG]
 # actions until its own expander is pressed.
 notification_action() { # ID LABEL [TAG]
   local id="${1:-}" label="${2:-}" tag="${3:-}" records record title rows count index
-  local state node labels expand bounds now
+  local state node labels expand bounds now children
   local left top right bottom x y deadline expand_attempts=0
   [ "$#" -le 3 ] || die "usage: notification-action ID LABEL [TAG]"
   [ -n "$id" ] || die "usage: notification-action ID LABEL [TAG]"
@@ -2174,11 +2227,12 @@ notification_action() { # ID LABEL [TAG]
   record="$(pick_record "$records" "$id" "$tag")"
   title="$(jq -r '.title // empty' <<<"$record")"
   [ -n "$title" ] || die "the notification $id${tag:+ tag=$tag} has no title, so its row cannot be found by it"
+  children="$(group_child_count "$records" "$record")"
   open_shade
-  rows="$(shade_title_rows "$title")"
+  rows="$(shade_title_rows "$title" "${children:-0}")"
   count="$(jq -r 'length' <<<"$rows")"
   index="$(shade_row_index "$(jq -r '.key' <<<"$record")" "$title" "$count" "$records")"
-  rows="$(own_title_rows "$title" "$index" "$rows")"
+  rows="$(own_title_rows "$title" "$index" "$rows" "${children:-0}")"
   deadline=$((SECONDS + 40))
   while :; do
     state="$(ui_nodes | jq -c --arg want "$title" --arg wanted "$label" --argjson pick "$index" '
@@ -2208,7 +2262,7 @@ notification_action() { # ID LABEL [TAG]
       # An expansion above or inside the row moved it out of the viewport, where the tree no
       # longer reports it: the scan scrolls the rows titled TITLE back into view, and only a
       # viewport that still holds them all keeps the pairing with the records.
-      rows="$(shade_title_rows "$title")"
+      rows="$(shade_title_rows "$title" "${children:-0}")"
       now="$(jq -r 'length' <<<"$rows")"
       [ "$now" -eq "$count" ] ||
         die "the shade shows $now row(s) titled '$title' within the viewport, not $count, so the row of $id${tag:+ tag=$tag} is not known"

@@ -453,10 +453,17 @@ scripts/ui-agent pohunek ARGS...
   the i-th row titled TITLE belongs to the i-th record that shows it, and a
   disagreement fails instead of tapping another record's row (the rows of one title
   are paired while one viewport holds them all; rows that do not fit one are a
-  disagreement, not a guess). A row that sits in
+  disagreement, not a guess). A collapsed group shows only its first children,
+  and SystemUI reports no row at all for its other children, so neither a tap on
+  a row nor a scroll reaches them: the command expands that group before it
+  scrolls. The group is picked by the child count its expander badge reports
+  against the number of records `notifications` shows in the record's group, so
+  another group is never expanded, each such group is pressed at most once, and a
+  record in no group, or the only member of one, expands nothing (a row that is
+  merely below the fold still reaches the viewport by scrolling alone). A row that sits in
   a collapsed group is not a tap target of its own, since a tap on it opens the
   group's summary, which stands for other records; the command expands the group
-  by its expander first. The tree reports only the rows the shade shows, so a row
+  by its own expander first. The tree reports only the rows the shade shows, so a row
   below the fold has no coordinates to tap: the command scrolls the shade's list
   with a bounded `input swipe` inside it until the row appears, and expanding a
   group re-reads the rows with the same scroll, because the expansion pushes the
@@ -466,7 +473,9 @@ scripts/ui-agent pohunek ARGS...
   no list, so no row below that position was read`, or `... N drag(s) up left its
   list at Npx without a row below it`, and either message adds `; while it showed
   its list, the shade showed a group, which hides its rows until it is expanded`
-  when the tree showed a group summary at the start of the scan. `notification-action ID LABEL
+  when the tree showed a group summary at the start of the scan, or `; expanding
+  the N-child group that hides its rows did not bring the row into the viewport`
+  when an expansion was tried and did not help. `notification-action ID LABEL
   [TAG]` presses the centre of the action button whose text is `LABEL` in that
   record's own row, expanding collapsed rows first and scrolling a row that the
   expansion moved out of the viewport back into it; a label the record's row does
