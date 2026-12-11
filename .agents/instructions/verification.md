@@ -247,7 +247,9 @@ scripts/ui-agent pohunek ARGS...
   character or text outside ASCII at all; `paste` takes the exact bytes on standard input
   (`printf 'a\001b' | scripts/ui-agent paste`), so it is the way to reach a daemon refusal
   for a control character. `paste` and `clear` both need a focused text field and fail
-  otherwise.
+  otherwise. `paste` carries the text through the device clipboard, so its first use
+  compiles `scripts/ui-agent-clipboard/SetClipboard.java` with the toolchain's `javac`
+  and `d8` and pushes the dex to `/data/local/tmp`; nothing is installed on the device.
 - **Install and restart.** `install` builds the debug APK and installs it; it
   then compares the SHA-256 of the installed `base.apk` with the built file and
   fails if they differ, so a success always means the device runs the current
