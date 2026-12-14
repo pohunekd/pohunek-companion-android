@@ -447,7 +447,7 @@ re-seed paths a heartbeat host never takes stay verifiable (`ui-agent start
   `LayoutRepository.notShared` set. The list marks such a session, and every external one, with an "Only on this phone" label
   next to the Work badge (read by TalkBack as "This session's group is kept only on this phone") and the details screen shows a
   "Group: only on this phone" line; a session leaves the set and loses both when a usable key names its own group, so the key is the
-  record, or when it goes from its host's list, while a key its local placement overrules keeps the mark. The manual placements already in `layout.json` are migrated once per host route, after
+  record, or when it goes from its host's list, while a key that its local placement overrules leaves the mark in place. The manual placements already in `layout.json` are migrated once per host route, after
   that host's first full list: each manual item whose session is listed, not external and without any `companion.group` key
   gets its group's name written, an item in Inbox `Inbox` (a present key is never overwritten), so rules on other clients keep
   leaving a manual Inbox item alone. A refused session is marked not shared and not retried; the route goes into `migrated_hosts` only when no write
