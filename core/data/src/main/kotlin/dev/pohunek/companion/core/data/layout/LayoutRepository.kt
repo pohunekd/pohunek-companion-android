@@ -179,9 +179,9 @@ class LayoutRepository(private val store: LayoutStore, private val hosts: HostsR
      * [route] is null for a sweep that has no list.
      * Saves only when something changed.
      */
-    suspend fun applyGroupValues(route: HostRoute?, facts: List<GroupFact>, allHostsListed: Boolean) {
+    suspend fun applyGroupValues(route: HostRoute?, facts: List<GroupFact>, allHostsListed: Boolean) = mutex.withLock {
         var keptLocal: List<SessionKey> = emptyList()
-        change { layout ->
+        applyLocked { layout ->
             val result = layout.applyGroupValues(facts, allHostsListed)
             keptLocal = result.keptLocal
             if (result.moved > 0 || result.learnedAdded > 0 || result.learnedDropped > 0) {
@@ -195,7 +195,7 @@ class LayoutRepository(private val store: LayoutStore, private val hosts: HostsR
             result.layout
         }
         // A key that names its own group makes the key the record, so the session leaves the "only on this phone" set; a key its local
-        // placement overrules leaves the mark alone.
+        // placement overrules leaves the mark alone. Under the lock, so a mark [markNotShared] places meanwhile cannot be dropped here.
         val keyed = facts.filter { it.value is GroupValue.Present }.mapTo(HashSet()) { it.key }
         unshared.update { marked -> (marked - keyed) + keptLocal }
     }
