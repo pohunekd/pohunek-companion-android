@@ -400,9 +400,12 @@ re-seed paths a heartbeat host never takes stay verifiable (`ui-agent start
   order, collapse, views and filters stay on the phone and never go into metadata. A value is trimmed and is unusable (treated as
   absent, one warn line with route, session id and reason, never the value) when it is empty, longer than `group_name_max_bytes`
   UTF-8 bytes or holds a control or bidirectional-format character (`GroupKey.kt`). Names merge ignoring case across all sessions of all hosts
-  and `Inbox` means Inbox. A session is placed by, in order: a usable key; else its local manual placement in `layout.json` (a
-  session that cannot carry the key); else Inbox. A usable key clears the item's `manual` flag, so a key that another client removes
-  sends the session to Inbox rather than back to a stale local group. A key naming a group the phone lacks appends a learned group
+  and `Inbox` means Inbox. A session is placed by, in order: its local manual placement in `layout.json` (a move of a session that
+  cannot carry the key); else a usable key; else Inbox. A manual placement wins over a key that another client placed: the key moves
+  nothing and appends no learned group, so the owner's move is not undone and the group the key names neither takes the session back nor
+  reappears as a learned one, and that holds while the key is there. A key that names the item's group confirms the placement and clears
+  the item's `manual` flag (a migration write settles a placement that way); from then the key is the record, so a key that another client
+  removes sends the session to Inbox rather than back to a stale local group. A key naming a group the phone lacks appends a learned group
   (`"origin": "learned"` in the file, absent for created groups); a learned group with no member is dropped once every host has sent a
   list, a created group stays until the owner deletes it. A session arriving in a group goes to its end. `Layout.applyGroupValues`
   does this on plain values after each reconcile, and the next `session_updated` or re-seed corrects the placement, since the
@@ -443,7 +446,8 @@ re-seed paths a heartbeat host never takes stay verifiable (`ui-agent start
   gets no write (an external session is never sent one); it keeps its local placement and is added to the in-memory
   `LayoutRepository.notShared` set. The list marks such a session, and every external one, with an "Only on this phone" label
   next to the Work badge (read by TalkBack as "This session's group is kept only on this phone") and the details screen shows a
-  "Group: only on this phone" line; a session that gets a usable key leaves the set and loses both. The manual placements already in `layout.json` are migrated once per host route, after
+  "Group: only on this phone" line; a session leaves the set and loses both when a usable key names its own group, so the key is the
+  record, or when it goes from its host's list, while a key its local placement overrules keeps the mark. The manual placements already in `layout.json` are migrated once per host route, after
   that host's first full list: each manual item whose session is listed, not external and without any `companion.group` key
   gets its group's name written, an item in Inbox `Inbox` (a present key is never overwritten), so rules on other clients keep
   leaving a manual Inbox item alone. A refused session is marked not shared and not retried; the route goes into `migrated_hosts` only when no write

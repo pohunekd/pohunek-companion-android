@@ -48,11 +48,20 @@ class GroupValuesTest {
     @Test
     fun `Inbox in any case places the session in Inbox`() {
         val layout = Layout.default().withGroup("Work").withSessions(a, "s1")
-        val inWork = layout.moveSession(key("s1"), "g1", Placement.End, manual = true).let { (it as Edit.Done).layout }
+        val inWork = layout.applyGroupValues(listOf(fact("s1", "Work")), allHostsListed = true).layout
         val sync = inWork.applyGroupValues(listOf(fact("s1", "iNbOx")), allHostsListed = true)
         assertEquals(listOf(key("s1")), sync.layout.sessionsIn(INBOX_ID))
         assertEquals(1, sync.layout.groups.count { it.name.equals("inbox", ignoreCase = true) })
         assertEquals(0, sync.learnedAdded)
+    }
+
+    @Test
+    fun `Inbox as the key does not move a local placement`() {
+        val layout = Layout.default().withGroup("Work").withSessions(a, "s1")
+        val local = (layout.moveSession(key("s1"), "g1", Placement.End, manual = true) as Edit.Done).layout
+        val sync = local.applyGroupValues(listOf(fact("s1", "Inbox")), allHostsListed = true)
+        assertSame(local, sync.layout)
+        assertEquals(listOf(key("s1")), sync.keptLocal)
     }
 
     @Test
@@ -89,18 +98,93 @@ class GroupValuesTest {
     }
 
     @Test
-    fun `the key clears the manual flag and a cleared key returns the session to Inbox`() {
+    fun `a key naming the item's group clears the manual flag and a removed key returns the session to Inbox`() {
         val layout = Layout.default().withGroup("A").withGroup("B").withSessions(a, "s1")
-        val local = (layout.moveSession(key("s1"), "g1", Placement.End, manual = true) as Edit.Done).layout
+        val local = (layout.moveSession(key("s1"), "g2", Placement.End, manual = true) as Edit.Done).layout
         assertTrue(local.items.single().manual)
 
         val keyed = local.applyGroupValues(listOf(fact("s1", "B")), allHostsListed = true)
         val item = keyed.layout.items.single()
         assertEquals("g2", item.group)
         assertFalse(item.manual)
+        assertEquals(0, keyed.moved)
+        assertTrue(keyed.keptLocal.isEmpty())
 
         val cleared = keyed.layout.applyGroupValues(listOf(fact("s1", null)), allHostsListed = true)
         assertEquals(INBOX_ID, cleared.layout.items.single().group)
+    }
+
+    @Test
+    fun `a session without a local placement follows its key`() {
+        val layout = Layout.default().withGroup("A").withGroup("B").withSessions(a, "s1")
+        val keyed = layout.applyGroupValues(listOf(fact("s1", "B")), allHostsListed = true)
+        assertEquals("g2", keyed.layout.items.single().group)
+        assertFalse(keyed.layout.items.single().manual)
+
+        val moved = keyed.layout.applyGroupValues(listOf(fact("s1", "A")), allHostsListed = true)
+        assertEquals("g1", moved.layout.items.single().group)
+        assertFalse(moved.layout.items.single().manual)
+    }
+
+    @Test
+    fun `a key does not move the local placement of a session that cannot carry it`() {
+        val layout = Layout.default().withGroup("Later").withSessions(a, "s1")
+        val local = (layout.moveSession(key("s1"), "g1", Placement.End, manual = true) as Edit.Done).layout
+
+        val sync = local.applyGroupValues(listOf(fact("s1", "Reviews")), allHostsListed = true)
+        assertSame(local, sync.layout)
+        assertEquals(listOf(key("s1")), sync.layout.sessionsIn("g1"))
+        assertTrue(sync.layout.items.single().manual)
+        assertEquals(listOf(key("s1")), sync.keptLocal)
+        assertEquals(0, sync.learnedAdded)
+
+        val again = sync.layout.applyGroupValues(listOf(fact("s1", "Reviews")), allHostsListed = true)
+        assertSame(sync.layout, again.layout)
+        assertEquals(listOf(key("s1")), again.keptLocal)
+
+        val removed = again.layout.applyGroupValues(listOf(fact("s1", null)), allHostsListed = true)
+        assertSame(again.layout, removed.layout)
+        assertTrue(removed.keptLocal.isEmpty())
+    }
+
+    @Test
+    fun `a learned group the key names is not added back while the placement is local`() {
+        val layout = Layout.default().withGroup("Later").withSessions(a, "s1")
+        val learned = layout.applyGroupValues(listOf(fact("s1", "Reviews")), allHostsListed = true).layout
+        val local = (learned.moveSession(key("s1"), "g1", Placement.End, manual = true) as Edit.Done).layout
+
+        val dropped = local.applyGroupValues(listOf(fact("s1", "Reviews")), allHostsListed = true)
+        assertEquals(1, dropped.learnedDropped)
+        assertFalse(dropped.layout.groups.any { it.name == "Reviews" })
+        assertEquals(listOf(key("s1")), dropped.layout.sessionsIn("g1"))
+
+        val again = dropped.layout.applyGroupValues(listOf(fact("s1", "Reviews")), allHostsListed = true)
+        assertEquals(0, again.learnedAdded)
+        assertFalse(again.layout.groups.any { it.name == "Reviews" })
+    }
+
+    @Test
+    fun `deleting the group the key names does not bring it back as a learned one`() {
+        val layout = Layout.default().withGroup("Reviews").withGroup("Later").withSessions(a, "s1")
+        val local = (layout.moveSession(key("s1"), "g2", Placement.End, manual = true) as Edit.Done).layout
+        val deleted = (local.deleteGroup("g1") as Edit.Done).layout
+
+        val sync = deleted.applyGroupValues(listOf(fact("s1", "Reviews")), allHostsListed = true)
+        assertEquals(0, sync.learnedAdded)
+        assertFalse(sync.layout.groups.any { it.name == "Reviews" })
+        assertEquals(listOf(key("s1")), sync.layout.sessionsIn("g2"))
+    }
+
+    @Test
+    fun `renaming the group the key names does not bring the old name back`() {
+        val layout = Layout.default().withGroup("Reviews").withGroup("Later").withSessions(a, "s1")
+        val local = (layout.moveSession(key("s1"), "g2", Placement.End, manual = true) as Edit.Done).layout
+        val renamed = (local.renameGroup("g1", "Archive", 64) as Edit.Done).layout
+
+        val sync = renamed.applyGroupValues(listOf(fact("s1", "Reviews")), allHostsListed = true)
+        assertEquals(0, sync.learnedAdded)
+        assertEquals(listOf("Inbox", "Archive", "Later"), sync.layout.orderedGroups().map { it.name })
+        assertEquals(listOf(key("s1")), sync.layout.sessionsIn("g2"))
     }
 
     @Test

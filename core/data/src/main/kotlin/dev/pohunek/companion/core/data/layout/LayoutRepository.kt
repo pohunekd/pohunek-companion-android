@@ -81,7 +81,8 @@ class LayoutRepository(private val store: LayoutStore, private val hosts: HostsR
 
     /**
      * Sessions that cannot carry `companion.group` (external, runtime not launchable, a daemon without the method) and keep a local
-     * placement. In memory only; a session leaves it when it gets a usable key or goes from its host's list.
+     * placement. In memory only; a session leaves it when a usable key names its own group, which makes the key the record, or when it
+     * goes from its host's list.
      */
     val notShared: StateFlow<Set<SessionKey>> get() = unshared
 
@@ -179,9 +180,10 @@ class LayoutRepository(private val store: LayoutStore, private val hosts: HostsR
      * Saves only when something changed.
      */
     suspend fun applyGroupValues(route: HostRoute?, facts: List<GroupFact>, allHostsListed: Boolean) {
-        unshared.update { marked -> marked - facts.filter { it.value is GroupValue.Present }.mapTo(HashSet()) { it.key } }
+        var keptLocal: List<SessionKey> = emptyList()
         change { layout ->
             val result = layout.applyGroupValues(facts, allHostsListed)
+            keptLocal = result.keptLocal
             if (result.moved > 0 || result.learnedAdded > 0 || result.learnedDropped > 0) {
                 val counts = listOf(
                     LogField.number("moved", result.moved.toLong()),
@@ -192,6 +194,10 @@ class LayoutRepository(private val store: LayoutStore, private val hosts: HostsR
             }
             result.layout
         }
+        // A key that names its own group makes the key the record, so the session leaves the "only on this phone" set; a key its local
+        // placement overrules leaves the mark alone.
+        val keyed = facts.filter { it.value is GroupValue.Present }.mapTo(HashSet()) { it.key }
+        unshared.update { marked -> (marked - keyed) + keptLocal }
     }
 
     /**
