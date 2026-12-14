@@ -106,8 +106,17 @@ data class GroupMigration(val writes: List<GroupWrite>, val unshared: List<Sessi
 /** A session a group rename or delete has to write; an [external] one is never sent a write. */
 data class GroupMember(val key: SessionKey, val external: Boolean)
 
-/** What applying group values changed: sessions moved to another group, and learned groups added and dropped. */
-data class GroupSync(val layout: Layout, val moved: Int, val learnedAdded: Int, val learnedDropped: Int)
+/**
+ * What applying group values changed: sessions moved to another group, learned groups added and dropped, and the [keptLocal] sessions whose
+ * [Item.manual] local placement overruled a key, so their group stays on this phone.
+ */
+data class GroupSync(
+    val layout: Layout,
+    val moved: Int,
+    val learnedAdded: Int,
+    val learnedDropped: Int,
+    val keptLocal: List<SessionKey> = emptyList(),
+)
 
 /** What a reconcile changed. */
 data class Reconciliation(val layout: Layout, val added: List<SessionKey>, val pruned: List<SessionKey>)

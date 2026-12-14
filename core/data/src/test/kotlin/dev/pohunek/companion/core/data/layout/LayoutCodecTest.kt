@@ -100,6 +100,20 @@ class LayoutCodecTest {
     }
 
     @Test
+    fun `a local placement stored in the file still wins over the key after a reload`() {
+        val seeded = Layout.default().reconcile("h", listOf(SessionKey("h", "s"))).layout
+        val grouped = seeded.createGroup("Later", MAX_NAME).layout()
+        val local = grouped.moveSession(SessionKey("h", "s"), "g1", Placement.End, manual = true).layout()
+        val read = loaded(LayoutCodec.encode(local)).layout
+        assertTrue(read.items.single().manual)
+
+        val sync = read.applyGroupValues(listOf(GroupFact(SessionKey("h", "s"), GroupValue.Present("Reviews"), external = false)), true)
+        assertEquals(local.items, sync.layout.items)
+        assertEquals(listOf(SessionKey("h", "s")), sync.keptLocal)
+        assertTrue(sync.layout.groups.none { it.name == "Reviews" })
+    }
+
+    @Test
     fun `a version 1 file loads with no migrated host and is written back as version 2`() {
         val read = loaded(
             """{"version":1,"groups":[{"id":"g1","name":"Work","order":"n","collapsed":true}],""" +

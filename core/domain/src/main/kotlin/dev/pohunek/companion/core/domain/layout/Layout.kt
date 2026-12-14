@@ -301,19 +301,22 @@ data class Layout private constructor(
     }
 
     /**
-     * Places the sessions of [facts] by their `companion.group` value. A present value puts the session in the group of that name,
-     * compared without case (Inbox for `Inbox`), appends a learned group when the phone has none, and clears the item's manual flag, since
-     * the key is now the record. A session without a usable value that sits in a group because of an earlier key goes back to the end of
-     * Inbox; one the owner moved locally stays. A session arriving in a group goes to that group's end. Learned groups left without a
-     * member are dropped only when [allHostsListed], so a host that has not sent its list cannot make its groups look empty. Facts of
-     * sessions the layout does not hold are ignored.
+     * Places the sessions of [facts] by their `companion.group` value. A present value puts a session without a local placement in the
+     * group of that name, compared without case (Inbox for `Inbox`), and appends a learned group when the phone has none. An item the
+     * owner placed locally ([Item.manual]) keeps that place, since the session could not carry the key: a key naming another group moves
+     * nothing and appends no learned group, so the placement wins until the key is removed, and the session is reported in
+     * [GroupSync.keptLocal]. A key naming the item's own group confirms the placement and clears the flag, which is how a migration write
+     * settles it; from then the key is the record. A session without a usable value that sits in a group because of an earlier key goes
+     * back to the end of Inbox; one the owner moved locally stays. A session arriving in a group goes to that group's end. Learned groups
+     * left without a member are dropped only when [allHostsListed], so a host that has not sent its list cannot make its groups look empty.
+     * Facts of sessions the layout does not hold are ignored.
      */
     fun applyGroupValues(facts: List<GroupFact>, allHostsListed: Boolean): GroupSync {
         val sync = GroupValueSync(groups, items)
         facts.forEach(sync::place)
         val dropped = if (allHostsListed) sync.dropEmptyLearnedGroups() else 0
         val next = if (sync.groups == groups && sync.items == items) this else copy(groups = sync.groups, items = sync.items)
-        return GroupSync(next, sync.moved, sync.added, dropped)
+        return GroupSync(next, sync.moved, sync.added, dropped, sync.keptLocal)
     }
 
     private fun nameTaken(name: String, except: String?, ignoreLearned: Boolean = false): Boolean {
@@ -459,24 +462,42 @@ private fun GroupNameProblem.toError(): GroupError = when (this) {
 private class GroupValueSync(var groups: List<Group>, var items: List<Item>) {
     var moved = 0
     var added = 0
+    val keptLocal = mutableListOf<SessionKey>()
 
     fun place(fact: GroupFact) {
         val index = items.indexOfFirst { it.key == fact.key }
         if (index < 0) return
         val value = fact.value
         if (value is GroupValue.Present) {
-            val name = sanitizeText(value.name)
-            val target = groups.firstOrNull { it.name.matchKey() == name.matchKey() } ?: groups.appended(name, GroupOrigin.Learned).also {
-                groups = groups + it
-                added++
-            }
-            relocate(index, target.id)
+            placeKeyed(index, fact.key, value.name)
         } else if (items[index].group != INBOX_ID && !items[index].manual) {
             relocate(index, INBOX_ID)
         }
     }
 
-    /** Moves the item to the end of [target] unless it is there; either way the key is now the record, so the manual flag goes. */
+    /**
+     * Puts the session in the group its key names, unless the owner placed it locally: such an item keeps its place, because the session
+     * cannot carry the key, and the key appends no learned group. A key that names the item's own group confirms the placement and clears
+     * the flag.
+     */
+    private fun placeKeyed(index: Int, key: SessionKey, raw: String) {
+        val name = sanitizeText(raw)
+        val item = items[index]
+        val existing = groups.firstOrNull { it.name.matchKey() == name.matchKey() }
+        when {
+            existing?.id == item.group -> if (item.manual) items = items.replaced(index, item.copy(manual = false))
+            item.manual -> keptLocal += key
+            else -> {
+                val target = existing ?: groups.appended(name, GroupOrigin.Learned).also {
+                    groups = groups + it
+                    added++
+                }
+                relocate(index, target.id)
+            }
+        }
+    }
+
+    /** Moves the item to the end of [target] unless it is there; either way the manual flag goes, since the key is now the record. */
     private fun relocate(index: Int, target: String) {
         val item = items[index]
         if (item.group == target) {
